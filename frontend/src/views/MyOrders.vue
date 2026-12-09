@@ -12,6 +12,7 @@ import {
 import { notify } from '../stores/uiStore'
 import { api } from "../services/apiClient"
 import { addressBookApi, formatAddress, vietnamAddressApi } from '../services/addressService'
+import { refundMethodsLabel, refundStatusLabel } from '../services/afterSales'
 import OrderStatusIcon from '../components/OrderStatusIcon.vue'
 import AfterSalesPanel from '../components/AfterSalesPanel.vue'
 
@@ -579,7 +580,11 @@ onUnmounted(() => {
             <span v-if="o.activeReturnCount > 0" class="stat-badge amber">Trả hàng đang được xử lý</span>
           </div>
           <div v-if="o.refundedAmount || o.pendingRefundAmount" class="oc-refund-summary">
-            <span v-if="o.refundedAmount"><strong>{{ o.refundedAmount >= o.total ? 'Đã hoàn tiền toàn bộ' : 'Đã hoàn tiền một phần' }}</strong>{{ formatCurrency(o.refundedAmount) }}</span>
+            <span v-if="o.refundedAmount">
+              <strong>{{ o.refundedAmount >= o.total ? 'Đã hoàn tiền toàn bộ' : 'Đã hoàn tiền một phần' }}</strong>
+              {{ formatCurrency(o.refundedAmount) }}
+              <small v-if="o.completedRefunds?.length">{{ refundMethodsLabel(o.completedRefunds) }}</small>
+            </span>
             <span v-if="o.pendingRefundAmount"><strong>Chờ hoàn tiền</strong>{{ formatCurrency(o.pendingRefundAmount) }}</span>
           </div>
 
@@ -620,6 +625,13 @@ onUnmounted(() => {
                 <div><span>Thanh toán</span><strong>{{ o.paymentMethod?.name || o.paymentMethod || '—' }}</strong></div>
                 <div><span>Phí giao</span><strong>{{ formatCurrency(o.shippingFee) }}</strong></div>
               </div>
+              <section v-if="o.completedRefunds?.length" class="oc-refund-summary oc-refund-history" aria-label="Lịch sử hoàn tiền">
+                <span v-for="refund in o.completedRefunds" :key="refund.id">
+                  <strong>{{ refundStatusLabel(refund.refund_method) }}</strong>
+                  {{ formatCurrency(refund.amount) }}
+                  <small v-if="refund.completed_at">{{ fmtDate(refund.completed_at) }}</small>
+                </span>
+              </section>
             </div>
           </transition>
         </div>
@@ -747,6 +759,7 @@ onUnmounted(() => {
 
 <style scoped>
 .oc-refund-summary{display:flex;flex-wrap:wrap;gap:12px;padding:13px 15px;margin:12px 0;border:1px solid #dfe8e3;border-radius:9px;background:#f7faf8}.oc-refund-summary>span{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:#4d6c59;line-height:1.8}.oc-refund-summary strong{font-weight:550}.oc-returned-line{font-size:11px;color:#527261;line-height:1.8;margin-top:8px}
+.oc-refund-history { flex-direction: column; gap: 6px; }
 .orders-page { background: var(--sg-soft); min-height: calc(100dvh - var(--sg-header-height)); }
 .orders-container { max-width: 1360px; margin-inline: auto; padding: 40px 24px 72px; }
 .order-support-link { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 9px 12px; border: 1px solid #dce5df; border-radius: 8px; background: #fff; color: #3f5f4c; font-size: 12px; font-weight: 500; text-decoration: none; transition: background .18s ease, border-color .18s ease; }

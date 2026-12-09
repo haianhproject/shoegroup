@@ -4,11 +4,13 @@
 import { vDialogFocus } from '../../../directives/dialogFocus'
 import { canManageProducts } from '../../../stores/authStore';
 import ActivityStatus from '../components/ActivityStatus.vue';
+import AdminSearch from '../components/AdminSearch.vue';
 import { computed } from "vue";
 import {
   productSearch,
   filterCategory,
   db,
+  activeProductCount,
   openProductForm,
   filteredProducts,
   formatPrice,
@@ -43,7 +45,6 @@ import {
   colorStockTotal,
 } from "../adminStore";
 
-const activeProductCount = computed(() => db.products.filter((p) => p.active).length);
 const featuredProductCount = computed(() => db.products.filter((p) => p.is_featured).length);
 const productImagePlaceholder = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="12" fill="#f3f3f4"/><rect x="48" y="49" width="64" height="62" rx="8" fill="none" stroke="#b6b6bb" stroke-width="3"/><circle cx="68" cy="69" r="7" fill="#b6b6bb"/><path d="m50 99 23-23 15 15 9-9 14 17" fill="none" stroke="#b6b6bb" stroke-width="3" stroke-linejoin="round"/></svg>')}`;
 
@@ -61,35 +62,26 @@ function onProductImageError(event) {
 <template>
   <!-- DANH SÁCH -->
   <div v-if="!productFormOpen" class="fade-in products-page admin-catalog-page">
-    <header class="products-page-head">
-      <div>
-        <p class="products-eyebrow">DANH MỤC CỬA HÀNG</p>
-        <h1>Quản lý sản phẩm</h1>
-        <p class="products-subtitle">Theo dõi sản phẩm, biến thể và tồn kho trong một nơi.</p>
-      </div>
-      <button v-if="canManageProducts" @click="openProductForm()" type="button" class="btn btn-dark products-add-button">
+    <header class="products-page-head admin-page-head">
+      <h1>Quản lý sản phẩm</h1>
+      <button v-if="canManageProducts" @click="openProductForm()" type="button" class="btn btn-dark">
         <i class="icon icon-plus-lg" aria-hidden="true"></i> Thêm sản phẩm
       </button>
     </header>
 
-    <div class="products-summary" aria-label="Tổng quan sản phẩm">
-      <div><span>Tổng sản phẩm</span><strong>{{ db.products.length }}</strong></div>
-      <div><span>Hoạt động</span><strong>{{ activeProductCount }}</strong></div>
-      <div><span>Sản phẩm nổi bật</span><strong>{{ featuredProductCount }}</strong></div>
-    </div>
-
-    <section class="products-catalog" aria-label="Danh sách sản phẩm">
-      <div class="products-toolbar">
-        <div class="products-search">
-          <i class="icon icon-search" aria-hidden="true"></i>
-          <input v-model="productSearch" type="search" class="sg-input" placeholder="Tìm theo mã hoặc tên sản phẩm" aria-label="Tìm sản phẩm" />
-        </div>
-        <select v-model="filterCategory" class="sg-input products-category" aria-label="Lọc sản phẩm theo danh mục">
-          <option value="">Tất cả danh mục</option>
+    <section class="admin-list" aria-label="Danh sách sản phẩm">
+      <div class="admin-list-toolbar">
+        <AdminSearch v-model="productSearch" label="Tìm sản phẩm" placeholder="Tìm theo mã hoặc tên sản phẩm" />
+        <select v-model="filterCategory" class="sg-input admin-list-filter" aria-label="Lọc sản phẩm theo danh mục">
+          <option value="">Tất cả bộ môn</option>
           <option v-for="c in activeCategories" :key="c.id" :value="c.id" v-text="c.name"></option>
         </select>
-        <button v-if="productSearch || filterCategory" @click="resetProductFilters" type="button" class="products-reset">Xóa bộ lọc</button>
-        <p class="products-result-count" role="status"><strong>{{ filteredProducts.length }}</strong> sản phẩm</p>
+        <button v-if="productSearch || filterCategory" @click="resetProductFilters" type="button" class="admin-list-reset">Xóa bộ lọc</button>
+        <p class="admin-list-counts" role="status">
+          <span><strong>{{ filteredProducts.length }}<span v-if="filteredProducts.length !== db.products.length"> / {{ db.products.length }}</span></strong> sản phẩm</span>
+          <span><strong>{{ activeProductCount }}</strong> hoạt động</span>
+          <span><strong>{{ featuredProductCount }}</strong> nổi bật</span>
+        </p>
       </div>
       <div class="table-responsive products-table-scroll" tabindex="0" role="region" aria-label="Bảng sản phẩm, có thể cuộn ngang">
         <table class="table align-middle mb-0 products-table admin-catalog-table" :class="{ 'is-empty': !filteredProducts.length }">
@@ -641,147 +633,6 @@ function onProductImageError(event) {
   color: #0e0e0e;
 }
 
-.products-page-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 24px;
-}
-
-.products-eyebrow {
-  margin: 0 0 8px;
-  color: #77777e;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-}
-
-.products-page-head h1 {
-  margin: 0;
-  font-size: clamp(23px, 2.2vw, 30px);
-  font-weight: 750;
-  letter-spacing: -0.035em;
-  line-height: 1.3;
-}
-
-.products-subtitle {
-  margin: 8px 0 0;
-  color: #74747b;
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.products-add-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  min-height: 43px;
-  padding: 11px 17px;
-  border-radius: 8px;
-  white-space: nowrap;
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.products-summary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  margin-bottom: 24px;
-}
-
-.products-summary > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 21px 24px;
-  border: 1px solid #e5e5e5;
-  border-radius: 12px;
-  background: #fff;
-}
-
-.products-summary span {
-  color: #73737a;
-  font-size: 12px;
-}
-
-.products-summary strong {
-  font-size: 25px;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
-}
-
-.products-catalog {
-  overflow: hidden;
-  border: 1px solid #e5e5e5;
-  border-radius: 12px;
-  background: #fff;
-}
-
-.products-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 20px;
-}
-
-.products-search {
-  position: relative;
-  flex: 1;
-  max-width: 360px;
-  min-width: 150px;
-}
-
-.products-search > .icon {
-  position: absolute;
-  top: 50%;
-  left: 13px;
-  transform: translateY(-50%);
-  color: #72727a;
-  pointer-events: none;
-}
-
-.products-search .sg-input {
-  width: 100%;
-  height: 40px;
-  padding-left: 38px;
-  border: 1px solid #e5e5e5;
-  border-radius: 8px;
-  background: #fff;
-  font-size: 12px;
-}
-
-.products-category.sg-input {
-  width: 195px;
-  min-height: 40px;
-  border: 1px solid #e5e5e5;
-  border-radius: 8px;
-  font-size: 12px;
-}
-
-.products-reset {
-  border: 0;
-  background: transparent;
-  color: #6c6c74;
-  font-size: 11px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.products-result-count {
-  margin: 0 0 0 auto;
-  color: #7a7a80;
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-.products-result-count strong { color: #252529; }
 .products-table-scroll { width: 100%; overflow-x: auto; }
 .products-table { min-width: 900px; width: 100%; }
 .products-table.is-empty { min-width: 0; }
@@ -1028,22 +879,10 @@ function onProductImageError(event) {
 .product-editor :is(button, input, select, textarea):focus-visible { outline: 2px solid #0e0e0e; outline-offset: 3px; }
 
 @media (max-width: 1100px) {
-  .products-summary > div { padding: 18px; }
-  .products-toolbar { flex-wrap: wrap; }
   .product-form-panel { padding: 20px; }
 }
 
 @media (max-width: 640px) {
-  .products-page-head { flex-wrap: wrap; gap: 16px; margin-bottom: 20px; }
-  .products-add-button { width: 100%; }
-  .products-subtitle { font-size: 12px; }
-  .products-summary { gap: 8px; margin-bottom: 18px; }
-  .products-summary > div { flex-direction: column; align-items: flex-start; gap: 8px; padding: 13px 11px; }
-  .products-summary span { font-size: 10px; line-height: 1.5; }
-  .products-summary strong { font-size: 23px; }
-  .products-toolbar { gap: 10px; padding: 14px; }
-  .products-search { flex-basis: 100%; max-width: none; }
-  .products-category.sg-input { flex: 1; width: auto; min-width: 0; }
   .products-table-footer { padding: 14px; }
   .product-editor-head { flex-wrap: nowrap; align-items: flex-start; gap: 12px; }
   .product-editor-head h1 { font-size: 23px; }

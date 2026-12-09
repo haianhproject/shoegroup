@@ -76,8 +76,6 @@
 .admin-shell input[type="checkbox"][role="switch"]:indeterminate::before { transform: translateX(8px); }
 .admin-shell .admin-activity-status { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 136px; height: 28px; padding: 4px 8px; border: 1px solid #e2e2e6; border-radius: 6px; background: #f4f4f6; color: #63636b; font-size: 11px; font-weight: 500; line-height: 1.4; letter-spacing: 0; white-space: nowrap; vertical-align: middle; }
 .admin-shell .admin-activity-status.is-active { border-color: #d4e8db; background: #eef7f1; color: #23623f; }
-.admin-shell .promotion-search { flex: 1 1 240px; max-width: 420px; }
-.admin-shell .promotion-filter { max-width: 210px; }
 .admin-shell .promotion-table { width: 100%; min-width: 0; table-layout: fixed; }
 .admin-shell .promotion-page .promotion-table :is(th, td) { padding: 12px 8px; white-space: normal; overflow-wrap: anywhere; }
 .admin-shell .promotion-table th { letter-spacing: .035em; }
@@ -175,10 +173,9 @@
 .admin-shell .pos-customer-required { display: flex; align-items: flex-start; gap: 7px; padding: 9px 11px; border: 1px solid #f4d5d9; border-radius: 8px; background: #fff7f8; color: #9f2635; font-size: .78rem; line-height: 1.4; }
 .admin-shell .pos-customer-required .icon { flex: 0 0 auto; margin-top: 1px; }
 .admin-shell .pos-current-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
-.admin-shell .pos-reset-order { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 34px; height: 32px; padding: 0; }
-.admin-shell .pos-current-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; min-width: 0; }
-.admin-shell .pos-current-code { flex: 1 1 auto; min-width: 0; overflow: hidden; padding: 8px 10px; text-overflow: ellipsis; white-space: nowrap; }
-.admin-shell .pos-last-invoice { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; height: 32px; padding-inline: 10px; white-space: nowrap; }
+.admin-shell .pos-current-code { min-width: 0; margin: 0; color: var(--admin-ink); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.admin-shell .pos-current-actions { display: flex; flex-shrink: 0; align-items: center; gap: 6px; }
+.admin-shell .pos-current-actions .btn { width: 36px; min-height: 36px; padding: 0; }
 
 /* Layout-owned modals sit outside the routed page wrapper. */
 .admin-shell .custom-modal-overlay { position: fixed; inset: 0; z-index: 1080; display: flex; align-items: center; justify-content: center; padding: 24px; overflow-y: auto; overscroll-behavior: contain; background: rgb(14 14 14 / 48%); backdrop-filter: blur(3px); }
@@ -198,8 +195,6 @@
   .admin-shell .custom-modal-overlay { padding: 12px; }
   .admin-shell .custom-modal-box { max-height: calc(100dvh - 24px); }
   .admin-shell .custom-modal-box > .p-4 { padding: 18px; }
-  .admin-shell .pos-current-toolbar { align-items: stretch; flex-direction: column; }
-  .admin-shell .pos-last-invoice { justify-content: center; width: 100%; }
   .admin-shell .pos-invoice-products table { min-width: 440px; }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -11,7 +11,8 @@ export async function resolveDevelopmentApi(base, { development = false, fetcher
     } catch { return null }
   }
   const primary = await health(base)
-  const compatible = value => value?.success === true && value.application === 'shoegroup' && value.apiContract >= 5 && value.db === 'connected'
+  // Bản 6 trả hình thức hoàn tiền trong danh sách đơn và phiếu trả.
+  const compatible = value => value?.success === true && value.application === 'shoegroup' && value.apiContract >= 6 && value.db === 'connected'
   if (compatible(primary)) return base
   const alternateUrl = new URL(url); alternateUrl.port = '5001'
   const alternate = alternateUrl.href.replace(/\/$/, ''), candidate = await health(alternate)

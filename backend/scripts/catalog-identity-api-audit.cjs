@@ -17,7 +17,7 @@ async function main() {
   await new Promise((resolve,reject)=>{const s=net.createServer();s.once('error',reject);s.listen(port,()=>s.close(resolve));});
   const master=await new sql.ConnectionPool({...config.db,database:'master',requestTimeout:120000}).connect();
   try {
-    const saved=path.join(root,'database/catalog-id-map-20261016.json');
+    const saved=path.join(root,'tools/.work/catalog-id-map-20261016.json');
     const file=process.argv[2] || (require('node:fs').existsSync(saved)?JSON.parse(require('node:fs').readFileSync(saved,'utf8')).backup:await backup(master));
     await rehearse(master,file,{
       prepare:async pool=>{

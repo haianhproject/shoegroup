@@ -1,6 +1,7 @@
 <!-- Mục đích: Quản lý mã giảm giá theo đơn hàng với bảng gọn và panel xem/thêm/sửa bên phải. -->
 <script setup>
 import { nextTick } from 'vue'
+import AdminSearch from '../components/AdminSearch.vue'
 import AdminDrawer from '../components/AdminDrawer.vue'
 import {
   filteredDiscountsList, discountSearch, discountStatusFilter, discountStatuses, discountTypes,
@@ -19,14 +20,15 @@ async function editDetail() {
 
 <template>
   <div class="fade-in discount-page promotion-page">
-    <section class="bg-white p-4 rounded-2 border">
-      <header class="flex flex-wrap justify-between items-start gap-2 mb-4">
-        <div><h1 class="text-xl font-bold mb-1">Quản lý mã giảm giá</h1><p class="text-gray-600 text-sm mb-0">Tạo, chỉnh sửa và theo dõi mã giảm giá theo đơn hàng.</p></div>
-        <button type="button" class="btn btn-dark" @click="openDiscountForm()"><i class="icon icon-plus-lg" aria-hidden="true"></i>Thêm mã giảm giá</button>
-      </header>
-      <div class="flex flex-wrap gap-2 mb-3">
-        <input v-model="discountSearch" type="search" class="sg-input promotion-search" placeholder="Tìm mã hoặc tên chương trình" aria-label="Tìm mã giảm giá">
-        <select v-model="discountStatusFilter" class="sg-input promotion-filter" aria-label="Lọc trạng thái mã giảm giá"><option v-for="s in discountStatuses" :key="s" :value="s">{{ s === 'Tất cả' ? 'Tất cả trạng thái' : s }}</option></select>
+    <header class="admin-page-head">
+      <h1>Quản lý mã giảm giá</h1>
+      <button type="button" class="btn btn-dark" @click="openDiscountForm()"><i class="icon icon-plus-lg" aria-hidden="true"></i>Thêm mã giảm giá</button>
+    </header>
+    <section class="admin-list" aria-label="Danh sách mã giảm giá">
+      <div class="admin-list-toolbar">
+        <AdminSearch v-model="discountSearch" label="Tìm mã giảm giá" placeholder="Tìm mã hoặc tên chương trình" />
+        <select v-model="discountStatusFilter" class="sg-input admin-list-filter" aria-label="Lọc trạng thái mã giảm giá"><option v-for="s in discountStatuses" :key="s" :value="s">{{ s === 'Tất cả' ? 'Tất cả trạng thái' : s }}</option></select>
+        <p class="admin-list-counts" role="status"><span><strong>{{ filteredDiscountsList.length }}</strong> mã giảm giá</span></p>
       </div>
       <div class="table-responsive" tabindex="0" role="region" aria-label="Danh sách mã giảm giá">
         <table class="table align-middle mb-0 promotion-table">

@@ -1,13 +1,13 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RotateCcw, X, RefreshCw } from 'lucide-vue-next'
-import { afterSalesApi, returnStatuses, formatAfterSalesMoney as money } from '../services/afterSales'
+import { afterSalesApi, returnStatuses, refundMethodLabel, refundStatusLabel, formatAfterSalesMoney as money } from '../services/afterSales'
 const props=defineProps({orderId:[Number,String],orderCode:String,admin:Boolean,readOnly:Boolean,triggerLabel:String,startOpen:Boolean})
 const emit=defineEmits(['updated','close'])
 const panel=ref(null),opened=ref(false),data=ref(null),busy=ref(false),loading=ref(false),error=ref(''),success=ref('')
 const methods=reactive({})
 const pending=computed(()=>(data.value?.refunds||[]).filter(r=>r.status==='PENDING'))
-const methodLabel=value=>value==='BANK'?'Chuyển khoản':value==='CASH'?'Tiền mặt':'Đã ghi nhận'
+const completed=computed(()=>(data.value?.refunds||[]).filter(r=>r.status==='SUCCESS'))
 const date=value=>value?new Date(value).toLocaleString('vi-VN'):'—'
 let controller,generation=0,timer,previousFocus,previousOverflow
 async function load(silent=false){
@@ -23,7 +23,14 @@ async function open(){
 function close(){if(busy.value)return;clearInterval(timer);controller?.abort();generation++;panel.value?.close();opened.value=false;document.body.style.overflow=previousOverflow??'';previousOverflow=undefined;previousFocus?.focus?.();emit('close')}
 async function refund(r){
   if(busy.value)return;busy.value=true;error.value='';success.value=''
-  try{await afterSalesApi.refund(props.orderId,r.id,{refund_method:methods[r.id]});success.value='Đã ghi nhận hoàn tiền bằng '+methodLabel(methods[r.id]).toLowerCase()+'.';await load(true);emit('updated')}
+  try {
+    const result = await afterSalesApi.refund(props.orderId, r.id, { refund_method: methods[r.id] })
+    success.value = result?.refund_method
+      ? refundStatusLabel(result.refund_method)
+      : 'Đã ghi nhận hoàn tiền.'
+    await load(true)
+    emit('updated')
+  }
   catch(e){error.value=e.message||'Chưa ghi nhận được khoản hoàn. Vui lòng tải lại trạng thái trước khi thử tiếp.';await load(true)}finally{busy.value=false}
 }
 watch(()=>props.orderId,()=>{data.value=null;if(opened.value)load()})
@@ -45,7 +52,7 @@ defineExpose({open})
           <ul><li v-for="i in r.items" :key="i.id"><span>{{ i.name }} · {{ i.color }} / {{ i.size }}</span><strong>{{ r.received_at?i.good_quantity+i.damaged_quantity:i.requested_quantity }} sản phẩm</strong><small v-if="r.received_at">{{ r.status==='COMPLETED'?'Đã hoàn':'Chờ hoàn' }} {{ money(i.refund_amount) }}</small></li></ul>
           <dl v-if="r.received_at" class="as-amounts" :aria-label="`Chi tiết tiền hoàn phiếu ${r.id}`"><div><dt>Tiền sản phẩm hoàn</dt><dd>{{ money(Math.max(0,Number(r.refund_amount||0)-Number(r.shipping_refund_amount||0))) }}</dd></div><div><dt>Phí vận chuyển hoàn</dt><dd>{{ money(r.shipping_refund_amount) }}</dd></div><div class="as-amount-total"><dt>Tổng tiền hoàn</dt><dd>{{ money(r.refund_amount) }}</dd></div></dl>
         </article></section>
-        <section v-if="data.refunds.some(r=>r.status==='SUCCESS')"><h3>Đã hoàn tiền</h3><article v-for="r in data.refunds.filter(r=>r.status==='SUCCESS')" :key="r.id" class="as-completed"><strong>{{ money(r.amount) }}</strong><span>{{ methodLabel(r.refund_method) }}</span><small>{{ date(r.completed_at) }}</small></article></section>
+        <section v-if="completed.length"><h3>Đã hoàn tiền</h3><article v-for="r in completed" :key="r.id" class="as-completed"><strong>{{ money(r.amount) }}</strong><span>{{ refundMethodLabel(r.refund_method) }}</span><small>{{ date(r.completed_at) }}</small></article></section>
         <p v-if="!data.returns.length&&!data.refunds.length" class="as-note">Chưa có phiếu trả hàng hoặc khoản hoàn tiền của đơn này.</p>
       </template>
     </div><footer><span>Lịch sử được lưu theo đơn gốc</span><button type="button" :disabled="busy" @click="close">Đóng</button></footer>

@@ -2,12 +2,14 @@
 <script setup>
 import StoreIllustration from '../components/StoreIllustration.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { Check, Copy, Ticket } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { currentUser, updateProfile, logout } from '../stores/authStore'
 import { notify } from '../stores/uiStore'
 import { formatCurrency } from '../stores/cartStore'
 import { addressBookApi, formatAddress, vietnamAddressApi } from '../services/addressService'
 import { api } from '../services/apiClient'
+import { couponStatus, couponType } from '../services/coupons'
 import MyOrders from './MyOrders.vue'
 
 const route = useRoute()
@@ -368,61 +370,63 @@ const setDefault = async (id) => {
 
 const userCoupons = ref([])
 const loadingCoupons = ref(false)
+const couponLoadError = ref(false)
+const copiedCoupon = ref('')
+const couponLabels = {
+  available: 'Khả dụng',
+  upcoming: 'Sắp áp dụng',
+  expired: 'Hết hạn',
+  exhausted: 'Hết lượt',
+  inactive: 'Ngừng áp dụng',
+}
+const couponDate = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
+const displayCouponDate = (value) => {
+  const date = value && new Date(value)
+  return date && Number.isFinite(date.getTime()) ? couponDate.format(date) : ''
+}
 
 const fetchUserCoupons = async () => {
   loadingCoupons.value = true
+  couponLoadError.value = false
   try {
     const list = await api.get('/discounts')
     const now = new Date()
-    now.setHours(0,0,0,0)
     userCoupons.value = (Array.isArray(list) ? list : []).map((c) => {
       const code = c.code ?? c.CouponCode ?? ''
       const name = c.name ?? c.CouponName ?? c.description ?? ''
-      const dtype = String(c.discount_type ?? c.DiscountType ?? '').toLowerCase()
-      const val = Number(c.value ?? c.DiscountValue ?? c.percent ?? c.DiscountPercent ?? 0)
-      const minOrderVal = Number(c.min_order ?? c.MinOrderAmount ?? 0)
-      const expiryRaw = c.expiry ?? c.ExpiryDate ?? c.Expiry ?? ''
-      let expireText = '—'
-      let expired = false
-      if (expiryRaw) {
-        const d = new Date(expiryRaw)
-        if (!isNaN(d.getTime())) {
-          expireText = d.toLocaleDateString('vi-VN')
-          const ed = new Date(d); ed.setHours(23,59,59,999)
-          expired = ed < new Date()
-        }
-      }
-      const used = Number(c.used ?? c.UsedCount ?? 0) >= Number(c.limit ?? c.UsageLimit ?? 999999) && Number(c.limit ?? 0) > 0
-      const active = c.active !== 0 && c.active !== false && c.active !== '0' && c.IsActive !== 0
-      const isExpired = expired || active === false
-      let discount = ''
-      if (dtype.includes('phan tram') || dtype.includes('percent')) discount = `-${val}%`
-      else if (val) discount = `-${formatCurrency(val)}`
-      else discount = name || code
-      let icon = 'icon-ticket-perforated-fill'
-      if (code.toLowerCase().includes('ship') || name.toLowerCase().includes('ship')) icon = 'icon-truck'
-      else if (dtype.includes('phan tram') || dtype.includes('percent')) icon = 'icon-percent'
-      else icon = 'icon-gift-fill'
+      const type = couponType(c)
+      const value = Number(c.value ?? c.DiscountValue ?? c.percent ?? c.DiscountPercent ?? 0)
+      const minOrder = Number(c.min_order ?? c.MinOrderAmount ?? 0)
+      const maxDiscount = Number(c.max_discount ?? c.MaxDiscountAmount ?? 0)
+      const status = couponStatus(c, now)
+      const discount = type === 'freeship'
+        ? 'Miễn phí vận chuyển'
+        : `Giảm ${type === 'percent' ? value + '%' : formatCurrency(value)}`
       return {
         code,
-        discount: discount || '-',
-        desc: name || c.description || 'Ma giam gia',
-        icon,
-        minOrder: minOrderVal ? formatCurrency(minOrderVal) : '0d',
-        expire: expireText,
-        used: used && !isExpired,
-        expired: isExpired,
+        discount,
+        description: [name, c.description].find(text => text && text !== code && text !== discount),
+        minOrder,
+        maxDiscount: type === 'percent' ? maxDiscount : 0,
+        expires: displayCouponDate(c.expiry ?? c.ExpiryDate ?? c.Expiry),
+        starts: status === 'upcoming' ? displayCouponDate(c.start_date ?? c.StartDate) : '',
+        status,
       }
-    }).filter(c => c.code)
+    }).filter(c => c.code).sort((a, b) => Number(b.status === 'available') - Number(a.status === 'available'))
   } catch (_) {
-    userCoupons.value = []
+    couponLoadError.value = true
   } finally {
     loadingCoupons.value = false
   }
 }
 
-const copyCoupon = (code) => {
-  navigator.clipboard.writeText(code).then(() => notify({ type: 'success', title: 'Da sao chep!', message: code }))
+const copyCoupon = async (code) => {
+  try {
+    await navigator.clipboard.writeText(code)
+    copiedCoupon.value = code
+  } catch {
+    notify({ type: 'error', message: 'Không thể sao chép tự động. Bạn có thể bôi đen mã để sao chép.' })
+  }
 }
 
 </script>
@@ -442,8 +446,10 @@ const copyCoupon = (code) => {
               <img v-if="profile.avatar_url" :src="profile.avatar_url" alt="Avatar" class="acc-avatar-img">
               <span v-else>{{ profileInitials }}</span>
             </div>
-            <h1 class="acc-name">{{ profile.full_name || 'Khách hàng' }}</h1>
-            <p class="acc-email">{{ profile.email }}</p>
+            <div class="acc-identity-text">
+              <h1 class="acc-name">{{ profile.full_name || 'Khách hàng' }}</h1>
+              <p class="acc-email">{{ profile.email }}</p>
+            </div>
           </div>
             <nav class="acc-nav" aria-label="Tài khoản của tôi">
               <button :class="{ active: tab === 'profile' }" @click="setTab('profile')">
@@ -459,7 +465,7 @@ const copyCoupon = (code) => {
                 Đơn hàng của tôi
               </button>
               <button :class="{ active: tab === 'coupons' }" @click="setTab('coupons')">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/></svg>
+                <Ticket :size="17" :stroke-width="1.8" aria-hidden="true" />
                 Mã giảm giá
               </button>
               
@@ -539,36 +545,41 @@ const copyCoupon = (code) => {
           </div>
 
           <!-- Coupons -->
-          <div v-else-if="tab === 'coupons'" class="acc-block">
-            <h2 class="account-heading account-heading-compact">Mã giảm giá của tôi</h2>
-            <p class="account-description">Sử dụng mã ưu đãi cho đơn hàng tiếp theo của bạn.</p>
-            <div v-if="loadingCoupons" class="text-center py-4 text-gray-500"><span class="sg-spinner sg-spinner-sm mr-2"></span>Đang tải mã giảm giá…</div>
-            <div v-else-if="userCoupons.length === 0" class="text-center py-4 text-gray-500">Chưa có mã giảm giá khả dụng.</div>
-            <div v-else class="coupon-grid">
-              <div v-for="c in userCoupons" :key="c.code" class="coupon-card" :class="{ used: c.used, expired: c.expired }">
-                <div class="coupon-left">
-                  <div class="coupon-icon"><i class="icon" :class="c.icon"></i></div>
-                </div>
-                <div class="coupon-mid">
-                  <div class="coupon-code">{{ c.code }}</div>
-                  <div class="coupon-desc">{{ c.desc }}</div>
-                  <div class="coupon-meta">
-                    <span v-if="c.minOrder">Đơn tối thiểu {{ c.minOrder }}</span>
-                    <span class="coupon-exp">HSD: {{ c.expire }}</span>
+          <section v-else-if="tab === 'coupons'" class="acc-block" aria-labelledby="account-coupons-title">
+            <h2 id="account-coupons-title" class="account-heading account-heading-compact">Mã giảm giá của tôi</h2>
+            <p v-if="loadingCoupons" class="coupon-feedback" role="status"><span class="sg-spinner sg-spinner-sm mr-2"></span>Đang tải mã giảm giá…</p>
+            <p v-else-if="couponLoadError" class="coupon-feedback" role="alert">Chưa tải được mã giảm giá. <button type="button" class="link-btn" @click="fetchUserCoupons">Thử lại</button></p>
+            <p v-else-if="!userCoupons.length" class="coupon-feedback">Chưa có mã giảm giá.</p>
+            <ul v-else class="coupon-grid">
+              <li v-for="c in userCoupons" :key="c.code" class="coupon-card" :class="{ 'is-available': c.status === 'available' }">
+                <div class="coupon-body">
+                  <div class="coupon-top">
+                    <Ticket :size="24" :stroke-width="1.5" aria-hidden="true" />
+                    <span class="coupon-status">{{ couponLabels[c.status] }}</span>
                   </div>
+                  <h3 class="coupon-discount">{{ c.discount }}</h3>
+                  <p v-if="c.description" class="coupon-description">{{ c.description }}</p>
+                  <p v-if="c.minOrder || c.maxDiscount" class="coupon-terms">
+                    <span v-if="c.minOrder">Đơn từ {{ formatCurrency(c.minOrder) }}</span>
+                    <span v-if="c.maxDiscount">Giảm tối đa {{ formatCurrency(c.maxDiscount) }}</span>
+                  </p>
+                  <p v-if="c.starts || c.expires" class="coupon-terms">
+                    <span v-if="c.starts">Áp dụng từ {{ c.starts }}</span>
+                    <span v-if="c.expires">Hạn dùng {{ c.expires }}</span>
+                  </p>
                 </div>
-                <div class="coupon-right">
-                  <div class="coupon-discount">{{ c.discount }}</div>
-                  <span class="coupon-status-tag" :class="c.used ? 'used' : c.expired ? 'expired' : 'active'">
-                    {{ c.used ? 'Đã dùng' : c.expired ? 'Hết hạn' : 'Khả dụng' }}
-                  </span>
-                  <button v-if="!c.used && !c.expired" class="coupon-copy" @click="copyCoupon(c.code)">
-                    <i class="icon icon-copy"></i> Sao chép
+                <div class="coupon-footer">
+                  <code>{{ c.code }}</code>
+                  <button v-if="c.status === 'available'" type="button" class="coupon-copy" :aria-label="'Sao chép mã ' + c.code" @click="copyCoupon(c.code)">
+                    <Check v-if="copiedCoupon === c.code" :size="15" aria-hidden="true" />
+                    <Copy v-else :size="15" aria-hidden="true" />
+                    {{ copiedCoupon === c.code ? 'Đã chép' : 'Sao chép' }}
                   </button>
                 </div>
-              </div>
-            </div>
-          </div>
+              </li>
+            </ul>
+            <span class="sr-only" role="status">{{ copiedCoupon ? 'Đã sao chép mã ' + copiedCoupon : '' }}</span>
+          </section>
 
 
         </div>
@@ -661,6 +672,7 @@ const copyCoupon = (code) => {
 .account-page .sg-card { border: 1px solid var(--sg-line); border-radius: 16px; background: #fff; box-shadow: none; }
 .acc-side { min-width: 0; padding: 20px; }
 .acc-identity { display: flex; flex-direction: column; align-items: center; text-align: center; padding-bottom: 20px; border-bottom: 1px solid var(--sg-line); }
+.acc-identity-text { min-width: 0; overflow-wrap: anywhere; }
 .acc-avatar { width: 80px; height: 80px; margin: 0 0 12px; border-radius: 50%; overflow: hidden; background: var(--sg-ink); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 1.5rem; flex-shrink: 0; }
 .acc-avatar-img { width: 100%; height: 100%; display: block; object-fit: cover; }
 .acc-name { margin: 0; font-family: "Barlow Condensed", "Be Vietnam Pro", sans-serif; font-size: 18px; font-weight: 600; line-height: 1.5; }
@@ -713,24 +725,55 @@ const copyCoupon = (code) => {
 .link-btn.danger { color: #C0392B; }
 .link-btn.danger:hover { opacity: .7; }
 .empty-state { font-size: 14px; }
-.coupon-grid { display: flex; flex-direction: column; gap: 12px; }
-.coupon-card { display: flex; border: 1px solid var(--sg-line); border-radius: 12px; overflow: hidden; background: #fff; }
-.coupon-left { background: var(--sg-ink); width: 80px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
-.coupon-card.used .coupon-left, .coupon-card.expired .coupon-left { background: var(--sg-soft); }
-.coupon-icon { color: #fff; font-size: 26px; }
-.coupon-card.used .coupon-icon, .coupon-card.expired .coupon-icon { color: var(--sg-muted); }
-.coupon-mid { min-width: 0; flex: 1; padding: 16px; }
-.coupon-code { font-weight: 700; font-size: 15px; letter-spacing: .04em; color: var(--sg-ink); overflow-wrap: anywhere; }
-.coupon-desc { font-size: 12px; color: var(--sg-muted); margin-top: 2px; line-height: 1.6; }
-.coupon-meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
-.coupon-meta span { font-size: 11px; color: var(--sg-muted); }
-.coupon-right { padding: 16px 16px 16px 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 8px; flex-shrink: 0; }
-.coupon-discount { font-family: "Barlow Condensed", "Be Vietnam Pro", sans-serif; font-size: 20px; font-weight: 600; color: var(--sg-ink); }
-.coupon-status-tag { font-size: 10px; font-weight: 700; padding: 4px 8px; border-radius: 4px; }
-.coupon-status-tag.active { background: var(--sg-ink); color: #fff; }
-.coupon-status-tag.used, .coupon-status-tag.expired { background: var(--sg-soft); color: var(--sg-muted); }
-.coupon-copy { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--sg-line); background: #fff; color: var(--sg-ink); border-radius: 4px; padding: 4px 10px; font-size: 11px; font-weight: 600; cursor: pointer; transition: border-color .2s; }
-.coupon-copy:hover { border-color: var(--sg-ink); }
+.coupon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 14px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.coupon-card {
+  --coupon-border: #e4dfda;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--coupon-border);
+  border-radius: 14px;
+  background: #f8f6f3;
+  color: #444953;
+}
+.coupon-card.is-available { --coupon-border: #efcfc7; background: #fff5ef; color: var(--sg-ink); }
+.coupon-body { flex: 1; padding: 16px 18px; }
+.coupon-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.coupon-top > svg { flex-shrink: 0; }
+.coupon-status { padding: 4px 9px; border-radius: 99px; background: #ede8e2; color: #57504a; font-size: 11px; font-weight: 600; }
+.is-available .coupon-status { background: #fce0d7; color: #9f231a; }
+.account-page .coupon-discount { margin: 0; font-size: 28px; line-height: 1.15; font-weight: 650; color: inherit; }
+.is-available .coupon-discount { color: var(--sg-red); }
+.coupon-description { margin: 7px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+.coupon-terms { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 0; color: #625853; font-size: 11px; line-height: 1.6; }
+.coupon-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 58px; padding: 10px 18px; border-top: 1px dashed var(--coupon-border); }
+.coupon-footer code { font-size: 13px; font-weight: 650; letter-spacing: .04em; overflow-wrap: anywhere; }
+.coupon-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  min-width: 94px;
+  border: 1px solid var(--coupon-border);
+  border-radius: 7px;
+  background: #fffaf7;
+  padding: 5px 9px;
+  color: #942127;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.coupon-copy:hover { border-color: #b82c34; background: #ffebe4; }
+.coupon-feedback { margin: 16px 0 0; color: var(--sg-muted); font-size: 13px; }
+.coupon-feedback button { text-decoration: underline; }
 .modal-overlay { position: fixed; inset: 0; z-index: 3000; background: rgba(14,14,14,.55); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 20px; overflow-y: auto; }
 .account-page .modal-box { max-width: 600px; width: 100%; max-height: calc(100dvh - 40px); overflow-y: auto; padding: 28px; box-shadow: 0 20px 40px -20px rgba(0,0,0,.25); }
 .modal-box .account-heading { margin-bottom: 0; font-size: 22px; }
@@ -769,16 +812,19 @@ const copyCoupon = (code) => {
 }
 @media (max-width: 639px) {
   .account-page.account-page { padding-bottom: 48px; }
+  .account-grid { gap: 14px; }
+  .acc-side { padding: 14px; }
+  .acc-identity { flex-direction: row; gap: 12px; padding-bottom: 12px; text-align: left; }
+  .acc-side .acc-avatar { width: 46px; height: 46px; margin: 0; font-size: 16px; }
+  .acc-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 10px; }
+  .acc-nav button { gap: 6px; min-height: 36px; padding: 7px 8px; border-radius: 7px; font-size: 11px; }
+  .acc-nav svg { flex-shrink: 0; }
   .acc-content { padding: 24px; }
   .account-section-heading { align-items: flex-start; flex-direction: column; }
   .profile-avatar-editor { align-items: flex-start; padding: 16px; gap: 16px; }
   .profile-avatar-preview { width: 64px; height: 64px; }
   .addr-card { flex-direction: column; }
   .addr-actions { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 16px; }
-  .coupon-card { display: grid; grid-template-columns: 48px minmax(0, 1fr); }
-  .coupon-left { width: 48px; grid-row: 1 / span 2; }
-  .coupon-mid { padding: 16px 12px 8px; }
-  .coupon-right { flex-direction: row; justify-content: flex-start; align-items: center; flex-wrap: wrap; padding: 0 12px 16px; }
   .account-page .modal-box { padding: 20px; }
 }
 @media (max-width: 420px) {

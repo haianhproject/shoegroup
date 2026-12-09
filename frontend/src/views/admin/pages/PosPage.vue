@@ -2,17 +2,18 @@
 <!-- Trang: Bán Hàng Tại Quầy (POS) -->
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { Printer, ReceiptText, RotateCcw } from 'lucide-vue-next'
 import { vDialogFocus } from '../../../directives/dialogFocus'
+import PosCouponSelect from '../components/PosCouponSelect.vue'
 import {
   activePosOrder, resetPosOrder,
   posPayModal, confirmPosPaid, cancelPosPay, markPosQrFailed,
   posSearch, posVariants, addToCart, removeCartItem,
   posSizeFilter, posColorFilter, posSizeOptions, posColorOptions,
   posSubtotal, posDiscountAmount, posGrandTotal, posChange, getDisplayName,
-  posCouponList, applyPosCoupon, clearPosCoupon,
   posCustomerSearch, posCustomerResults, pickPosCustomer,
   checkoutPos, confirmPosCheckout, posConfirmModal, formatPrice, formatDate, validateCartItemQty, posSubmitting,
-  posInvoiceModal, closePosInvoice, openLastPosInvoice, printPosInvoice,
+  posInvoiceModal, posInvoiceCompletedAt, closePosInvoice, openLastPosInvoice, printPosInvoice,
   posCartBusy, posCartReady, loadPosCart, posCartItemMax, fetchAllData,
   posPendingCarts, posCartId, switchPosCart, addPendingPosCart, closePendingPosCart, usePosExactCash,
 } from '../adminStore'
@@ -114,7 +115,6 @@ onUnmounted(()=>clearInterval(cartRefresh))
               <label class="block text-sm font-medium uppercase text-gray-600">Số điện thoại <span class="text-red-600">*</span></label>
               <input :value="activePosOrder.customer_phone" @input="updateCustomerPhone" type="tel" inputmode="numeric" class="sg-input rounded-2" placeholder="VD: 0901234567" maxlength="10" autocomplete="tel" required>
             </div>
-            <div class="col-span-12"><label class="block text-sm font-medium uppercase text-gray-600">Ghi chú</label><textarea v-model="activePosOrder.customer_note" rows="2" class="sg-input rounded-2" placeholder="Ghi chú đơn hàng..."></textarea></div>
           </div>
 
           <!-- Có tài khoản: chỉ hiện danh sách KHI ĐÃ TÌM KIẾM -->
@@ -170,7 +170,6 @@ onUnmounted(()=>clearInterval(cartRefresh))
             </label>
             <button v-if="posSizeFilter || posColorFilter || posSearch" type="button" class="btn-sg-outline" @click="posSizeFilter = ''; posColorFilter = ''; posSearch = ''">Xóa bộ lọc</button>
           </div>
-          <p class="pos-stock-hint">Thêm vào giỏ sẽ trừ kho ngay. Xóa sản phẩm hoặc làm mới đơn sẽ hoàn kho.</p>
           <div class="pos-products-grid">
             <div v-if="posVariants.length === 0" class="pos-products-empty">Không tìm thấy sản phẩm.</div>
             <article v-for="v in posVariants" :key="v.id" class="pos-product-card" :class="{ 'is-unavailable': v.stock <= 0 }">
@@ -204,32 +203,27 @@ onUnmounted(()=>clearInterval(cartRefresh))
 
       <!-- CỘT PHẢI -->
       <div class="pos-checkout">
-        <!-- Đơn hiện tại -->
         <div class="bg-white rounded-1 shadow-sm p-4">
           <div class="pos-current-title-row">
-            <h6 class="font-bold mb-0 text-gray-900"><i class="icon icon-receipt mr-2"></i>Đơn hiện tại</h6>
-            <button @click="resetPosOrder()" :disabled="posControlsLocked" class="btn btn-sm btn-white border rounded-1 pos-reset-order" title="Làm mới đơn và hoàn hàng về kho" aria-label="Làm mới đơn hiện tại và hoàn kho">
-              <i class="icon icon-arrow-counterclockwise"></i>
-            </button>
+            <h2 class="pos-current-code" :title="'Mã đơn #' + activePosOrder.code">#{{ activePosOrder.code }}</h2>
+            <div class="pos-current-actions">
+              <button
+                v-if="posInvoiceModal.orderId"
+                type="button" class="btn btn-sm btn-white border"
+                :title="'Xem lại hóa đơn #' + posInvoiceModal.orderId"
+                :aria-label="'Xem lại hóa đơn #' + posInvoiceModal.orderId"
+                @click="openLastPosInvoice"
+              ><ReceiptText :size="16" aria-hidden="true" /></button>
+              <button
+                type="button" :disabled="posControlsLocked" class="btn btn-sm btn-white border"
+                title="Làm mới đơn và hoàn kho" aria-label="Làm mới đơn và hoàn kho" @click="resetPosOrder()"
+              ><RotateCcw :size="16" aria-hidden="true" /></button>
+            </div>
           </div>
-          <div class="pos-current-toolbar">
-            <span class="badge rounded-1 bg-gray-100 text-gray-600 border pos-current-code" :title="activePosOrder.code" v-text="'#' + activePosOrder.code"></span>
-            <button
-              v-if="posInvoiceModal.orderId"
-              type="button"
-              @click="openLastPosInvoice()"
-              class="btn btn-sm btn-white border rounded-1 pos-last-invoice"
-              :title="'Xem lại hóa đơn #' + posInvoiceModal.orderId"
-            >
-              <i class="icon icon-receipt"></i>
-              <span>Hóa đơn #{{ posInvoiceModal.orderId }}</span>
-            </button>
-          </div>
-          <p class="text-sm text-gray-600">Nhân viên: {{ getDisplayName }} · Ngày lập: {{ formatDate(activePosOrder.created_at) }}</p>
-          <div class="grid grid-cols-12 gap-2 mb-3">
-            <div class="col-span-4"><div class="bg-light-gray rounded-2 p-2"><div class="text-gray-600 uppercase" style="font-size:0.62rem;">Khách hàng</div><div class="text-sm font-medium text-truncate" v-text="activePosOrder.customer_name || 'Khách lẻ'"></div></div></div>
-            <div class="col-span-4"><div class="bg-light-gray rounded-2 p-2"><div class="text-gray-600 uppercase" style="font-size:0.62rem;">SĐT</div><div class="text-sm font-medium text-truncate" v-text="activePosOrder.customer_phone || '—'"></div></div></div>
-            <div class="col-span-4"><div class="bg-light-gray rounded-2 p-2"><div class="text-gray-600 uppercase" style="font-size:0.62rem;">Loại đơn</div><div class="text-sm font-medium">TẠI QUẦY</div></div></div>
+          <p class="mb-2 text-sm text-gray-600">Nhân viên {{ getDisplayName }}</p>
+          <div class="grid grid-cols-2 gap-2 mb-3">
+            <div class="min-w-0 bg-light-gray rounded-2 p-2"><div class="text-gray-600 uppercase" style="font-size:0.62rem;">Khách hàng</div><div class="text-sm font-medium text-truncate" v-text="activePosOrder.customer_name || 'Khách lẻ'"></div></div>
+            <div class="min-w-0 bg-light-gray rounded-2 p-2"><div class="text-gray-600 uppercase" style="font-size:0.62rem;">SĐT</div><div class="text-sm font-medium text-truncate" v-text="activePosOrder.customer_phone || '—'"></div></div>
           </div>
 
           <div class="text-gray-600 uppercase mb-2" style="font-size:0.68rem;">Sản phẩm trong đơn</div>
@@ -255,16 +249,7 @@ onUnmounted(()=>clearInterval(cartRefresh))
             </div>
           </div>
 
-          <!-- Ưu đãi -->
-          <div class="text-gray-600 uppercase mb-2" style="font-size:0.68rem;">Ưu đãi</div>
-          <div class="flex gap-2 mb-3">
-            <select v-model="activePosOrder.coupon_code" class="sg-input sg-input rounded-2">
-              <option value="">Chọn ưu đãi có sẵn...</option>
-              <option v-for="d in posCouponList" :key="d.id" :value="d.code" v-text="d.code + ' — ' + (d.name || (d.discount_type === 'Cố định' ? formatPrice(d.value) : d.value + '%'))"></option>
-            </select>
-            <button @click="applyPosCoupon()" class="btn btn-sm btn-dark rounded-2">Áp dụng</button>
-            <button @click="clearPosCoupon()" class="btn btn-sm btn-light border rounded-2">Bỏ</button>
-          </div>
+          <PosCouponSelect :disabled="posControlsLocked" />
 
           <!-- Tổng -->
           <div class="flex justify-between mb-1 text-sm"><span class="text-gray-600">Tạm tính</span><span class="font-medium" v-text="formatPrice(posSubtotal)"></span></div>
@@ -283,8 +268,8 @@ onUnmounted(()=>clearInterval(cartRefresh))
             <label for="pos-cash-given" class="block text-sm font-medium">Tiền khách đưa <span class="form-required" aria-hidden="true">*</span></label>
             <input id="pos-cash-given" v-model.number="activePosOrder.cash_given" type="number" min="0" max="1000000000000" step="1" required inputmode="numeric" class="sg-input" :disabled="posControlsLocked">
             <div class="pos-cash-hint">
-              <span>Mặc định bằng tổng thanh toán. Sửa khi khách đưa thêm.</span>
-              <button v-if="activePosOrder.cash_given_auto===false" type="button" :disabled="posControlsLocked" @click="usePosExactCash()">Dùng đúng số tiền</button>
+              <span>Có thể sửa khi khách đưa thêm.</span>
+              <button v-if="activePosOrder.cash_given_auto===false" type="button" :disabled="posControlsLocked" @click="usePosExactCash()">Dùng số tiền mặc định</button>
             </div>
             <p class="text-sm mt-2" role="status">{{ posChange>=0?'Trả lại khách:':'Còn thiếu:' }} {{ formatPrice(Math.abs(posChange)) }}</p>
           </div>
@@ -370,15 +355,14 @@ onUnmounted(()=>clearInterval(cartRefresh))
                 <i class="icon icon-check-circle-fill" style="font-size:1.75rem;"></i>
               </div>
               <h6 class="font-bold text-gray-900 mb-0">Thanh toán thành công!</h6>
-              <p class="text-gray-600 text-sm mb-0">Mã đơn hàng: <strong class="text-gray-900">#{{ posInvoiceModal.orderId }}</strong></p>
+              <p class="text-gray-600 text-sm mb-0">Mã đơn <strong class="text-gray-900">#{{ posInvoiceModal.orderId }}</strong></p>
+              <p v-if="posInvoiceCompletedAt" class="text-gray-600 text-sm mt-1 mb-0">
+                Hoàn tất lúc <time :datetime="posInvoiceCompletedAt">{{ formatDate(posInvoiceCompletedAt) }}</time>
+              </p>
             </div>
 
             <!-- Thông tin đơn hàng & Khách hàng -->
             <div class="bg-light-gray rounded-2 p-3 mb-3 text-sm">
-              <div class="flex justify-between mb-1.5">
-                <span class="text-gray-600">Thời gian:</span>
-                <span class="font-medium text-gray-900">{{ formatDate(posInvoiceModal.created_at) }}</span>
-              </div>
               <div class="flex justify-between mb-1.5">
                 <span class="text-gray-600">Khách hàng:</span>
                 <span class="font-medium text-gray-900">{{ posInvoiceModal.customer_name || 'Khách lẻ' }}</span>
@@ -453,7 +437,7 @@ onUnmounted(()=>clearInterval(cartRefresh))
               <i class="icon icon-x-lg mr-1"></i> Đóng
             </button>
             <button @click="printPosInvoice()" type="button" class="btn btn-dark rounded-2 grow font-bold">
-              <i class="icon icon-printer mr-1"></i> In hóa đơn
+              <Printer :size="16" aria-hidden="true" /> In hóa đơn
             </button>
           </div>
         </div>
@@ -479,7 +463,6 @@ onUnmounted(()=>clearInterval(cartRefresh))
 .pos-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 .pos-catalog, .pos-checkout { min-width: 0; }
 .pos-sync-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding: 12px 16px; border: 1px solid #ddd; border-radius: 10px; background: #fff; font-size: 13px; }
-.pos-stock-hint { color: #606068; font-size: 12px; line-height: 1.5; margin: 0 0 10px; }
 .pos-products-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-content: start; gap: 8px; max-height: 68vh; overflow-y: auto; scrollbar-gutter: stable; padding: 2px 5px 8px 2px; }
 .pos-products-empty { grid-column: 1 / -1; padding: 36px 12px; text-align: center; color: #71717a; }
 .pos-product-card { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-content: start; gap: 8px 10px; padding: 10px; border: 1px solid #dddde1; border-radius: 12px; background: #fff; }

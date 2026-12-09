@@ -4,9 +4,11 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const sql = require('../legacy-express/node_modules/mssql');
 const config = require('../legacy-express/src/security/env');
-const folder = path.resolve(__dirname, '../../database');
-const latest = fs.readdirSync(folder).filter(name => /_FULL_\d{8}\.sql$/.test(name)).sort().at(-1);
-const file = path.resolve(process.argv[2] || path.join(folder,latest));
+const folder = path.resolve(__dirname, '../../tools/.work/database-exports');
+const latest = fs.existsSync(folder)
+  ? fs.readdirSync(folder).filter(name => /_FULL_\d{8}\.sql$/.test(name)).sort().at(-1)
+  : undefined;
+const file = process.argv[2] ? path.resolve(process.argv[2]) : latest && path.join(folder, latest);
 const sourceIndex = process.argv.indexOf('--source');
 const sourceDatabase = sourceIndex === -1 ? config.db.database : process.argv[sourceIndex + 1];
 if (sourceIndex !== -1 && !/^ShoegroupExportSnapshot_\d+_\d+$/.test(sourceDatabase || '')) throw Error('Unsafe export snapshot name');
@@ -16,6 +18,7 @@ const literal = name => "N'" + name.replaceAll("'", "''") + "'";
 const ordered = rows => rows.map(row => JSON.stringify(row)).sort();
 let master, source, restored, created = false;
 async function main() {
+  assert.ok(file, 'Cần đường dẫn bản SQL hoặc chạy npm run db:export trước.');
   assert.match(database, /^ShoegroupRestoreCheck_\d+_\d+$/);
   const text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
   assert.ok(text.includes(`DROP DATABASE ${quote(config.db.database)};`), 'Missing reset header');

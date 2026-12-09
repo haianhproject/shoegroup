@@ -1,7 +1,7 @@
 // Mục đích: Khai báo toàn bộ route và kiểm soát quyền truy cập trang khách/admin.
 import { createRouter, createWebHistory } from "vue-router";
 import adminRoutes from "../views/admin/adminRoutes.js";
-import { isAuthenticated, currentUser, canUseStaffWorkspace, isEmployee } from "../stores/authStore";
+import { isAuthenticated, canUseStaffWorkspace, isEmployee } from "../stores/authStore";
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -46,11 +46,6 @@ const router = createRouter({
      nen sau khi dang xuat thi quay lai trang quan tri se bi day ve dang nhap.
    - Mot so trang khach hang (thanh toan, tai khoan, don hang) cung can dang nhap.
    ===================================================================== */
-const isAdmin = () => {
-  const u = currentUser.value;
-  return !!u && (u.role === "Admin" || u.role_id === 1 || u.RoleID === 1);
-};
-
 router.beforeEach((to) => {
   const path = to.path || "";
   const adminArea = path === "/admin" || path.startsWith("/admin/");

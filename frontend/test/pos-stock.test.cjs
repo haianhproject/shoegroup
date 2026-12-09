@@ -16,7 +16,7 @@ vm.runInNewContext(transformSync(fs.readFileSync(path.resolve(__dirname, '../src
   module: orderQueue, exports: orderQueue.exports,
 });
 
-function store(fetch, sessionStorage = {getItem(){return null},setItem(){}}) {
+function store(fetch, sessionStorage = {getItem(){return null},setItem(){}}, globals = {}) {
   const module = { exports: {} };
   const mocks = {
     vue,
@@ -33,7 +33,7 @@ function store(fetch, sessionStorage = {getItem(){return null},setItem(){}}) {
   const source = fs.readFileSync(path.resolve(__dirname, '../src/views/admin/adminStore.js'), 'utf8');
   vm.runInNewContext(transformSync(source, { format: 'cjs' }).code, {
     module, exports: module.exports, require: name => { if (!(name in mocks)) throw Error(name); return mocks[name]; },
-    console, fetch, AbortController, sessionStorage, setTimeout() {}, clearTimeout() {},
+    console, fetch, AbortController, sessionStorage, setTimeout() {}, clearTimeout() {}, ...globals,
   });
   const state = module.exports;
   state.db.products = [{ id: 1, name: 'Giày', price: 300000, active: true }];
@@ -136,17 +136,23 @@ test('failed reset keeps held cart; successful reset restores stock and clears c
 });
 
 test('POS checkout sends the reservation revision and never deducts local stock again', async () => {
-  let payload, completed = false;
+  let payload, completed = false, printedInvoice;
+  const createdAt = '2026-12-09T14:59:59.900';
+  const paymentConfirmedAt = '2026-12-09T15:00:00.003';
   const state = store(async (url, options) => {
     if (url === '/api/orders') {
       payload = JSON.parse(options.body);
       completed = true;
-      return json({ orderId: 88, totalAmount: 600000 });
+      return json({ orderId: 88, totalAmount: 600000, createdAt, paymentConfirmedAt });
     }
     return json(completed ? { success: true, revision: 2, items: [] } : snapshot(2, 1));
-  });
+  }, undefined, { window: { open: () => ({
+    document: { open() {}, write(html) { printedInvoice = html; }, close() {} },
+    focus() {},
+  }) } });
   await state.loadPosCart();
   state.activePosOrder.value.customer_id = 2;
+  state.activePosOrder.value.created_at = '2026-12-09T13:00:00';
   state.activePosOrder.value.cash_given = 700000;
   await state.checkoutPos();
   assert.equal(payload,undefined);assert.equal(state.posConfirmModal.open,true);
@@ -157,6 +163,30 @@ test('POS checkout sends the reservation revision and never deducts local stock 
   assert.equal(state.activePosOrder.value.cart.length, 0);
   assert.equal(state.posInvoiceModal.orderId, 88);
   assert.equal(state.posInvoiceModal.change,100000);
+  assert.equal(state.posInvoiceModal.completed_at, paymentConfirmedAt);
+  assert.equal(state.db.orders[0].date, createdAt);
+  assert.equal(state.db.orders[0].payment_confirmed_at, paymentConfirmedAt);
+  state.closePosInvoice();
+  state.openLastPosInvoice();
+  assert.equal(state.posInvoiceModal.completed_at, paymentConfirmedAt);
+  state.printPosInvoice();
+  assert.ok(printedInvoice.includes('Hoàn tất lúc</b> ' + state.formatDate(paymentConfirmedAt)));
+  assert.ok(!printedInvoice.includes(state.formatDate(createdAt)));
+});
+
+test('legacy POS checkout reads a recorded payment time when the response only contains the order date', async () => {
+  const createdAt = '2026-12-09T14:59:59.900';
+  const paymentConfirmedAt = '2026-12-09T15:00:00.003';
+  const state = store(async (url, options) => {
+    if (url !== '/api/orders') return json(snapshot(1, 1));
+    if (options?.method === 'POST') return json({ orderId: 90, totalAmount: 300000, createdAt });
+    return json([{ id: 90, created_at: createdAt, payment_confirmed_at: paymentConfirmedAt }]);
+  });
+  await state.loadPosCart();
+  await state.checkoutPos();
+  await state.confirmPosCheckout();
+  await state.refreshOrders();
+  assert.equal(state.posInvoiceCompletedAt.value, paymentConfirmedAt);
 });
 
 test('older stock events cannot overwrite a newer reservation response', () => {
@@ -208,6 +238,57 @@ test('cash defaults to the total, follows quantities/coupons, and preserves a ca
   assert.equal(state.activePosOrder.value.cash_given,1000000);assert.equal(state.posChange.value,460000);
   state.usePosExactCash();assert.equal(state.activePosOrder.value.cash_given,540000);
   state.clearPosCoupon();assert.equal(state.activePosOrder.value.cash_given,600000);
+});
+
+test('POS accepts a typed coupon, rejects ineligible codes and clears the discount on demand', async () => {
+  let quantity = 2;
+  const state = store(async (_url, options) => {
+    if (options?.method === 'PUT') quantity = JSON.parse(options.body).quantity;
+    return json(snapshot(quantity, 1));
+  });
+  state.db.discounts = [
+    { id: 1, code: 'TEN', active: true, discount_type: 'Phần trăm', value: 10, min_order: 500000 },
+    { id: 2, code: 'LARGE', active: true, discount_type: 'Cố định', value: 100000, min_order: 800000 },
+    { id: 3, code: 'INACTIVE', active: false },
+  ];
+  await state.loadPosCart();
+  assert.equal(state.applyPosCoupon(' ten '), '');
+  assert.equal(state.activePosOrder.value.coupon_code, 'TEN');
+  assert.equal(state.posGrandTotal.value, 540000);
+  assert.match(state.applyPosCoupon('LARGE'), /Đơn từ/);
+  assert.match(state.applyPosCoupon('INACTIVE'), /không khả dụng/);
+  assert.equal(state.activePosOrder.value.coupon_code, 'TEN');
+  await state.validateCartItemQty(state.activePosOrder.value.cart[0], 1);
+  await state.checkoutPos();
+  assert.equal(state.posConfirmModal.open, false);
+  state.clearPosCoupon();
+  assert.equal(state.posGrandTotal.value, 300000);
+  assert.equal(state.activePosOrder.value.cash_given, 300000);
+  await state.checkoutPos();
+  assert.equal(state.posConfirmModal.open, true);
+});
+
+test('POS cash due is payable in whole đồng when the discounted total has a fractional part', async () => {
+  let submitted;
+  const state = store(async (url, options) => {
+    if (url === '/api/orders') {
+      submitted = JSON.parse(options.body);
+      return json({ orderId: 89, totalAmount: 99000.8, paymentConfirmedAt: '2026-12-09T15:00:00' });
+    }
+    const cart = snapshot(1, 1);
+    cart.items[0].base_price = 110000.8;
+    return json(cart);
+  });
+  state.db.discounts = [{ id: 1, code: 'TEN', active: true, discount_type: 'Phần trăm', value: 10 }];
+  await state.loadPosCart();
+  assert.equal(state.applyPosCoupon('TEN'), '');
+  assert.equal(state.posGrandTotal.value, 99000.8);
+  assert.equal(state.activePosOrder.value.cash_given, 99001);
+  await state.checkoutPos();
+  assert.equal(state.posConfirmModal.open, true);
+  await state.confirmPosCheckout();
+  assert.equal(submitted.total, 99000.8);
+  assert.equal(submitted.cash_given, 99001);
 });
 
 test('automatic and manually edited cash stay independent across invoice switches', async () => {

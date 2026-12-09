@@ -4,6 +4,7 @@ import StoreIllustration from '../components/StoreIllustration.vue'
 import BrandLogo from '../components/BrandLogo.vue'
 import { computed, reactive, ref, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { Ticket, X } from 'lucide-vue-next'
 import {
   cartItems, cartCount, cartSubtotal, formatCurrency, clearCart,
   refreshCartAvailability, cartHasUnavailableItems,
@@ -12,6 +13,7 @@ import { createOrder, setServerId, removeOrder, orderState, saveOrders, getCusto
 import { currentUser } from '../stores/authStore'
 import { notify } from '../stores/uiStore'
 import { api } from '../services/apiClient'
+import { couponStatus, couponType } from '../services/coupons'
 import { addressBookApi, formatAddress, vietnamAddressApi } from '../services/addressService'
 import { shippingApi } from '../services/shippingService'
 import { getCheckoutAttempt, clearCheckoutAttempt } from '../services/checkoutAttempt'
@@ -390,31 +392,16 @@ const appliedCoupon = ref(null)
 const couponError = ref('')
 const dbCoupons = ref([])
 const couponsLoading = ref(false)
-const showCouponInput = ref(false)
 
 const couponValueLabel = (coupon) => {
-  const type = String(coupon?.discount_type || coupon?.type || '').toLowerCase()
+  const type = couponType(coupon)
   const value = Number(coupon?.value) || 0
-  if (type.includes('freeship')) return 'Miễn phí vận chuyển'
-  if (type.includes('cố định') || type.includes('co dinh') || type.includes('fixed')) return `Giảm ${formatCurrency(value)}`
-  return `Giảm ${value}%`
-}
-const couponMinOrderLabel = (coupon) => {
-  const min = Number(coupon?.min_order) || 0
-  return min > 0 ? `Đơn tối thiểu ${formatCurrency(min)}` : 'Không yêu cầu đơn tối thiểu'
-}
-const couponExpiryLabel = (coupon) => coupon?.expiry
-  ? `HSD ${new Date(coupon.expiry).toLocaleDateString('vi-VN')}`
-  : 'Không giới hạn thời gian'
-const couponUsageLabel = (coupon) => {
-  const limit = coupon?.limit ?? coupon?.quantity ?? null
-  const used = Number(coupon?.used) || 0
-  return limit!=null ? `Còn ${Math.max(0, Number(limit) - used)} lượt` : 'Dùng không giới hạn'
+  if (type === 'freeship') return 'Miễn phí vận chuyển'
+  return `Giảm ${type === 'percent' ? value + '%' : formatCurrency(value)}`
 }
 const selectCoupon = (coupon) => {
   couponCode.value = coupon?.code || ''
   applyCoupon()
-  showCouponInput.value = false
 }
 
 async function loadCoupons() {
@@ -423,13 +410,7 @@ async function loadCoupons() {
     const list = await api.get('/discounts')
     if (Array.isArray(list)) {
       const now = new Date()
-      dbCoupons.value = list.filter((d) => {
-        if (!d.active) return false
-        if (d.expiry && new Date(d.expiry) < now) return false
-        if (d.start_date && new Date(d.start_date) > now) return false
-        if (d.limit!=null && Number(d.used)>=Number(d.limit)) return false
-        return true
-      })
+      dbCoupons.value = list.filter(d => couponStatus(d, now) === 'available')
     }
   } catch { dbCoupons.value = [] } finally { couponsLoading.value = false }
 }
@@ -447,10 +428,8 @@ const applyCoupon = () => {
     return
   }
 
-  const limit = c.limit ?? c.quantity ?? null
-  const used = Number(c.used ?? 0)
-  if (limit!=null && used >= Number(limit)) {
-    couponError.value = 'Mã giảm giá này đã hết lượt sử dụng.'
+  if (couponStatus(c) !== 'available') {
+    couponError.value = 'Mã giảm giá không còn khả dụng.'
     appliedCoupon.value = null
     return
   }
@@ -466,8 +445,7 @@ const applyCoupon = () => {
 
   appliedCoupon.value = c
   couponCode.value = c.code
-  const desc = c.name || (c.discount_type === 'Cố định' ? `Giảm ${Number(c.value).toLocaleString('vi-VN')}đ` : `Giảm ${c.value}%`)
-  notify({ type: 'success', title: 'Áp dụng thành công!', message: desc })
+  notify({ type: 'success', title: 'Áp dụng thành công!', message: c.name || couponValueLabel(c) })
 }
 
 const removeCoupon = () => {
@@ -482,11 +460,11 @@ const discountAmount = computed(() => {
   const sub = cartSubtotal.value
   let amt = 0
 
-  const type = (c.discount_type || c.type || '').toLowerCase()
+  const type = couponType(c)
   const val = Number(c.value) || 0
 
-  if (type === 'cố định' || type === 'fixed') amt = val
-  else if (type === 'phần trăm' || type === 'percent') amt = Math.round((sub * val) / 100)
+  if (type === 'fixed') amt = val
+  else if (type === 'percent') amt = Math.round((sub * val) / 100)
   else if (type === 'freeship') return shippingFee.value
 
   const maxDisc = Number(c.max_discount || 0)
@@ -947,8 +925,9 @@ const placeOrder = async () => {
               <input
                 v-model="couponCode"
                 type="text"
-                placeholder="Mã giảm giá hoặc thẻ quà tặng"
-                class="flex-1 border border-[#D9D9D9] rounded-lg px-3.5 py-2.5 text-sm outline-none focus:border-[#0E0E0E] transition-colors bg-white"
+                placeholder="Nhập mã giảm giá"
+                aria-label="Mã giảm giá"
+                class="min-w-0 flex-1 border border-[#D9D9D9] rounded-lg px-3.5 py-2.5 text-sm outline-none focus:border-[#0E0E0E] transition-colors bg-white"
                 @keyup.enter="applyCoupon"
               />
               <button
@@ -961,30 +940,32 @@ const placeOrder = async () => {
               </button>
             </div>
 
-            <div v-if="couponError" class="text-xs text-red-600 mb-2">{{ couponError }}</div>
+            <div v-if="couponError" class="text-xs text-red-600 mb-2" role="alert">{{ couponError }}</div>
 
             <!-- Thẻ mã đã áp dụng -->
-            <div v-if="appliedCoupon" class="flex items-center justify-between p-2.5 mb-2 bg-[#F5F5F5] border border-[#D4D4D4] rounded-lg">
+            <div v-if="appliedCoupon" class="flex items-center gap-2 p-2.5 mb-2 bg-[#fff5ef] border border-[#efcfc7] rounded-lg">
+              <Ticket :size="17" class="shrink-0" aria-hidden="true" />
               <div class="min-w-0 text-xs">
                 <span class="font-bold text-[#0E0E0E] tracking-wide uppercase">{{ appliedCoupon.code }}</span>
                 <span class="text-[#525252] ml-1.5">{{ appliedCoupon.name || couponValueLabel(appliedCoupon) }}</span>
               </div>
-              <button type="button" @click="removeCoupon" class="text-[#525252] hover:text-[#0E0E0E] text-xs font-bold cursor-pointer p-1 border-none bg-transparent">✕</button>
+              <button type="button" @click="removeCoupon" aria-label="Bỏ mã giảm giá" class="ml-auto text-[#625853] hover:text-[#942127] cursor-pointer p-1.5 border-none bg-transparent"><X :size="16" aria-hidden="true" /></button>
             </div>
 
             <!-- Gợi ý mã có sẵn -->
             <div v-if="dbCoupons.length > 0 && !appliedCoupon" class="mb-2">
-              <div class="text-[10px] font-bold text-[#737373] uppercase tracking-wider mb-1.5">Mã ưu đãi có sẵn:</div>
+              <div class="text-[11px] font-semibold text-[#625853] mb-1.5">Mã ưu đãi có sẵn</div>
               <div class="flex flex-wrap gap-1.5">
                 <button
                   v-for="c in dbCoupons.slice(0, 4)"
                   :key="c.id"
                   type="button"
                   @click="selectCoupon(c)"
-                  class="text-[11px] font-semibold px-2.5 py-1 rounded-md border border-dashed border-[#0E0E0E]/40 text-[#0E0E0E] hover:bg-[#0E0E0E] hover:text-white transition-colors cursor-pointer bg-white"
+                  class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1.5 rounded-md border border-dashed border-[#efcfc7] text-[#942127] hover:border-[#942127] transition-colors cursor-pointer bg-[#fff5ef]"
                   :title="c.name"
                 >
-                  {{ c.code }} ({{ couponValueLabel(c) }})
+                  <Ticket :size="14" aria-hidden="true" />
+                  <span>{{ c.code }} · {{ couponValueLabel(c) }}</span>
                 </button>
               </div>
             </div>

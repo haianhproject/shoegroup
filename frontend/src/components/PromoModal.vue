@@ -2,6 +2,7 @@
 <script setup>
 /* First-visit homepage promotion; visibility is managed by uiStore. */
 import { ref } from 'vue'
+import { Ticket } from 'lucide-vue-next'
 import { uiState, closePromo } from '../stores/uiStore'
 import { useRouter } from 'vue-router'
 
@@ -39,7 +40,7 @@ const go = (path) => { closePromo(dontShow24h.value); router.push(path) }
             </div>
           </div>
           <div class="deal">
-            <div class="deal-badge lime"><i class="icon icon-gift"></i></div>
+            <div class="deal-badge ticket"><Ticket :size="24" :stroke-width="1.5" aria-hidden="true" /></div>
             <div>
               <div class="deal-h">Quà tặng thành viên mới</div>
               <div class="deal-p">Tặng tất thể thao + túi tote khi đăng ký tài khoản hôm nay.</div>
@@ -93,7 +94,7 @@ const go = (path) => { closePromo(dontShow24h.value); router.push(path) }
 .deal { display: flex; gap: 14px; align-items: center; background: var(--sg-canvas); border: 1px solid var(--sg-line); border-radius: 14px; padding: 12px 14px; }
 .deal-badge { flex-shrink: 0; width: 52px; height: 52px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-weight: 900; color: #fff; background: var(--sg-grad-primary); font-size: 1rem; }
 .deal-badge.warm { background: var(--sg-grad-warm); }
-.deal-badge.lime { background: linear-gradient(135deg,#84cc16,#22c55e); }
+.deal-badge.ticket { background: #fff5ef; color: var(--sg-ink); border: 1px solid #efcfc7; }
 .deal-h { font-weight: 800; color: var(--sg-ink); }
 .deal-p { font-size: .86rem; color: var(--sg-muted); }
 .promo-support { background: var(--sg-ink); color: #fff; border-radius: 16px; padding: 16px 18px; margin-bottom: 18px; }

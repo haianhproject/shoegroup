@@ -1,6 +1,7 @@
 <!-- Mục đích: Khuyến mại theo sản phẩm/màu cho mọi size, giữ nguyên phạm vi các chương trình cũ. -->
 <script setup>
 import { computed } from 'vue'
+import AdminSearch from '../components/AdminSearch.vue'
 import AdminDrawer from '../components/AdminDrawer.vue'
 import {
   db, filteredVariantDiscounts, variantDiscountSearch, variantStatusFilter, variantReasonFilter,
@@ -30,15 +31,16 @@ function imageError(event) {
 
 <template>
   <div class="fade-in promotion-page">
-    <section class="bg-white rounded-2 border p-4">
-      <header class="flex flex-wrap justify-between items-start gap-2 mb-4">
-        <div><h1 class="text-xl font-bold mb-1">Quản lý khuyến mại sản phẩm</h1><p class="text-gray-600 text-sm mb-0">Một mức ưu đãi áp dụng cho mọi kích cỡ của màu sản phẩm đã chọn.</p></div>
-        <button type="button" class="btn btn-dark" @click="openVariantDiscountForm()"><i class="icon icon-plus-lg" aria-hidden="true"></i>Thêm khuyến mại</button>
-      </header>
-      <div class="flex flex-wrap gap-2 mb-3">
-        <input v-model="variantDiscountSearch" type="search" class="sg-input promotion-search" placeholder="Tìm sản phẩm hoặc màu" aria-label="Tìm khuyến mại sản phẩm">
-        <select v-model="variantReasonFilter" class="sg-input promotion-filter" aria-label="Lọc lý do khuyến mại"><option value="Tất cả">Tất cả lý do</option><option v-for="r in variantReasons" :key="r" :value="r">{{ r }}</option></select>
-        <select v-model="variantStatusFilter" class="sg-input promotion-filter" aria-label="Lọc trạng thái khuyến mại"><option value="Tất cả">Tất cả trạng thái</option><option v-for="s in ['Hoạt động','Sắp diễn ra','Đã dùng hết','Hết hạn','Ngừng hoạt động']" :key="s" :value="s">{{ s }}</option></select>
+    <header class="admin-page-head">
+      <h1>Quản lý khuyến mại sản phẩm</h1>
+      <button type="button" class="btn btn-dark" @click="openVariantDiscountForm()"><i class="icon icon-plus-lg" aria-hidden="true"></i>Thêm khuyến mại</button>
+    </header>
+    <section class="admin-list" aria-label="Danh sách khuyến mại sản phẩm">
+      <div class="admin-list-toolbar">
+        <AdminSearch v-model="variantDiscountSearch" label="Tìm khuyến mại sản phẩm" placeholder="Tìm sản phẩm hoặc màu" />
+        <select v-model="variantReasonFilter" class="sg-input admin-list-filter" aria-label="Lọc lý do khuyến mại"><option value="Tất cả">Tất cả lý do</option><option v-for="r in variantReasons" :key="r" :value="r">{{ r }}</option></select>
+        <select v-model="variantStatusFilter" class="sg-input admin-list-filter" aria-label="Lọc trạng thái khuyến mại"><option value="Tất cả">Tất cả trạng thái</option><option v-for="s in ['Hoạt động','Sắp diễn ra','Đã dùng hết','Hết hạn','Ngừng hoạt động']" :key="s" :value="s">{{ s }}</option></select>
+        <p class="admin-list-counts" role="status"><span><strong>{{ filteredVariantDiscounts.length }}</strong> khuyến mại</span></p>
       </div>
       <div class="table-responsive" tabindex="0" role="region" aria-label="Danh sách khuyến mại sản phẩm">
         <table class="table align-middle mb-0 promotion-table">

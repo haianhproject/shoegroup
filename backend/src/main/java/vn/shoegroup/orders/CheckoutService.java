@@ -410,6 +410,11 @@ public class CheckoutService {
           11,
           params("cid", couponId, "uid", uid, "oid", id, "amount", discount, "type", couponType));
     }
+    var timestamps = sql.jdbc.queryForMap(
+        "SELECT CONVERT(varchar(33),OrderDate,126) AS createdAt,"
+            + " CONVERT(varchar(33),PaymentConfirmedAt,126) AS paymentConfirmedAt"
+            + " FROM Orders WHERE OrderID=:id",
+        params("id", id));
     var response =
         params(
             "success",
@@ -429,7 +434,8 @@ public class CheckoutService {
             "cashGiven",cashGiven,
             "changeAmount",cashGiven==null?null:cashGiven.subtract(total),
             "handledBy",handled,
-            "createdAt",sql.jdbc.queryForObject("SELECT CONVERT(varchar(33),OrderDate,126) FROM Orders WHERE OrderID=:id",params("id",id),String.class),
+            "createdAt", timestamps.get("createdAt"),
+            "paymentConfirmedAt", timestamps.get("paymentConfirmedAt"),
             "shippingMethodCode",
             shippingCode,
             "shippingMethodId",

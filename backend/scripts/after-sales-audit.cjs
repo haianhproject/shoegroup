@@ -81,6 +81,7 @@ async function main(){
     assert.equal((await inventory(manual.variants[0].id)).stock,8);assert.equal((await inventory(manual.variants[0].id)).damaged,1);
     assert.equal((await inventory(manual.variants[1].id)).stock,6);
     const row=ok(await request('/orders')).find(o=>o.id===manual.id);assert.equal(row.pending_refund_amount,900000);assert.equal(row.refunded_amount,0);assert.equal(row.return_adjustment_amount,900000);
+    assert.deepEqual(row.completed_refunds,[]);
   });
   await check('manual receipt replay never repeats stock, and a changed replay conflicts',async()=>{
     const before=await Promise.all(manual.variants.map(v=>inventory(v.id)));
@@ -129,13 +130,16 @@ async function main(){
     ok(await register(simple,simpleBody,users[0]),403);
     assert.deepEqual(await inventory(simple.variants[0].id),before);
     simpleResult=ok(await register(simple,{...simpleBody,refund_shipping:true}));assert.equal(simpleResult.status,'COMPLETED');assert.equal(simpleResult.refund_amount,270000);
+    assert.equal(simpleResult.refund_method,'BANK');
     assert.equal(simpleResult.goods_refund_amount,270000);assert.equal(simpleResult.shipping_refund_amount,0);
     assert.equal((await inventory(simple.variants[0].id)).stock,before.stock+1);assert.equal((await inventory(simple.variants[0].id)).damaged,before.damaged);
     const d=await detail(simple.id);assert.equal(d.refunds[0].status,'SUCCESS');assert.equal(d.refunds[0].refund_method,'BANK');assert.equal(d.items[0].refunded_quantity,1);
     assert.equal((await state(simple.id)).PaymentStatus,'Đã thanh toán');assert.equal((await state(simple.id)).ReturnAdjustmentAmount,270000);
   });
   await check('simple receipt retries preserve refund method and cannot repeat the stock or revenue adjustment',async()=>{
-    const before=await inventory(simple.variants[0].id);assert.equal(ok(await register(simple,{...simpleBody,refund_shipping:true})).unchanged,true);
+    const before=await inventory(simple.variants[0].id);
+    const replay=ok(await register(simple,{...simpleBody,refund_shipping:true}));
+    assert.equal(replay.unchanged,true);assert.equal(replay.refund_method,'BANK');
     ok(await register(simple,{...simpleBody,refund_shipping:true,refund_method:'CASH'}),409);assert.deepEqual(await inventory(simple.variants[0].id),before);
     assert.equal((await detail(simple.id)).returns.length,1);assert.equal((await state(simple.id)).ReturnAdjustmentAmount,270000);
   });
@@ -145,8 +149,21 @@ async function main(){
     const result=ok(await register(simple,body));assert.equal(result.status,'COMPLETED');assert.equal((await state(simple.id)).PaymentStatus,'Hoàn tiền');
     const remainingGoods=d.goods_total-270000;assert.equal(result.goods_refund_amount,remainingGoods);assert.equal(result.shipping_refund_amount,simple.order.ShippingFee);assert.equal(result.refund_amount,remainingGoods+Number(simple.order.ShippingFee));
     const again=ok(await register(simple,body));assert.equal(again.unchanged,true);assert.equal(again.shipping_refund_amount,result.shipping_refund_amount);assert.equal(again.goods_refund_amount,remainingGoods);
+    assert.equal(result.refund_method,'CASH');assert.equal(again.refund_method,'CASH');
     const after=await detail(simple.id);assert.ok(after.items.every(i=>i.remaining_quantity===0));assert.equal(after.refunds[0].refund_method,'CASH');assert.equal((await state(simple.id)).ReturnAdjustmentAmount,simple.order.TotalAmount);
     assert.equal(after.shipping_refundable_amount,0);assert.equal(after.returns.reduce((sum,r)=>sum+Number(r.shipping_refund_amount),0),Number(simple.order.ShippingFee));
+    const adminOrders=ok(await request('/orders'));
+    const customerOrders=ok(await request(`/customers/${users[0].id}/orders`,'GET',undefined,users[0]));
+    for(const orders of [adminOrders,customerOrders]) {
+      const order=orders.find(o=>o.id===simple.id);
+      assert.deepEqual(order.completed_refunds.map(refund=>[refund.refund_method,refund.amount]),[
+        ['CASH',result.refund_amount],['BANK',simpleResult.refund_amount],
+      ]);
+    }
+    const receipts=ok(await request(`/returns?scope=CLOSED&q=${simple.id}`)).filter(r=>r.order_id===simple.id);
+    assert.deepEqual(receipts.map(r=>[r.id,r.refund_status,r.refund_method]),[
+      [result.return_id,'SUCCESS','CASH'],[simpleResult.return_id,'SUCCESS','BANK'],
+    ]);
   });
   await check('whole-order returns automatically refund actual shipping across all variants and cannot be repeated',async()=>{
     const f=await fixture({quantity:1,two:true,bank:true});const d=await detail(f.id);
@@ -184,7 +201,9 @@ async function main(){
     const f=await fixture({delivered:false,bank:true});ok(await request(`/orders/${f.id}/status`,'PUT',{status:'Đã hủy',reason:'Khách không tiếp tục mua hàng'}));
     const d=await detail(f.id),tx=d.refunds[0].id;const path=`/orders/${f.id}/refunds/${tx}/confirm`;
     ok(await request(path,'POST',{refund_method:'CASH'},users[0]),403);ok(await request(path,'POST',{refund_method:'CARD'}),400);
-    ok(await request(path,'POST',{refund_method:'CASH'}));assert.equal(ok(await request(path,'POST',{refund_method:'CASH'})).unchanged,true);
+    assert.equal(ok(await request(path,'POST',{refund_method:'CASH'})).refund_method,'CASH');
+    const replay=ok(await request(path,'POST',{refund_method:'CASH'}));
+    assert.equal(replay.unchanged,true);assert.equal(replay.refund_method,'CASH');
     ok(await request(path,'POST',{refund_method:'BANK'}),409);assert.equal((await detail(f.id)).refunds[0].refund_method,'CASH');assert.equal((await state(f.id)).PaymentStatus,'Hoàn tiền');
   });
   const f=await fixture({coupon:true});let returnId,tx;

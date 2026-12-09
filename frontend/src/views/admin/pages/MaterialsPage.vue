@@ -3,6 +3,8 @@
 <!-- Trang: Quản Lý Chất Liệu -->
 
 <script setup>
+import { computed, ref } from 'vue'
+import AdminSearch from '../components/AdminSearch.vue'
 import ActivityStatus from '../components/ActivityStatus.vue';
 import {
   openForm,
@@ -10,37 +12,29 @@ import {
   filteredMaterials,
   getMaterialProductCount,
 } from '../adminStore'
+
+const search = ref('')
+const rows = computed(() => {
+  const query = search.value.trim().toLowerCase().replace(/^#/, '')
+  return filteredMaterials.value.filter(material => [material.name, material.id]
+    .some(value => String(value ?? '').toLowerCase().includes(query)))
+})
 </script>
 
 <template>
   <div class="fade-in materials-page admin-catalog-page">
-    <!-- Tiêu đề và nút thêm -->
-    <div class="page-header">
-      <h5 class="page-title">Quản lý chất liệu</h5>
-
-      <button
-        type="button"
-        @click="openForm('materials')"
-        class="btn btn-dark btn-sm rounded-2 font-bold add-button"
-      >
-        <i class="icon icon-plus-lg"></i>
-        <span>Thêm chất liệu</span>
+    <header class="page-header admin-page-head">
+      <h1>Quản lý chất liệu</h1>
+      <button type="button" class="btn btn-dark" @click="openForm('materials')">
+        <i class="icon icon-plus-lg" aria-hidden="true"></i> Thêm chất liệu
       </button>
-    </div>
+    </header>
 
-    <!-- Danh sách chất liệu -->
-    <div class="materials-card bg-white rounded-1 shadow-sm">
-      <div class="card-heading">
-        <h6 class="card-title">
-          <i class="icon icon-layers mr-2"></i>
-          Danh sách chất liệu
-        </h6>
-
-        <span class="total-count">
-          {{ filteredMaterials.length }} chất liệu
-        </span>
+    <div class="admin-list">
+      <div class="admin-list-toolbar">
+        <AdminSearch v-model="search" label="Tìm chất liệu" placeholder="Tìm chất liệu…" />
+        <p class="admin-list-counts" role="status"><span><strong>{{ rows.length }}</strong> chất liệu</span></p>
       </div>
-
       <div class="table-responsive">
         <table class="table align-middle mb-0 materials-table admin-catalog-table">
           <thead>
@@ -55,7 +49,7 @@ import {
 
           <tbody>
             <tr
-              v-for="m in filteredMaterials"
+              v-for="m in rows"
               :key="m.id"
             >
               <!-- STT -->
@@ -100,28 +94,8 @@ import {
               </td>
             </tr>
 
-            <!-- Danh sách trống -->
-            <tr v-if="!filteredMaterials.length">
-              <td colspan="5" class="empty-state">
-                <div class="empty-content">
-                  <i class="icon icon-layers empty-icon"></i>
-
-                  <h6>Chưa có chất liệu nào</h6>
-
-                  <p>
-                    Thêm chất liệu để sử dụng khi quản lý sản phẩm giày.
-                  </p>
-
-                  <button
-                    type="button"
-                    @click="openForm('materials')"
-                    class="btn btn-dark btn-sm rounded-2 add-empty-button"
-                  >
-                    <i class="icon icon-plus-lg"></i>
-                    <span>Thêm chất liệu</span>
-                  </button>
-                </div>
-              </td>
+            <tr v-if="!rows.length">
+              <td colspan="5" class="text-center text-gray-600">Không có chất liệu phù hợp.</td>
             </tr>
           </tbody>
         </table>
@@ -129,277 +103,3 @@ import {
     </div>
   </div>
 </template>
-
-<style scoped>
-/* Tổng thể */
-.materials-page {
-  width: 100%;
-  color: #1f2937;
-}
-
-/* Tiêu đề trang */
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 18px;
-}
-
-.page-title {
-  margin: 0;
-  color: #111827;
-  font-size: 1.3rem;
-  font-weight: 700;
-}
-
-/* Nút thêm */
-.add-button,
-.add-empty-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 38px;
-  padding: 8px 14px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.add-button i,
-.add-empty-button i {
-  font-size: 14px;
-}
-
-/* Khung danh sách */
-.materials-card {
-  width: 100%;
-  overflow: hidden;
-  border: 1px solid #e5e7eb;
-}
-
-/* Tiêu đề bảng */
-.card-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px;
-  border-bottom: 1px solid #e5e7eb;
-}
-
-.card-title {
-  display: flex;
-  align-items: center;
-  margin: 0;
-  color: #111827;
-  font-size: 1rem;
-  font-weight: 700;
-}
-
-.card-title i {
-  font-size: 18px;
-}
-
-.total-count {
-  flex-shrink: 0;
-  padding: 5px 10px;
-  border-radius: 6px;
-  background: #f3f4f6;
-  color: #4b5563;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-/* Bảng */
-.materials-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.materials-table thead th {
-  padding: 14px 12px;
-  background: #f9fafb;
-  color: #4b5563;
-  font-size: 0.8rem;
-  font-weight: 700;
-  white-space: nowrap;
-  border-bottom: 1px solid #e5e7eb;
-}
-
-.materials-table tbody td {
-  padding-top: 14px;
-  padding-bottom: 14px;
-  vertical-align: middle;
-  border-bottom: 1px solid #f0f1f3;
-}
-
-.materials-table tbody tr:last-child td {
-  border-bottom: none;
-}
-
-.materials-table tbody tr:hover:not(:last-child) {
-  background: #fafafa;
-}
-
-/* Tên chất liệu */
-.material-name {
-  color: #111827;
-  font-size: 0.95rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-/* Số sản phẩm */
-.product-count {
-  display: inline-flex;
-  min-width: 32px;
-  min-height: 28px;
-  align-items: center;
-  justify-content: center;
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: #f3f4f6;
-  color: #374151;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-/* Các nút thao tác */
-.action-buttons {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.action-buttons .btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 36px;
-  padding: 7px 11px;
-  border-radius: 6px;
-  font-size: 0.85rem;
-  font-weight: 600;
-  white-space: nowrap;
-  transition:
-    background-color 0.2s ease,
-    border-color 0.2s ease;
-}
-
-/* Nút chỉnh sửa */
-.edit-button {
-  color: #374151;
-  border-color: #d1d5db;
-  background: #ffffff;
-}
-
-.edit-button:hover {
-  color: #111827;
-  border-color: #9ca3af;
-  background: #f3f4f6;
-}
-
-.edit-button i {
-  font-size: 14px;
-}
-
-/* Nút kích hoạt lại */
-.restore-button {
-  color: #15803d;
-  background: #ffffff;
-}
-
-.restore-button:hover {
-  color: #166534;
-  background: #f0fdf4;
-}
-
-/* Danh sách trống */
-.empty-state {
-  padding: 0 !important;
-  text-align: center;
-}
-
-.empty-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 40px 16px;
-}
-
-.empty-icon {
-  margin-bottom: 12px;
-  color: #9ca3af;
-  font-size: 36px;
-}
-
-.empty-content h6 {
-  margin: 0 0 8px;
-  color: #374151;
-  font-size: 1rem;
-  font-weight: 700;
-}
-
-.empty-content p {
-  margin: 0 0 18px;
-  color: #6b7280;
-  font-size: 0.9rem;
-}
-
-/* Responsive máy tính bảng */
-@media (max-width: 767px) {
-  .page-header {
-    align-items: stretch;
-  }
-
-  .page-title {
-    font-size: 1.15rem;
-  }
-
-  .add-button {
-    width: 100%;
-  }
-
-  .card-heading {
-    padding: 12px;
-  }
-
-  .materials-table thead th,
-  .materials-table tbody td {
-    padding: 10px;
-  }
-
-  .action-buttons {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .action-buttons .btn {
-    justify-content: center;
-  }
-}
-
-/* Responsive điện thoại nhỏ */
-@media (max-width: 480px) {
-  .card-heading {
-    align-items: flex-start;
-  }
-
-  .card-title {
-    font-size: 0.9rem;
-  }
-
-  .total-count {
-    font-size: 0.75rem;
-  }
-
-  .materials-table {
-    min-width: 680px;
-  }
-}
-</style>

@@ -29,7 +29,6 @@ export const normalizeAddress = (raw = {}) => ({
   line: raw.line ?? raw.addressLine ?? raw.AddressLine ?? "",
   fullAddress: raw.fullAddress ?? raw.FullAddress ?? "",
   isDefault: Boolean(raw.isDefault ?? raw.IsDefault),
-  isVerified: Boolean(raw.isVerified ?? raw.IsVerified),
 });
 
 export const formatAddress = (address = {}) => {

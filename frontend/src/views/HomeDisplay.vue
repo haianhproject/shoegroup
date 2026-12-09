@@ -1,14 +1,7 @@
 <!-- Mục đích: Trang chủ sneaker với banner editorial, carousel, thương hiệu và danh mục từ dữ liệu hiện có. -->
 <template>
-  <div class="home-page" :class="{ 'motion-paused': heroMotionPaused }">
-    <section
-      class="hero-section"
-      aria-label="Bộ sưu tập nổi bật"
-      @mouseenter="onHeroEnter"
-      @mouseleave="onHeroLeave"
-      @focusin="onHeroFocusIn"
-      @focusout="onHeroFocusOut"
-    >
+  <div class="home-page">
+    <section class="hero-section" aria-label="Bộ sưu tập nổi bật">
       <div
         ref="heroViewport"
         class="hero-viewport"
@@ -16,8 +9,8 @@
         role="region"
         aria-roledescription="carousel"
         aria-label="Banner bộ sưu tập, dùng phím mũi tên để chuyển"
-        @keydown.left.prevent="prevSlide(true)"
-        @keydown.right.prevent="nextSlide(true)"
+        @keydown.left.self.prevent="prevSlide"
+        @keydown.right.self.prevent="nextSlide"
         @pointerdown="onPointerDown"
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
@@ -32,7 +25,7 @@
           :class="{ 'is-transitioning': !isDragging && isTransitioning }"
           @transitionend="onTrackTransitionEnd"
           :style="{
-            transform: `translateX(${trackOffset}px)`,
+            transform: trackTransform,
             gap: heroGap + 'px',
             '--hero-slide-duration': SLIDE_DURATION + 'ms',
           }"
@@ -42,142 +35,76 @@
             :key="slide._key"
             class="hero-slide"
             :class="{
-              'is-active': i === currentIndex,
-              'hero-slide-featured': slide.type !== 'video',
               'hero-slide-street': slide.theme === 'street',
               'hero-slide-running': slide.theme === 'running',
               'hero-slide-court': slide.theme === 'court',
             }"
-            :style="{ width: slideWidth + 'px' }"
             :aria-hidden="i !== currentIndex"
             @click="handleSlideClick(i, slide)"
           >
-            <template v-if="slide.type !== 'video'">
-              <div class="hero-grid-pattern" aria-hidden="true"></div>
-              <div class="hero-copy">
-                <p class="section-kicker">
-                  <span class="accent-line"></span> {{ slide.eyebrow }}
-                </p>
-                <component
-                  :is="slide.realIdx === 0 ? 'h1' : 'h2'"
-                  class="hero-headline"
-                >
-                  <span>{{ slide.title }}</span
-                  ><span class="hero-word-outline">{{ slide.titleMiddle }}</span
-                  ><span class="hero-word-accent">{{ slide.titleEm }}</span>
-                </component>
-                <p class="hero-intro">{{ slide.sub }}</p>
-                <button
-                  type="button"
-                  class="store-cta"
-                  :tabindex="i === currentIndex ? 0 : -1"
-                  @click.stop="handleSlideClick(i, slide)"
-                >
-                  <span>{{ slide.cta }}</span
-                  ><ArrowUpRight :size="19" aria-hidden="true" />
-                </button>
-                <button
-                  v-if="slide.realIdx === 0"
-                  type="button"
-                  class="hero-secondary"
-                  :tabindex="i === currentIndex ? 0 : -1"
-                  @click.stop="goToProducts('new')"
-                >
-                  Xem hàng mới về <ArrowRight :size="16" aria-hidden="true" />
-                </button>
-              </div>
-              <div
-                class="hero-art"
-                :class="slide.theme ? 'hero-art-' + slide.theme : ''"
+            <div class="hero-grid-pattern" aria-hidden="true"></div>
+            <div class="hero-copy">
+              <p class="section-kicker">
+                <span class="accent-line"></span> {{ slide.eyebrow }}
+              </p>
+              <component
+                :is="slide.realIdx === 0 ? 'h1' : 'h2'"
+                class="hero-headline"
               >
-                <span
-                  class="hero-orbit hero-orbit-outer"
-                  aria-hidden="true"
-                ></span
-                ><span
-                  class="hero-orbit hero-orbit-inner"
-                  aria-hidden="true"
-                ></span>
-                <span class="hero-art-word" aria-hidden="true">{{
-                  slide.artWord
-                }}</span>
-                <div class="hero-shoe-float">
-                  <img
-                    :src="slide.art"
-                    :alt="slide.alt"
-                    class="hero-shoe"
-                    :fetchpriority="slide.realIdx === 0 ? 'high' : 'auto'"
-                    :loading="
-                      Math.abs(i - currentIndex) <= 1 ? 'eager' : 'lazy'
-                    "
-                    decoding="async"
-                    @error="onImageError($event, slide.fallback)"
-                    draggable="false"
-                  />
-                </div>
-                <span class="hero-art-caption">SNEAKERS. CULTURE. YOU.</span>
-                <span class="hero-art-stamp"
-                  ><ArrowUpRight :size="22" aria-hidden="true" /><span
-                    >ĐẬM CHẤT<br />RIÊNG BẠN</span
-                  ></span
-                >
-                <span class="hero-art-note"
-                  ><span></span> {{ slide.artCaption }}</span
-                >
-              </div>
-            </template>
-            <template v-else>
-              <video
-                v-if="slide.type === 'video' && (i === currentIndex || i === outgoingHeroIndex)"
-                :src="slide.src"
-                :poster="slide.fallback"
-                :autoplay="!heroMotionPaused"
-                muted
-                loop
-                playsinline
-                preload="metadata"
-                @error="onVideoError($event, slide.fallback)"
-                class="hero-cover"
-              ></video>
-              <img
-                v-else
-                :src="slide.img || slide.fallback"
-                :alt="slide.alt || 'Bộ sưu tập ShoeGroup'"
-                @error="onImageError($event, slide.fallback)"
-                class="hero-cover"
-                loading="lazy"
-                draggable="false"
-              />
-              <div class="hero-cover-shade"></div>
-              <div class="hero-campaign-copy">
-                <p class="section-kicker">{{ slide.eyebrow }}</p>
-                <h2>
-                  {{ slide.title }}<span>{{ slide.titleEm }}</span>
-                </h2>
-                <p>{{ slide.sub }}</p>
-                <button
-                  type="button"
-                  class="store-cta"
-                  :tabindex="i === currentIndex ? 0 : -1"
-                  @click.stop="handleSlideClick(i, slide)"
-                >
-                  <span>{{ slide.cta }}</span
-                  ><ArrowUpRight :size="19" aria-hidden="true" />
-                </button>
-              </div>
-            </template>
+                <span>{{ slide.title }} <span class="hero-word-outline">{{ slide.titleMiddle }}</span></span>
+                <span class="hero-word-accent">{{ slide.titleEm }}</span>
+              </component>
+              <p class="hero-intro">{{ slide.sub }}</p>
+              <button
+                type="button"
+                class="store-cta"
+                :tabindex="i === currentIndex ? 0 : -1"
+                @click.stop="handleSlideClick(i, slide)"
+              >
+                <span>{{ slide.cta }}</span
+                ><ArrowUpRight :size="19" aria-hidden="true" />
+              </button>
+              <button
+                v-if="slide.realIdx === 0"
+                type="button"
+                class="hero-secondary"
+                :tabindex="i === currentIndex ? 0 : -1"
+                @click.stop="goToProducts('new')"
+              >
+                Xem hàng mới về <ArrowRight :size="16" aria-hidden="true" />
+              </button>
+            </div>
+            <div class="hero-art">
+              <span
+                class="hero-orbit hero-orbit-outer"
+                aria-hidden="true"
+              ></span
+              ><span
+                class="hero-orbit hero-orbit-inner"
+                aria-hidden="true"
+              ></span>
+                <img
+                  :src="slide.art"
+                  :alt="slide.alt"
+                  class="hero-shoe"
+                  :fetchpriority="slide.realIdx === 0 ? 'high' : 'auto'"
+                  :loading="
+                    Math.abs(i - currentIndex) <= 1 ? 'eager' : 'lazy'
+                  "
+                  decoding="async"
+                  @error="onImageError($event, slide.fallback)"
+                  draggable="false"
+                />
+            </div>
           </article>
         </div>
       </div>
       <div class="hero-bottom store-container">
-        <span class="hero-bottom-caption"
-          >ĐÔI GIÀY CỦA BẠN. CÂU CHUYỆN CỦA BẠN.</span
-        >
         <div class="hero-controls">
           <button
             type="button"
             class="round-control"
-            @click.stop="prevSlide(true)"
+            @click="prevSlide"
             @pointerdown.stop
             aria-label="Banner trước"
           >
@@ -200,55 +127,22 @@
           <button
             type="button"
             class="round-control"
-            @click.stop="nextSlide(true)"
+            @click="nextSlide"
             @pointerdown.stop
             aria-label="Banner tiếp theo"
           >
             <ChevronRight :size="18" aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            class="hero-motion-toggle"
-            @click="toggleHeroMotion"
-            :aria-label="
-              heroMotionPaused
-                ? 'Tiếp tục chuyển động và tự chuyển banner'
-                : 'Tạm dừng chuyển động và tự chuyển banner'
-            "
-            :aria-pressed="heroMotionPaused"
-          >
-            <Play v-if="heroMotionPaused" :size="14" aria-hidden="true" /><Pause
-              v-else
-              :size="14"
-              aria-hidden="true"
-            />
-          </button>
         </div>
       </div>
     </section>
 
-    <section class="brand-strip" aria-label="Các thương hiệu sneaker">
-      <div class="brand-strip-label">
-        THƯƠNG HIỆU<br />BẠN YÊU THÍCH
-        <ArrowUpRight :size="16" aria-hidden="true" />
-      </div>
-      <div class="brand-marquee-window">
-        <div class="brand-marquee-track">
-          <div
-            v-for="loop in 2"
-            :key="loop"
-            class="brand-marquee-set"
-            :aria-hidden="loop === 2"
-          >
-            <span
-              v-for="brand in marqueeBrands"
-              :key="brand.name"
-              class="brand-marquee-item"
-              ><span>{{ brand.name }}</span
-              ><span class="brand-star" aria-hidden="true">✳</span></span
-            >
-          </div>
-        </div>
+    <section v-if="heroBrands.length" class="brand-strip" aria-label="Các thương hiệu sneaker">
+      <div class="brand-strip-label">THƯƠNG HIỆU</div>
+      <div class="brand-strip-links">
+        <router-link v-for="brand in heroBrands" :key="brand.id" :to="{ path: '/products', query: { brand: brand.id } }">
+          {{ brand.name }}
+        </router-link>
       </div>
     </section>
 
@@ -475,22 +369,9 @@ import {
   ArrowUpRight,
   ChevronLeft,
   ChevronRight,
-  Pause,
-  Play,
 } from "lucide-vue-next";
 
-const marqueeBrands = [
-  { name: "NIKE" },
-  { name: "ADIDAS" },
-  { name: "JORDAN" },
-  { name: "NEW BALANCE" },
-  { name: "CONVERSE" },
-  { name: "PUMA" },
-  { name: "VANS" },
-  { name: "MLB KOREA" },
-  { name: "ASICS" },
-  { name: "REEBOK" },
-];
+const heroBrands = ref([]);
 
 const router = useRouter();
 const email = ref("");
@@ -563,12 +444,19 @@ const mapProduct = (p) => ({
 
 const loadData = async () => {
   try {
-    const [featuredResult, allResult, categoryResult] =
+    const [featuredResult, allResult, categoryResult, brandResult] =
       await Promise.allSettled([
         api.get("/v2/products/featured?limit=5"),
         api.get("/products"),
         api.get("/categories"),
+        api.get("/brands"),
       ]);
+    if (brandResult.status === 'fulfilled' && Array.isArray(brandResult.value)) {
+      heroBrands.value = brandResult.value
+        .filter(brand => ![false, 0, '0'].includes(brand.active))
+        .map(brand => ({ id: brand.id ?? brand.id_brand, name: brand.name ?? brand.brand_name }))
+        .filter(brand => brand.id != null && brand.name);
+    }
     const featuredPayload =
       featuredResult.status === "fulfilled" ? featuredResult.value : null;
     const allPayload =
@@ -626,8 +514,6 @@ const heroSlides = [
     filter: "all",
     art: heroSneaker,
     alt: "Sneaker trắng phối đỏ với đế đệm khí",
-    artWord: "MOVE",
-    artCaption: "LIFESTYLE ESSENTIALS",
     fallback: homeMedia.hero.sneakers,
   },
   {
@@ -641,8 +527,6 @@ const heroSlides = [
     art: heroStreet,
     theme: "street",
     alt: "Sneaker streetwear da trắng phối đỏ với đế đen trắng",
-    artWord: "STREET",
-    artCaption: "EVERYDAY STREET CULTURE",
     fallback: heroStreet,
   },
   {
@@ -656,8 +540,6 @@ const heroSlides = [
     art: heroRunner,
     theme: "running",
     alt: "Giày chạy bộ đen đỏ với đế đệm trắng",
-    artWord: "PACE",
-    artCaption: "RUNNING ESSENTIALS",
     fallback: homeMedia.hero.running,
   },
   {
@@ -671,8 +553,6 @@ const heroSlides = [
     art: heroCourt,
     theme: "court",
     alt: "Sneaker cổ cao phối da đỏ trắng, dây giày trắng",
-    artWord: "COURT",
-    artCaption: "COURT CULTURE",
     fallback: homeMedia.hero.sale,
   },
 ];
@@ -698,9 +578,7 @@ const displaySlides = computed(() => [
 const currentIndex = ref(heroSlides.length);
 const isTransitioning = ref(true);
 const isHeroAnimating = ref(false);
-const outgoingHeroIndex = ref(null);
 const SLIDE_DURATION = 600;
-const AUTOPLAY_INTERVAL = 5000;
 const DRAG_THRESHOLD = 50;
 const activeSlide = computed(
   () =>
@@ -710,17 +588,8 @@ const activeSlide = computed(
 
 const heroTrack = ref(null);
 const heroViewport = ref(null);
-const viewportWidth = ref(1200);
-const heroGap = 20;
-const slideWidth = computed(() =>
-  Math.max(
-    0,
-    Math.min(
-      1440,
-      viewportWidth.value - (viewportWidth.value >= 640 ? 64 : 24),
-    ),
-  ),
-);
+const slideWidth = ref(0);
+const heroGap = 12;
 const isDragging = ref(false);
 const dragStartX = ref(0);
 const dragDeltaX = ref(0);
@@ -732,80 +601,18 @@ let interruptedHeroTransition = false;
 let dragResetTimer = null;
 let transitionSafetyTimer = null;
 let heroResetFrame = null;
-let heroTimer = null;
-let heroResumeTimer = null;
-let isHeroHovered = false;
-let isHeroFocused = false;
 let heroDisposed = false;
-const heroMotionPaused = ref(false);
 
 const trackOffset = computed(() =>
   isDragging.value
     ? dragOriginOffset.value + dragDeltaX.value
-    : Math.round(
-        viewportWidth.value / 2 -
-          slideWidth.value / 2 -
-          currentIndex.value * (slideWidth.value + heroGap),
-      ),
+    : -currentIndex.value * (slideWidth.value + heroGap),
 );
-
-const pauseHero = () => {
-  if (heroTimer) clearInterval(heroTimer);
-  heroTimer = null;
-};
-const playHero = (userRequested = false) => {
-  const canResume = userRequested || (!isHeroHovered && !isHeroFocused);
-  if (
-    !heroTimer &&
-    canResume &&
-    !isDragging.value &&
-    !heroMotionPaused.value &&
-    !document.hidden
-  ) {
-    heroTimer = setInterval(
-      () => moveToSlide(currentIndex.value + 1),
-      AUTOPLAY_INTERVAL,
-    );
-  }
-};
-const scheduleHeroPlayback = () => {
-  pauseHero();
-  if (heroResumeTimer) clearTimeout(heroResumeTimer);
-  heroResumeTimer = setTimeout(() => {
-    heroResumeTimer = null;
-    playHero();
-  }, AUTOPLAY_INTERVAL);
-};
-const toggleHeroMotion = () => {
-  heroMotionPaused.value = !heroMotionPaused.value;
-  for (const video of heroViewport.value?.querySelectorAll("video") || []) {
-    if (heroMotionPaused.value) video.pause();
-    else video.play().catch(() => {});
-  }
-  if (heroMotionPaused.value) pauseHero();
-  else playHero(true);
-};
-const onHeroEnter = () => {
-  isHeroHovered = true;
-  pauseHero();
-};
-const onHeroLeave = () => {
-  isHeroHovered = false;
-  playHero();
-};
-const onHeroFocusIn = () => {
-  isHeroFocused = true;
-  pauseHero();
-};
-const onHeroFocusOut = (event) => {
-  if (event.currentTarget.contains(event.relatedTarget)) return;
-  isHeroFocused = false;
-  playHero();
-};
-const onHeroVisibilityChange = () => {
-  if (document.hidden) pauseHero();
-  else playHero();
-};
+const trackTransform = computed(() =>
+  isDragging.value
+    ? `translateX(${trackOffset.value}px)`
+    : `translateX(calc(${-100 * currentIndex.value}% - ${heroGap * currentIndex.value}px))`,
+);
 
 const handleTransitionComplete = async () => {
   if (transitionSafetyTimer) clearTimeout(transitionSafetyTimer);
@@ -822,19 +629,14 @@ const handleTransitionComplete = async () => {
     heroResetFrame = requestAnimationFrame(() => {
       isTransitioning.value = true;
       isHeroAnimating.value = false;
-      outgoingHeroIndex.value = null;
       heroResetFrame = null;
     });
     return;
   }
   isHeroAnimating.value = false;
-  outgoingHeroIndex.value = null;
 };
 const moveToSlide = (targetIndex) => {
   if (isHeroAnimating.value || !isTransitioning.value) return false;
-  // Giữ khung video đang rời màn hình cho đến khi kết thúc chuyển slide.
-  if (outgoingHeroIndex.value == null)
-    outgoingHeroIndex.value = currentIndex.value;
   isHeroAnimating.value = true;
   currentIndex.value = targetIndex;
   if (transitionSafetyTimer) clearTimeout(transitionSafetyTimer);
@@ -849,21 +651,14 @@ const onTrackTransitionEnd = (event) => {
   if (event?.propertyName && event.propertyName !== "transform") return;
   handleTransitionComplete();
 };
-const nextSlide = (manual = false) => {
-  if (manual) scheduleHeroPlayback();
-  moveToSlide(currentIndex.value + 1);
-};
-const prevSlide = (manual = false) => {
-  if (manual) scheduleHeroPlayback();
-  moveToSlide(currentIndex.value - 1);
-};
+const nextSlide = () => moveToSlide(currentIndex.value + 1);
+const prevSlide = () => moveToSlide(currentIndex.value - 1);
 const goToSlide = (targetRealIdx) => {
   let difference = targetRealIdx - activeSlide.value;
   const len = heroSlides.length;
   if (difference > len / 2) difference -= len;
   else if (difference < -len / 2) difference += len;
   if (!difference) return;
-  scheduleHeroPlayback();
   moveToSlide(currentIndex.value + difference);
 };
 const handleSlideClick = (index, slide) => {
@@ -910,7 +705,6 @@ const onPointerDown = (event) => {
   dragMoved.value = false;
   activePointerId = event.pointerId;
   isDragging.value = true;
-  pauseHero();
 };
 const onPointerMove = (event) => {
   if (!isDragging.value || event.pointerId !== activePointerId) return;
@@ -960,28 +754,19 @@ const finishHeroDrag = (event, cancelled = false) => {
     dragResetTimer = null;
   }, 0);
   interruptedHeroTransition = false;
-  scheduleHeroPlayback();
 };
 const onPointerUp = (event) => finishHeroDrag(event);
 const onPointerCancel = (event) => finishHeroDrag(event, true);
 const measure = () => {
   if (isDragging.value) onPointerCancel({});
-  if (heroViewport.value) viewportWidth.value = heroViewport.value.clientWidth;
+  if (heroViewport.value) {
+    slideWidth.value = heroViewport.value.clientWidth;
+  }
 };
 const onImageError = (event, fallback) => {
   if (!fallback || event.target.dataset.fallbackApplied) return;
   event.target.dataset.fallbackApplied = "true";
   event.target.src = fallback;
-};
-const onVideoError = (event, fallback) => {
-  if (!fallback || event.target.dataset.fallbackApplied) return;
-  event.target.dataset.fallbackApplied = "true";
-  event.target.style.display = "none";
-  const image = document.createElement("img");
-  image.src = fallback;
-  image.alt = "Banner ShoeGroup";
-  image.className = "absolute inset-0 h-full w-full object-cover";
-  event.target.parentElement?.prepend(image);
 };
 
 const normalizeFilterText = (value) =>
@@ -1118,9 +903,6 @@ const trustIcons = {
     '<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-3v-8h3a2 2 0 0 1 2 2z"/><path d="M3 19a2 2 0 0 0 2 2h3v-8H5a2 2 0 0 0-2 2z"/>',
 };
 onMounted(() => {
-  heroMotionPaused.value = window.matchMedia(
-    "(prefers-reduced-motion: reduce)",
-  ).matches;
   loadData();
   measure();
   window.addEventListener("resize", measure);
@@ -1128,13 +910,9 @@ onMounted(() => {
   window.addEventListener("pointerup", onPointerUp);
   window.addEventListener("pointercancel", onPointerCancel);
   window.addEventListener("blur", onPointerCancel);
-  document.addEventListener("visibilitychange", onHeroVisibilityChange);
-  playHero();
 });
 onUnmounted(() => {
   heroDisposed = true;
-  pauseHero();
-  if (heroResumeTimer) clearTimeout(heroResumeTimer);
   if (transitionSafetyTimer) clearTimeout(transitionSafetyTimer);
   if (dragResetTimer) clearTimeout(dragResetTimer);
   if (heroResetFrame) cancelAnimationFrame(heroResetFrame);
@@ -1143,7 +921,6 @@ onUnmounted(() => {
   window.removeEventListener("pointerup", onPointerUp);
   window.removeEventListener("pointercancel", onPointerCancel);
   window.removeEventListener("blur", onPointerCancel);
-  document.removeEventListener("visibilitychange", onHeroVisibilityChange);
 });
 </script>
 

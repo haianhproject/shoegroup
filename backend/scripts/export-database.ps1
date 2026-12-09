@@ -112,10 +112,12 @@ GO
 SET XACT_ABORT ON
 GO
 "@
-    $output = Join-Path $root ('database/' + $db.Name + '_FULL_' + $Date + '.sql')
+    $exportDirectory = Join-Path $root 'tools/.work/database-exports'
+    New-Item -ItemType Directory -Path $exportDirectory -Force | Out-Null
+    $output = Join-Path $exportDirectory ($db.Name + '_FULL_' + $Date + '.sql')
     $temporaryOutput = $output + '.' + $snapshotName + '.tmp'
-    $databaseDirectory = [IO.Path]::GetFullPath((Join-Path $root 'database')) + [IO.Path]::DirectorySeparatorChar
-    if (-not [IO.Path]::GetFullPath($output).StartsWith($databaseDirectory,[StringComparison]::OrdinalIgnoreCase) -or -not [IO.Path]::GetFullPath($temporaryOutput).StartsWith($databaseDirectory,[StringComparison]::OrdinalIgnoreCase)) { throw 'Export path must stay inside the workspace database directory.' }
+    $exportDirectory = [IO.Path]::GetFullPath($exportDirectory) + [IO.Path]::DirectorySeparatorChar
+    if (-not [IO.Path]::GetFullPath($output).StartsWith($exportDirectory,[StringComparison]::OrdinalIgnoreCase) -or -not [IO.Path]::GetFullPath($temporaryOutput).StartsWith($exportDirectory,[StringComparison]::OrdinalIgnoreCase)) { throw 'Export path must stay inside the local export directory.' }
     $writer = New-Object IO.StreamWriter($temporaryOutput, $false, (New-Object Text.UTF8Encoding($true)))
     try {
         $writer.WriteLine($header)

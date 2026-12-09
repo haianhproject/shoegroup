@@ -174,8 +174,10 @@ async function main() {
     assert.deepEqual(await snapshot(source),before,'Source changed during rehearsal; rerun');
     const result=await migrate(source);assertPreserved(before,await snapshot(source),result.meta);
     await source.request().query(`DBCC CHECKDB (${literal(config.db.database)}) WITH NO_INFOMSGS;`);
-    fs.writeFileSync(path.resolve(__dirname,'../../database/catalog-id-map-20261016.json'),JSON.stringify({...result.meta,backup:file},null,2)+'\n');
-    console.log('APPLIED: all rows preserved; ID map saved to database/catalog-id-map-20261016.json');
+    const output = path.resolve(__dirname, '../../tools/.work/catalog-id-map-20261016.json');
+    fs.mkdirSync(path.dirname(output), { recursive: true });
+    fs.writeFileSync(output, JSON.stringify({...result.meta,backup:file},null,2)+'\n');
+    console.log('APPLIED: all rows preserved; ID map saved to', output);
   } finally {if(source) await source.close();if(master) await master.close();}
 }
 module.exports={marker,property,targets,snapshot,mapping,validate,migrate,assertPreserved,rehearse,backup};

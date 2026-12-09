@@ -18,7 +18,7 @@ public class AddressService {
         SELECT AddressID as id,UserID as userId,RecipientName as recipient,ISNULL(Phone,'') as phone,
           ISNULL(Province,'') as province,ISNULL(District,'') as district,ISNULL(Ward,'') as ward,
           ISNULL(AddressLine,'') as line,ISNULL(FullAddress,'') as fullAddress,
-          CAST(ISNULL(IsVerified,0) AS bit) as isVerified,CAST(ISNULL(IsDefault,0) AS bit) as isDefault FROM UserAddresses
+          CAST(ISNULL(IsDefault,0) AS bit) as isDefault FROM UserAddresses
         """;
     private final JdbcTemplate jdbc;
     public AddressService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
@@ -59,10 +59,10 @@ public class AddressService {
         args.add(makeDefault);
         if (id == null) {
             args.add(userId);
-            id = jdbc.queryForObject("INSERT UserAddresses(RecipientName,Phone,Province,District,Ward,AddressLine,FullAddress,IsDefault,UserID,IsVerified,CreatedAt) OUTPUT INSERTED.AddressID VALUES(?,?,?,?,?,?,?,?,?,0,GETDATE())", Integer.class, args.toArray());
+            id = jdbc.queryForObject("INSERT UserAddresses(RecipientName,Phone,Province,District,Ward,AddressLine,FullAddress,IsDefault,UserID,CreatedAt) OUTPUT INSERTED.AddressID VALUES(?,?,?,?,?,?,?,?,?,GETDATE())", Integer.class, args.toArray());
         } else {
             args.add(userId); args.add(id);
-            jdbc.update("UPDATE UserAddresses SET RecipientName=?,Phone=?,Province=?,District=?,Ward=?,AddressLine=?,FullAddress=?,IsDefault=?,IsVerified=0 WHERE UserID=? AND AddressID=?", args.toArray());
+            jdbc.update("UPDATE UserAddresses SET RecipientName=?,Phone=?,Province=?,District=?,Ward=?,AddressLine=?,FullAddress=?,IsDefault=? WHERE UserID=? AND AddressID=?", args.toArray());
         }
         return jdbc.queryForMap(SELECT + " WHERE UserID=? AND AddressID=?", userId, id);
     }
