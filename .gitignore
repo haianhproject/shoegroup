@@ -4,6 +4,7 @@ node_modules/
 
 # Du lieu lam viec cua Codex (luu ngoai repository)
 tools/.work/
+.codex-attachments/
 
 # Prototype Figma da duoc tich hop vao src/
 all figma*/
@@ -37,12 +38,11 @@ Thumbs.db
 products.png
 admin.png
 
-# Preview/QA artifacts and editor backup files
-output/erd-qa/
-output/word-qa/
-outputs/pos-stock/
-docs/deliverables/qa/
-docs/deliverables/previous-exports/pos-stock/
+# Bao cao, preview va ban sao du lieu cuc bo
+output/
+outputs/
+database/diagrams/
+database/*_FULL_*.sql
 *.bkp
 *.bak
 *.inspect.ndjson

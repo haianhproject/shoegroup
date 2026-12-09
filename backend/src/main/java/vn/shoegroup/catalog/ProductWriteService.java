@@ -73,8 +73,7 @@ public class ProductWriteService {
     Object category = id(body.get("category_id")),
         brand = id(body.get("brand_id")),
         material = id(body.get("material_id"));
-    String parent = sku(bounded(body.get("parent_sku"), 50)),
-        description = bounded(body.get("description"), 10000),
+    String description = bounded(body.get("description"), 10000),
         image = bounded(body.get("image_url"), 2200000);
     boolean active = Values.bool(body.get("active"), true),
         featured = Values.bool(body.get("is_featured"), false);
@@ -103,8 +102,8 @@ public class ProductWriteService {
       product =
           jdbc.queryForObject(
               "INSERT"
-                  + " Products(ProductName,CategoryID,BrandID,MaterialID,ImageURL,Description,ParentSKU,IsFeatured,IsActive)"
-                  + " OUTPUT INSERTED.ProductID VALUES(?,?,?,?,?,?,?,?,?)",
+                  + " Products(ProductName,CategoryID,BrandID,MaterialID,ImageURL,Description,IsFeatured,IsActive)"
+                  + " OUTPUT INSERTED.ProductID VALUES(?,?,?,?,?,?,?,?)",
               Integer.class,
               name,
               category,
@@ -112,14 +111,13 @@ public class ProductWriteService {
               material,
               image,
               description,
-              parent,
               featured,
               active);
     } else {
       product = Values.integer(routeId, 1, Integer.MAX_VALUE, null);
       if (jdbc.update(
               "UPDATE Products SET"
-                  + " ProductName=?,CategoryID=?,BrandID=?,MaterialID=?,ImageURL=?,Description=?,ParentSKU=?,IsFeatured=?,IsActive=?"
+                  + " ProductName=?,CategoryID=?,BrandID=?,MaterialID=?,ImageURL=?,Description=?,IsFeatured=?,IsActive=?"
                   + " WHERE ProductID=?",
               name,
               category,
@@ -127,7 +125,6 @@ public class ProductWriteService {
               material,
               image,
               description,
-              parent,
               featured,
               active,
               product)

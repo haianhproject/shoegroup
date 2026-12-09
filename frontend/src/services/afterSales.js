@@ -5,6 +5,20 @@ export const returnStatuses = {
   COMPLETED: 'Đã hoàn tất', REJECTED: 'Đã từ chối',
 }
 export const formatAfterSalesMoney = value => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 2 }).format(Number(value) || 0)
+export function refundMethodLabel(method) {
+  if (method === 'CASH') return 'Tiền mặt'
+  if (method === 'BANK') return 'Chuyển khoản'
+  return 'Chưa ghi nhận hình thức'
+}
+export function refundStatusLabel(method) {
+  if (method === 'CASH') return 'Đã hoàn bằng tiền mặt'
+  if (method === 'BANK') return 'Đã hoàn qua chuyển khoản'
+  return 'Đã hoàn tiền · Chưa ghi nhận hình thức'
+}
+export function refundMethodsLabel(refunds) {
+  const labels = refunds.map(refund => refundMethodLabel(refund.refund_method))
+  return [...new Set(labels)].join(' · ')
+}
 export function remainingOrderValue(order) {
   const adjustment=Number(order?.historical_refund_amount||0)+Number(order?.return_adjustment_amount||0)
   const refund=Number(order?.refunded_amount||0)+Number(order?.pending_refund_amount||0)

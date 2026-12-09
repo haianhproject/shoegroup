@@ -20,6 +20,11 @@ const brands = ref([])
 const isSearching = ref(false)
 let searchTimer = null
 
+const sports = computed(() => [...new Set(categories.value
+  .filter(category => ![false, 0, '0'].includes(category.active))
+  .map(category => (category.sport || '').trim())
+  .filter(Boolean))])
+
 const navLinks = computed(() => [
   { label: 'Sale', query: { filter: 'sale' }, sale: true },
   { label: 'Hàng Mới', query: { filter: 'new' } },
@@ -34,12 +39,10 @@ const navLinks = computed(() => [
     ],
   },
   {
-    label: 'Danh Mục',
+    label: 'Bộ môn',
     menu: [
-      { label: 'Chạy Bộ', category: 'running' },
-      { label: 'Bóng Rổ', category: 'basketball' },
-      { label: 'Training', category: 'training' },
-      { label: 'Lifestyle', category: 'lifestyle' },
+      { label: 'Tất cả bộ môn', query: {} },
+      ...sports.value.map(sport => ({ label: sport, query: { sport } })),
     ],
   },
 ])
@@ -82,24 +85,16 @@ const handleMenuItem = (item) => {
     goProducts({ brand: String(item.brand) })
     return
   }
-  if (!item.category) {
-    goProducts(item.query)
-    return
-  }
-  const aliases = {
-    running: ['running', 'chay bo'],
-    basketball: ['basketball', 'bong ro'],
-    training: ['training', 'gym', 'tap'],
-    lifestyle: ['lifestyle', 'sneaker'],
-  }[item.category] || [item.category]
-  const normalize = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-  const category = categories.value.find((row) => aliases.some((alias) => normalize(`${row.name || row.category_name} ${row.sport}`).includes(normalize(alias))))
-  goProducts(category?.id != null ? { category: String(category.id) } : { search: item.category })
+  goProducts(item.query)
 }
 
 const closeMenus = () => {
   menuOpen.value = false
   openMenu.value = null
+}
+
+const closeMenuOnBlur = (event) => {
+  if (!event.currentTarget.contains(event.relatedTarget)) openMenu.value = null
 }
 
 const toggleSearch = () => {
@@ -223,7 +218,7 @@ onUnmounted(() => {
           v-for="(link, linkIndex) in navLinks"
           :key="link.label"
           class="store-nav-group"
-          @mouseleave="link.menu && (openMenu = null)"
+          @focusout="closeMenuOnBlur"
         >
           <button
             type="button"
@@ -231,7 +226,6 @@ onUnmounted(() => {
             :class="{ active: isActive(link), 'sale-link': link.sale }"
             :aria-expanded="link.menu ? openMenu === link.label : undefined"
             :aria-controls="link.menu ? 'nav-menu-' + linkIndex : undefined"
-            @mouseenter="link.menu && (openMenu = link.label)"
             @click="handleLink(link)"
           >
             {{ link.label
@@ -272,8 +266,7 @@ onUnmounted(() => {
             v-else
             :size="18"
             aria-hidden="true"
-          /><span>Tìm đôi giày của bạn</span
-          ><span class="search-slash" aria-hidden="true">↗</span>
+          /><span>Tìm đôi giày của bạn</span>
         </button>
         <button
           type="button"

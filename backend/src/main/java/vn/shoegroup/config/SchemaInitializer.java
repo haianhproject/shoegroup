@@ -32,7 +32,8 @@ public class SchemaInitializer {
           "20261016_catalog_data_hardening.sql",
           "20261016_catalog_name_uniqueness.sql",
           "20261127_after_sales.sql",
-          "20261127_return_workflow.sql", "20261127_simple_refunds.sql");
+          "20261127_return_workflow.sql", "20261127_simple_refunds.sql",
+          "20261203_schema_integrity.sql");
   private final JdbcTemplate jdbc;
 
   public SchemaInitializer(JdbcTemplate jdbc) {
@@ -87,7 +88,9 @@ public class SchemaInitializer {
                 }
               } finally {
                 try (var cleanup = connection.createStatement()) {
-                  cleanup.execute("IF @@TRANCOUNT>0 ROLLBACK TRANSACTION");
+                  // JDBC update counts are used to detect missing records in API writes.
+                  // Do not return a migration session with NOCOUNT ON to the pool.
+                  cleanup.execute("IF @@TRANCOUNT>0 ROLLBACK TRANSACTION; SET NOCOUNT OFF;");
                   if (locked)
                     cleanup.execute(
                         "EXEC sys.sp_releaseapplock"

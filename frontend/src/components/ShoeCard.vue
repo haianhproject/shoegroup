@@ -3,6 +3,7 @@
 import { vDialogFocus } from '../directives/dialogFocus'
 import { computed, nextTick, ref, watch } from "vue"
 import { useRouter } from "vue-router"
+import { PackageX } from "lucide-vue-next"
 import { api } from "../services/apiClient"
 import { variantSizeLabel } from "../services/variantSize"
 import { addToCart, cartState, formatCurrency, showDrawer } from "../stores/cartStore"
@@ -407,7 +408,7 @@ const handleBuyNow = () => addSelection({ buyNow: true })
         <img :src="product.image_url" :alt="product.product_name || product.name" loading="lazy" decoding="async" @error="onProductImageError">
       </router-link>
       <div v-if="isOutOfStock" class="shoe-oos-overlay">
-        <span class="shoe-oos-badge"><i class="icon icon-x-circle mr-1"></i>Hết hàng</span>
+        <span class="shoe-oos-badge"><PackageX :size="15" :stroke-width="1.9" aria-hidden="true" /> Hết hàng</span>
       </div>
       <!-- Figma hover action: thêm vào giỏ -->
       <div v-if="!isOutOfStock" class="hover-actions">
@@ -647,15 +648,19 @@ const handleBuyNow = () => addSelection({ buyNow: true })
   backdrop-filter: blur(2px);
 }
 .shoe-oos-badge {
-  background: rgba(239, 68, 68, 0.95);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #972137;
   color: #FFFFFF;
   font-size: .78rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: .08em;
-  padding: .45rem 1.2rem;
+  padding: .4rem .75rem;
   border-radius: 999px;
 }
+.shoe-oos-badge svg { flex-shrink: 0; }
 .shoe-shine { display: none; }
 
 .shoe-body {

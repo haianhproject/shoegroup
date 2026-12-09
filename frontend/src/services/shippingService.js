@@ -1,19 +1,22 @@
 // Mục đích: Tải phương thức giao hàng từ API và cung cấp dữ liệu dự phòng khi mất kết nối.
 import { api } from './apiClient'
-import { shippingMethods as fallbackShippingMethods } from '../data/mockData'
 
-// Bảng dự phòng giúp checkout vẫn dùng được khi máy chủ chưa chạy migration
-// hoặc đang tạm mất kết nối. Chỉ còn giao hàng tiêu chuẩn theo chính sách hiện tại.
-const FALLBACK_METHODS = [
-  ...fallbackShippingMethods,
-]
+const STANDARD_SHIPPING = {
+  code: 'STANDARD',
+  name: 'Giao hàng tiêu chuẩn',
+  basePrice: 30000,
+  pricePerKm: 0,
+  eta: '2 - 3 ngày',
+  originCity: 'Hai Bà Trưng, Hà Nội',
+  desc: 'Giao tiết kiệm, tính theo khu vực nhận hàng.',
+}
 
 const toNumber = (value, fallback = 0) => {
   const number = Number(value)
   return Number.isFinite(number) ? number : fallback
 }
 
-export const normalizeShippingMethod = (raw = {}) => {
+const normalizeShippingMethod = (raw = {}) => {
   const code = String(raw.code ?? raw.MethodCode ?? raw.method_code ?? 'STANDARD').trim().toUpperCase()
   const pricePerKm = Math.max(0, toNumber(raw.pricePerKm ?? raw.PricePerKm, 0))
   return {
@@ -28,11 +31,7 @@ export const normalizeShippingMethod = (raw = {}) => {
   }
 }
 
-const fallback = () => {
-  const byCode = new Map()
-  FALLBACK_METHODS.map(normalizeShippingMethod).forEach((method) => byCode.set(method.code, method))
-  return [...byCode.values()]
-}
+const fallback = () => [normalizeShippingMethod(STANDARD_SHIPPING)]
 
 export const shippingApi = {
   async methods() {
@@ -42,7 +41,7 @@ export const shippingApi = {
         ? rows.map(normalizeShippingMethod).filter((method) => method.code)
         : []
       return methods.length ? methods : fallback()
-    } catch (_) {
+    } catch {
       return fallback()
     }
   },
@@ -65,5 +64,3 @@ export const shippingApi = {
     }
   },
 }
-
-export { fallback as fallbackShippingMethods }

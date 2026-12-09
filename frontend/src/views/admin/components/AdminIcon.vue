@@ -5,6 +5,7 @@ defineProps({ name: { type: String, default: 'grid' } })
 const paths = {
   grid: ['M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'],
   payment: ['M3 5h18v14H3zM3 10h18M7 15h3'],
+  coins: ['M4 7a6 3 0 1 0 12 0 6 3 0 1 0-12 0Zm0 0v4c0 1.66 2.69 3 6 3m6-7v4M4 11v4c0 1.66 2.69 3 6 3m2-4a5 2.5 0 1 0 10 0 5 2.5 0 1 0-10 0Zm0 0v4.5c0 1.38 2.24 2.5 5 2.5s5-1.12 5-2.5V14'],
   return: ['M9 4 4 9l5 5M4 9h10a6 6 0 0 1 0 12h-3'],
   shop: ['M3 10h18l-2-6H5l-2 6ZM4 10v10h16V10M9 20v-6h6v6'],
   box: ['m12 3 9 5v9l-9 5-9-5V8l9-5Zm0 10 9-5M12 13 3 8M12 13v9M7.5 5.5l9 5'],

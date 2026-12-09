@@ -30,6 +30,31 @@ test('remaining order value handles cancelled full refunds without double-subtra
   assert.equal(remainingOrderValue({total:900000,return_adjustment_amount:540000,refunded_amount:270000,pending_refund_amount:270000}),360000);
 });
 
+test('customer reload keeps the recorded methods when an order has several refunds', () => {
+  const orders = load('src/stores/orderStore.js', {
+    './authStore': { getCurrentUser: () => ({ id_user: 4 }) },
+    '../services/apiClient': { API_BASE_URL: 'http://localhost:5000/api' },
+  });
+  const { refundMethodsLabel, refundStatusLabel } = load('src/services/afterSales.js', { './apiClient': { api: {} } });
+  const order = { id: 119, user_id: 4, status: 'Đã giao hàng thành công', total: 475000, products: [] };
+  orders.reconcileOrdersFromServer([order]);
+  assert.equal(orders.orderState.orders[0].completedRefunds.length, 0);
+
+  const refunds = [
+    { id: 3, refund_method: 'CASH', amount: 100000 },
+    { id: 2, refund_method: 'BANK', amount: 120000 },
+    { id: 1, refund_method: 'BANK', amount: 150000 },
+  ];
+  orders.reconcileOrdersFromServer([{ ...order, refunded_amount: 370000, completed_refunds: refunds }]);
+  const updated = orders.orderState.orders[0];
+  assert.equal(updated.refundedAmount, 370000);
+  assert.deepEqual(updated.completedRefunds, refunds);
+  assert.equal(refundMethodsLabel(updated.completedRefunds), 'Tiền mặt · Chuyển khoản');
+  assert.equal(refundMethodsLabel([{ refund_method: 'UNKNOWN' }]), 'Chưa ghi nhận hình thức');
+  assert.equal(refundStatusLabel('CASH'), 'Đã hoàn bằng tiền mặt');
+  assert.equal(refundStatusLabel('BANK'), 'Đã hoàn qua chuyển khoản');
+});
+
 test('manual return submission blocks a double click and keeps its idempotency key on failure', async () => {
   const dto = { order_id: 7, items: [{ order_detail_id: 1, quantity: 3, returned_quantity: 0, remaining_quantity: 3, net_line_total: 810000 }], remaining_refundable_amount: 810000, can_request: true };
   let finish, fail = false, calls = 0;
@@ -81,13 +106,15 @@ test('free or previously refunded shipping cannot increase a final return amount
 test('development API selection uses only compatible local read probes before stores load', async () => {
   const { resolveDevelopmentApi: resolve }=load('src/services/apiEndpoint.js',{}, {AbortSignal});
   const base='http://localhost:5000/api', calls=[];
-  const current={success:true,db:'connected',application:'shoegroup',apiContract:5,database:'SameDB',catalogIdentity:{revision:'same'}};
-  const fetcher=async(url,options)=>{calls.push({url,options});return {ok:true,json:async()=>url.includes(':5000')?{...current,apiContract:1}:current};};
+  const current={success:true,db:'connected',application:'shoegroup',apiContract:6,database:'SameDB',catalogIdentity:{revision:'same'}};
+  const older={...current,apiContract:5};
+  const fetcher=async(url,options)=>{calls.push({url,options});return {ok:true,json:async()=>url.includes(':5000')?older:current};};
   assert.equal(await resolve(base,{development:true,fetcher}),'http://localhost:5001/api');
   assert.equal(calls.length,2);assert.ok(calls.every(c=>c.url.endsWith('/health')&&!c.options.method&&!c.options.headers));
   calls.length=0;assert.equal(await resolve(base,{development:false,fetcher}),base);assert.equal(await resolve('https://example.test/api',{development:true,fetcher}),'https://example.test/api');assert.equal(calls.length,0);
   assert.equal(await resolve(base,{development:true,fetcher:async()=>({ok:true,json:async()=>current})}),base);
-  assert.equal(await resolve(base,{development:true,fetcher:async url=>({ok:true,json:async()=>url.includes(':5000')?{...current,apiContract:1}:{...current,database:'DifferentDB'}})}),base);
+  assert.equal(await resolve(base,{development:true,fetcher:async url=>({ok:true,json:async()=>url.includes(':5000')?older:{...current,database:'DifferentDB'}})}),base);
+  assert.equal(await resolve(base,{development:true,fetcher:async url=>({ok:true,json:async()=>url.includes(':5000')?older:{...current,catalogIdentity:{revision:'different'}}})}),base);
 });
 
 test('warehouse cancellation uses one confirmation without inspection fields', async () => {
@@ -167,12 +194,16 @@ function load(relative, mocks = {}, globals = {}, expose = []) {
     defineExpose() {},
     require: name => {
       if (Object.hasOwn(mocks, name)) return mocks[name];
-      if (name === '../../../services/afterSales') return load('src/services/afterSales.js', { './apiClient': { api: {} } });
+      if (name === '../../../services/afterSales' || name === '../services/afterSales') {
+        return load('src/services/afterSales.js', { './apiClient': { api: {} } });
+      }
       if (name === '@/services/orderCode' || name === '../services/orderCode') return load('src/services/orderCode.js');
       if (name === '@/services/orderQueue') return load('src/services/orderQueue.js');
+      if (name === '../services/coupons') return load('src/services/coupons.js');
       if (name === '../services/vietQr') return load('src/services/vietQr.js');
       if (name === '../directives/dialogFocus') return load('src/directives/dialogFocus.js');
       if (name === 'vue') return { ...vue, onMounted() {}, onUnmounted() {}, onBeforeUnmount() {} };
+      if (name === 'lucide-vue-next') return {};
       if (name.endsWith('.vue') && fs.existsSync(path.resolve(path.dirname(file), name))) return {};
       if (name === '../../../stores/authStore') return { isEmployee: vue.ref(false) };
       throw new Error(`Unexpected dependency ${name} in ${relative}`);
@@ -1057,6 +1088,58 @@ function loadAdminRealtime(globals = {}, getToken = () => 'admin-token', revenue
   });
 }
 
+test('dashboard trend and status count all orders, including cancellations and legacy received orders', () => {
+  const admin = loadAdminRealtime();
+  admin.db.orders = [
+    { date: '2025-10-08T08:00:00', status: 'Đã nhận hàng' },
+    { date: '2025-10-08T09:00:00', status: 'Đã giao hàng thành công' },
+    { date: '2025-10-08T12:00:00', status: 'Đã hủy' },
+    { date: '2025-11-01T10:00:00', status: 'Đã hoàn tất trả hàng' },
+  ];
+
+  const daily = admin.buildTrendData();
+  assert.deepEqual([...daily.labels], ['2025-10-08', '2025-11-01']);
+  assert.deepEqual([...daily.data], [3, 1]);
+  admin.setTrendMode('month');
+  assert.deepEqual([...admin.buildTrendData().labels], ['2025-10', '2025-11']);
+  assert.equal(admin.buildTrendData().data.reduce((sum, count) => sum + count, 0), admin.statOrders.value);
+  const status = admin.buildOrderStatusData();
+  assert.deepEqual([...status.labels], ['Đã giao hàng thành công', 'Đã hủy', 'Đã hoàn tất trả hàng']);
+  assert.deepEqual([...status.data], [2, 1, 1]);
+  assert.notEqual(status.colors[1], status.colors[2]);
+  admin.setRange('custom');
+  Object.assign(admin.customRange, { from: '2025-11-01', to: '2025-11-01' });
+  assert.deepEqual([...admin.buildTrendData().data], [1]);
+});
+
+test('dashboard revenue range and total use the recognition date, including the last day', () => {
+  const admin = loadAdminRealtime({}, undefined, load('src/services/revenue.js'));
+  const order = { status: 'Đã giao hàng thành công', payment_status: 'Đã thanh toán', is_counted_as_revenue: true, total: 300000 };
+  admin.db.orders = [
+    { ...order, date: '2025-10-01T10:00:00', revenue_eligible_at: '2025-10-08T23:59:59' },
+    { ...order, date: '2025-10-02T10:00:00', revenue_eligible_at: '2025-10-09T00:00:00' },
+  ];
+  assert.match(admin.revenueRangeLabel.value, /^Từ 08\/10\/2025 đến /);
+  admin.setRange('custom');
+  Object.assign(admin.customRange, { from: '2025-10-08', to: '2025-10-08' });
+  assert.equal(admin.statOrders.value, 0);
+  assert.equal(admin.statRevenue.value, 300000);
+  assert.equal(admin.revenueRangeLabel.value, 'Từ 08/10/2025 đến 08/10/2025');
+});
+
+test('coupon availability respects its start, expiry and remaining uses', () => {
+  const { couponType, couponStatus } = load('src/services/coupons.js');
+  const now = new Date('2025-10-08T14:00:00');
+  const coupon = { active: true, discount_type: 'Phần trăm', start_date: '2025-10-08T00:00:00', expiry: '2025-10-08T23:59:59', limit: 2, used: 1 };
+  assert.equal(couponType(coupon), 'percent');
+  assert.equal(couponStatus(coupon, now), 'available');
+  assert.equal(couponStatus({ ...coupon, start_date: '2025-10-08T14:00:01' }, now), 'upcoming');
+  assert.equal(couponStatus({ ...coupon, active: 0 }, now), 'inactive');
+  assert.equal(couponStatus({ ...coupon, expiry: '2025-10-08T13:59:59' }, now), 'expired');
+  assert.equal(couponStatus({ ...coupon, used: 2 }, now), 'exhausted');
+  assert.equal(couponStatus({ IsActive: 1, UsageLimit: 0 }, now), 'exhausted');
+});
+
 test('a POS connection failure keeps the selected pending invoice and customer draft', async () => {
   const calls=[];
   const admin=loadAdminRealtime({fetch:async url=>{calls.push(url);throw Error('offline');}});
@@ -1497,7 +1580,7 @@ test('home hero serializes rapid navigation and resets clones without animation'
   assert.match(home, /const isHeroAnimating = ref\(false\)/);
   assert.match(home, /if \(isHeroAnimating\.value \|\| !isTransitioning\.value\)/);
   assert.match(home, /isTransitioning\.value = false[\s\S]*currentIndex\.value \+=/);
-  assert.match(home, /slide\.type === 'video' && \(i === currentIndex \|\| i === outgoingHeroIndex\)/);
+  assert.doesNotMatch(home, /hero-motion-toggle|setInterval\(/);
   assert.doesNotMatch(home, /:inert="i !== currentIndex"/);
   assert.match(home, /:tabindex="i === currentIndex \? 0 : -1"/);
   assert.doesNotMatch(home, /currentIndex\.value\+\+|currentIndex\.value--/);
@@ -1540,7 +1623,7 @@ test('admin avatar uses name initials and excludes role suffixes and punctuation
 });
 
 function loadHero() {
-  const timeouts = new Map(), intervals = new Map(), frames = new Map(), routes = [], captures = new Set();
+  const timeouts = new Map(), frames = new Map(), routes = [], captures = new Set();
   let nextTimer = 0, renderedOffset = null;
   const home = loadHome(() => {}, {
     router: { push: route => routes.push(route) },
@@ -1550,20 +1633,18 @@ function loadHero() {
       DOMMatrixReadOnly: class { constructor(value) { this.m41 = Number(value.slice(7, -1).split(',')[4]); } },
       setTimeout: callback => { const id = ++nextTimer; timeouts.set(id, callback); return id; },
       clearTimeout: id => timeouts.delete(id),
-      setInterval: callback => { const id = ++nextTimer; intervals.set(id, callback); return id; },
-      clearInterval: id => intervals.delete(id),
       requestAnimationFrame: callback => { const id = ++nextTimer; frames.set(id, callback); return id; },
       cancelAnimationFrame: id => frames.delete(id),
     },
-    expose: ['heroSlides', 'currentIndex', 'activeSlide', 'isHeroAnimating', 'isTransitioning', 'isDragging', 'dragMoved', 'trackOffset', 'heroTrack', 'heroViewport', 'slideWidth', 'heroGap', 'onPointerDown', 'onPointerMove', 'onPointerUp', 'onPointerCancel', 'onHeroClickCapture', 'handleSlideClick', 'nextSlide', 'prevSlide', 'handleTransitionComplete', 'heroMotionPaused', 'onHeroEnter', 'onHeroFocusIn', 'toggleHeroMotion', 'outgoingHeroIndex'],
+    expose: ['heroSlides', 'currentIndex', 'activeSlide', 'isHeroAnimating', 'isTransitioning', 'isDragging', 'dragMoved', 'trackOffset', 'heroTrack', 'heroViewport', 'slideWidth', 'heroGap', 'onPointerDown', 'onPointerMove', 'onPointerUp', 'onPointerCancel', 'onHeroClickCapture', 'handleSlideClick', 'nextSlide', 'prevSlide', 'handleTransitionComplete'],
   });
   home.heroViewport.value = {
-    querySelectorAll: () => [],
     setPointerCapture: id => captures.add(id),
     hasPointerCapture: id => captures.has(id),
     releasePointerCapture: id => captures.delete(id),
   };
   home.heroTrack.value = { offsetHeight: 560 };
+  home.slideWidth.value = 1200;
   const pointer = (x, extra = {}) => ({
     button: 0, isPrimary: true, pointerId: 1, pointerType: 'mouse', clientX: x, clientY: 200,
     target: { closest: () => null }, cancelable: true, preventDefault() {}, ...extra,
@@ -1571,34 +1652,20 @@ function loadHero() {
   const flushFrames = () => {
     const pending = [...frames.values()]; frames.clear(); pending.forEach(callback => callback());
   };
-  return { home, pointer, captures, routes, frames, timeouts, intervals, flushFrames, setRenderedOffset: value => { renderedOffset = value; } };
+  return { home, pointer, captures, routes, frames, timeouts, flushFrames, setRenderedOffset: value => { renderedOffset = value; } };
 }
 
-test('hero play control resumes autoplay while that control has keyboard focus', () => {
-  const { home, intervals } = loadHero();
-  home.heroMotionPaused.value = true;
-  home.onHeroEnter();
-  home.onHeroFocusIn();
-  home.toggleHeroMotion();
-  assert.equal(home.heroMotionPaused.value, false);
-  assert.equal(intervals.size, 1);
-  home.toggleHeroMotion();
-  assert.equal(home.heroMotionPaused.value, true);
-  assert.equal(intervals.size, 0);
-});
-
-test('hero retains its outgoing slide through transition completion and interrupted dragging', async () => {
+test('hero finishes on the selected slide after a drag interrupts a transition', async () => {
   const { home, pointer } = loadHero();
   home.currentIndex.value = 5;
-  home.nextSlide(true);
-  assert.equal(home.outgoingHeroIndex.value, 5);
+  home.nextSlide();
   assert.equal(home.currentIndex.value, 6);
   home.onPointerDown(pointer(600));
   home.onPointerMove(pointer(400));
   home.onPointerUp(pointer(400));
-  assert.equal(home.outgoingHeroIndex.value, 5);
+  assert.equal(home.currentIndex.value, 7);
   await home.handleTransitionComplete();
-  assert.equal(home.outgoingHeroIndex.value, null);
+  assert.equal(home.isHeroAnimating.value, false);
 });
 
 test('hero mouse drag follows the pointer, changes one slide and suppresses its release click', () => {

@@ -117,8 +117,14 @@ async function main(){
     ok(await request('/orders','POST',{...checkout,cash_given:null}),400);
     ok(await request('/orders','POST',{...checkout,cash_given:100000}),400);
     ok(await request('/orders','POST',{...checkout,total:2}),409);
+    const cartId=Number(c1.cart_id);
+    const [{ heldAt }]=(await pool.request().query(`UPDATE PosCarts SET UpdatedAt=DATEADD(hour,-2,SYSDATETIME()) WHERE PosCartID=${cartId}; SELECT CONVERT(varchar(33),UpdatedAt,126) AS heldAt FROM PosCarts WHERE PosCartID=${cartId}`)).recordset;
     const first=ok(await api('/orders',{user:admin,method:'POST',body:checkout,headers:{'Idempotency-Key':'catalog-pos-audit'}}));
     const again=ok(await api('/orders',{user:admin,method:'POST',body:checkout,headers:{'Idempotency-Key':'catalog-pos-audit'}}));assert.equal(first.orderId,again.orderId);oid=first.orderId;
+    const [{ confirmedAt }]=(await pool.request().query(`SELECT CONVERT(varchar(33),PaymentConfirmedAt,126) AS confirmedAt FROM Orders WHERE OrderID=${Number(oid)}`)).recordset;
+    assert.ok(first.paymentConfirmedAt > heldAt, 'Receipt time must be later than the held cart time');
+    assert.equal(first.paymentConfirmedAt,confirmedAt);
+    assert.equal(again.paymentConfirmedAt,confirmedAt);
     const saved=(await pool.request().query(`SELECT UnitPrice FROM OrderDetails WHERE OrderID=${Number(oid)}`)).recordset;assert.equal(saved[0].UnitPrice,180000);
     const other=ok(await request('/pos/cart?cart_id='+c2.cart_id));assert.equal(other.items[0].quantity,3);
   });

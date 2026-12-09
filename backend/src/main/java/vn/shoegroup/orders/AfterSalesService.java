@@ -188,11 +188,18 @@ public class AfterSalesService {
     boolean paidNow=simple||Values.bool(body.get("confirm_paid"),false),legacyShippingChoice=Values.bool(body.get("refund_shipping"),false);
     String reference=Objects.toString(body.get("reference"),"").strip().toUpperCase(Locale.ROOT),refundNote=Objects.toString(body.get("refund_note"),"").strip();
     String fingerprint=hash("ZALO|"+reason+"|"+signature+"|"+legacyShippingChoice+"|"+paidNow+"|"+reference+"|"+refundNote+(simple?"|SIMPLE|"+method:""));
-    var prior=jdbc.queryForList("SELECT ReturnID,RequestHash,RefundAmount,ShippingRefundAmount,Status FROM OrderReturns WHERE OrderID=:id AND RequestKey=CONVERT(uniqueidentifier,:key)",params("id",orderId,"key",key));
+    var prior=jdbc.queryForList("""
+        SELECT r.ReturnID,r.RequestHash,r.RefundAmount,r.ShippingRefundAmount,r.Status,rc.RefundMethod
+        FROM OrderReturns r LEFT JOIN RefundConfirmations rc ON rc.TransactionID=r.RefundTransactionID
+        WHERE r.OrderID=:id AND r.RequestKey=CONVERT(uniqueidentifier,:key)
+        """,params("id",orderId,"key",key));
     if(!prior.isEmpty()) {
       var row=prior.get(0);
       if(!fingerprint.equals(row.get("RequestHash")))throw conflict("Mã thao tác đã được dùng cho nội dung khác. Kiểm tra phiếu đã lưu.");
-      return params("success",true,"unchanged",true,"order_id",orderId,"return_id",row.get("ReturnID"),"refund_amount",row.get("RefundAmount"),"shipping_refund_amount",row.get("ShippingRefundAmount"),"goods_refund_amount",money(row.get("RefundAmount")).subtract(money(row.get("ShippingRefundAmount"))),"status",row.get("Status"));
+      return params("success",true,"unchanged",true,"order_id",orderId,"return_id",row.get("ReturnID"),
+          "refund_amount",row.get("RefundAmount"),"shipping_refund_amount",row.get("ShippingRefundAmount"),
+          "goods_refund_amount",money(row.get("RefundAmount")).subtract(money(row.get("ShippingRefundAmount"))),
+          "refund_method",row.get("RefundMethod"),"status",row.get("Status"));
     }
     if(!delivered(o)||!paid(o.get("PaymentStatus")))throw conflict("Chỉ nhận trả theo mã đơn đã giao thành công và đã thanh toán.");
     if(!jdbc.queryForList("SELECT ReturnID FROM OrderReturns WHERE OrderID=:id AND IsOpen=1",params("id",orderId)).isEmpty())throw conflict("Đơn đang có phiếu chưa hoàn tất. Xử lý khoản chờ hoàn hoặc phiếu cũ trước.");
@@ -213,9 +220,15 @@ public class AfterSalesService {
     }
     event(id,"APPROVED","Đã trao đổi với khách qua Zalo; tiếp nhận và kiểm hàng tại cửa hàng.",user);
     var result=receive(id,user,params("items",received,"note",simple?"Trả hàng theo mã đơn. "+reason:reason,"confirm_received",true));
-    if(paidNow && result.get("refund_transaction_id")!=null)
-      confirmRefund(orderId,integer(result.get("refund_transaction_id")),user,simple?params("refund_method",method):params("reference",reference,"note",refundNote,"confirm_paid",true));
-    return params("success",true,"order_id",orderId,"return_id",id,"refund_amount",result.get("refund_amount"),"shipping_refund_amount",result.get("shipping_refund_amount"),"goods_refund_amount",result.get("goods_refund_amount"),"status",paidNow||result.get("refund_transaction_id")==null?"COMPLETED":"REFUND_PENDING");
+    Object confirmedMethod=null;
+    if(paidNow && result.get("refund_transaction_id")!=null) {
+      var refund=confirmRefund(orderId,integer(result.get("refund_transaction_id")),user,
+          simple?params("refund_method",method):params("reference",reference,"note",refundNote,"confirm_paid",true));
+      confirmedMethod=refund.get("refund_method");
+    }
+    return params("success",true,"order_id",orderId,"return_id",id,"refund_amount",result.get("refund_amount"),
+        "shipping_refund_amount",result.get("shipping_refund_amount"),"goods_refund_amount",result.get("goods_refund_amount"),
+        "refund_method",confirmedMethod,"status",paidNow||result.get("refund_transaction_id")==null?"COMPLETED":"REFUND_PENDING");
   }
 
   @Transactional(isolation=Isolation.SERIALIZABLE)
@@ -255,8 +268,11 @@ public class AfterSalesService {
     var rows=jdbc.queryForList("""
         SELECT TOP 200 r.ReturnID AS id,r.OrderID AS order_id,r.Status AS status,r.Reason AS reason,r.Source AS source,
           r.RefundAmount AS refund_amount,r.ShippingRefundAmount AS shipping_refund_amount,r.CreatedAt AS created_at,r.IsOpen AS is_open,
-          o.OrderDate AS order_date,o.CustomerName AS customer_name,o.TrackingNumber AS tracking_code
+          o.OrderDate AS order_date,o.CustomerName AS customer_name,o.TrackingNumber AS tracking_code,
+          pt.Status AS refund_status,rc.RefundMethod AS refund_method
         FROM OrderReturns r JOIN Orders o ON o.OrderID=r.OrderID
+        LEFT JOIN PaymentTransactions pt ON pt.TransactionID=r.RefundTransactionID
+        LEFT JOIN RefundConfirmations rc ON rc.TransactionID=pt.TransactionID
         WHERE (:scope='ALL' OR (:scope='OPEN' AND r.IsOpen=1) OR (:scope='CLOSED' AND r.IsOpen=0))
           AND (:q='' OR o.CustomerName LIKE :like OR CONVERT(varchar(20),r.OrderID)=:q OR CONVERT(varchar(20),r.ReturnID)=:q OR o.TrackingNumber LIKE :like)
         ORDER BY CASE WHEN r.IsOpen=1 THEN 0 ELSE 1 END,r.CreatedAt DESC,r.ReturnID DESC
@@ -404,7 +420,8 @@ public class AfterSalesService {
     var tx=one("SELECT * FROM PaymentTransactions WITH(UPDLOCK,HOLDLOCK) WHERE TransactionID=:tx AND OrderID=:id AND Provider IN (N'AFTERSALES_REFUND',N'MANUAL_REFUND')",params("tx",transaction,"id",orderId));
     var confirmations=jdbc.queryForList("SELECT Reference,RefundMethod FROM RefundConfirmations WHERE TransactionID=:tx",params("tx",transaction));
     if("SUCCESS".equals(tx.get("Status"))) {
-      if(!confirmations.isEmpty()&&reference.equals(confirmations.get(0).get("Reference"))&&(!simple||method.equals(confirmations.get(0).get("RefundMethod"))))return params("success",true,"unchanged",true);
+      if(!confirmations.isEmpty()&&reference.equals(confirmations.get(0).get("Reference"))&&(!simple||method.equals(confirmations.get(0).get("RefundMethod"))))
+        return params("success",true,"unchanged",true,"refund_method",confirmations.get(0).get("RefundMethod"));
       throw conflict("Khoản hoàn đã được ghi nhận bằng chứng từ khác.");
     }
     if(!"PENDING".equals(tx.get("Status")))throw conflict("Khoản hoàn không còn chờ xử lý.");
@@ -422,7 +439,7 @@ public class AfterSalesService {
     }
     if(cumulative.compareTo(money(o.get("TotalAmount")))==0)jdbc.update("UPDATE Orders SET PaymentStatus=N'Hoàn tiền',UpdatedAt=GETDATE() WHERE OrderID=:id",params("id",orderId));
     changed(o,user,"[REFUND] Đã ghi nhận khoản hoàn "+tx.get("Amount")+" VND; chứng từ "+reference,"refund_confirmed");
-    return params("success",true);
+    return params("success",true,"refund_method",method);
   }
 
   @Transactional(readOnly=true)

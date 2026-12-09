@@ -410,6 +410,9 @@ export const rangeOptions = [
 ];
 export const dateRange = ref("all");
 export const customRange = reactive({ from: "", to: "" });
+export const invalidDateRange = computed(() =>
+  dateRange.value === "custom" && Boolean(customRange.from && customRange.to && customRange.from > customRange.to),
+);
 export function setRange(key) {
   dateRange.value = key;
 }
@@ -425,23 +428,17 @@ function rangeBounds() {
   if (dateRange.value === "year")
     return [new Date(now.getFullYear(), 0, 1), now];
   if (dateRange.value === "custom") {
-    const f = customRange.from ? new Date(customRange.from + "T00:00:00") : new Date(0);
+    const f = customRange.from ? new Date(customRange.from + "T00:00:00") : null;
     const t = customRange.to ? new Date(customRange.to + "T23:59:59.999") : now;
     return [f, t];
   }
-  return [new Date(0), now];
+  return [null, now];
 }
-export const rangeLabel = computed(() => {
-  const opt = rangeOptions.find((r) => r.key === dateRange.value);
-  if (dateRange.value === "custom" && customRange.from && customRange.to)
-    return customRange.from + " → " + customRange.to;
-  return opt ? opt.label : "";
-});
 export const ordersInRange = computed(() => {
   const [from, to] = rangeBounds();
   return db.orders.filter((o) => {
     const d = new Date(o.date);
-    return !isNaN(d) && d >= from && d <= to;
+    return o.date && !isNaN(d) && (!from || d >= from) && d <= to;
   });
 });
 export const statAccounts = computed(() => db.accounts.length);
@@ -461,13 +458,25 @@ export function revenueDate(order) {
 export const revenueOrdersInRange = computed(() => {
   const [from, to] = rangeBounds();
   return db.orders.filter(order => {
-    const date = new Date(revenueDate(order));
-    return recognizedOrderRevenue(order) > 0 && date >= from && date <= to;
+    const recognizedAt = revenueDate(order);
+    const date = new Date(recognizedAt);
+    return recognizedAt && recognizedOrderRevenue(order) > 0 && (!from || date >= from) && date <= to;
   });
 });
 export const statRevenue = computed(
   () => revenueOrdersInRange.value.reduce((sum,order)=>sum+recognizedOrderRevenue(order),0),
 );
+export const revenueRangeLabel = computed(() => {
+  if (invalidDateRange.value) return "";
+  const [from, to] = rangeBounds();
+  const firstRecorded = from ?? revenueOrdersInRange.value.reduce((earliest, order) => {
+    const date = new Date(revenueDate(order));
+    return earliest === null || date < earliest ? date : earliest;
+  }, null);
+  if (!firstRecorded) return "Chưa phát sinh doanh thu";
+  const display = value => localDateKey(value).split("-").reverse().join("/");
+  return `Từ ${display(firstRecorded)} đến ${display(to)}`;
+});
 
 export function exportReport() {
   const rows = [
@@ -509,40 +518,28 @@ export const avgOrderValue = computed(() => {
   if (!list.length) return 0;
   return list.reduce((s, o) => s + (Number(o.total) || 0), 0) / list.length;
 });
-export const recentOrdersByDate = computed(() => {
-  const map = {};
-  ordersInRange.value.forEach((o) => {
-    const d = new Date(o.date);
-    if (isNaN(d)) return;
-    const key = localDateKey(d);
-    map[key] = (map[key] || 0) + 1;
-  });
-  return Object.entries(map)
-    .sort((a, b) => b[0].localeCompare(a[0]))
-    .slice(0, 5)
-    .map(([date, count]) => ({ date, count }));
-});
 export function buildOrderStatusData() {
   const colorMap = {
-    "Chờ xác nhận": "#d4001a",
+    "Chờ xác nhận": "#94a3b8",
     "Đã xác nhận": "#475569",
-    "Đang vận chuyển": "#64748b",
-    "Giao hàng thất bại": "#9f1239",
-    "Về kho": "#cbd5e1",
-    "Đã giao hàng thành công": "#0f172a",
-    "Đã nhận hàng": "#0f172a",
-    "Đã hủy": "#94a3b8",
+    "Đang vận chuyển": "#2563eb",
+    "Giao hàng thất bại": "#b45309",
+    "Về kho": "#64748b",
+    "Đã giao hàng thành công": "#08785a",
+    "Đã hủy": "#c71835",
+    "Yêu cầu trả hàng": "#9e61db",
+    "Đã hoàn tất trả hàng": "#6535a7",
   };
-  const map = {};
-  ordersInRange.value.forEach((o) => {
-    const s = o.status || "Khác";
-    map[s] = (map[s] || 0) + 1;
+  const counts = new Map();
+  ordersInRange.value.forEach(order => {
+    const status = order.status === "Đã nhận hàng" ? "Đã giao hàng thành công" : order.status || "Khác";
+    counts.set(status, (counts.get(status) || 0) + 1);
   });
-  const labels = Object.keys(map);
+  const labels = [...counts.keys()];
   return {
     labels,
-    data: labels.map((l) => map[l]),
-    colors: labels.map((l) => colorMap[l] || "#9ca3af"),
+    data: labels.map(label => counts.get(label)),
+    colors: labels.map(label => colorMap[label] || "#9ca3af"),
   };
 }
 export function buildPaymentMethodData() {
@@ -698,26 +695,14 @@ export function setTrendMode(mode) {
   trendMode.value = mode;
 }
 export function buildTrendData() {
-  const orders = ordersInRange.value.filter((o) => o.status !== "Đã hủy");
-  const buckets = {};
-  orders.forEach((o) => {
-    const d = new Date(o.date);
-    if (isNaN(d)) return;
-    const key =
-      trendMode.value === "month"
-        ? d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0")
-        : localDateKey(d);
-    buckets[key] = (buckets[key] || 0) + 1;
+  const buckets = new Map();
+  const keyLength = trendMode.value === "month" ? 7 : 10;
+  ordersInRange.value.forEach(order => {
+    const key = localDateKey(order.date).slice(0, keyLength);
+    buckets.set(key, (buckets.get(key) || 0) + 1);
   });
-  const labels = Object.keys(buckets).sort();
-  const data = labels.map((k) => buckets[k]);
-  const avg = labels.map((_, i) => {
-    const prev = data.slice(Math.max(0, i - 3), i);
-    return prev.length
-      ? Math.round((prev.reduce((a, b) => a + b, 0) / prev.length) * 10) / 10
-      : 0;
-  });
-  return { labels, data, avg };
+  const labels = [...buckets.keys()].sort();
+  return { labels, data: labels.map(label => buckets.get(label)) };
 }
 
 /* ---------------- ORDERS ---------------- */
@@ -1205,9 +1190,6 @@ export const paymentChannelOrders = computed(() => {
     );
   return sortOrdersNewestFirst(list);
 });
-export const paymentChannelCount = computed(
-  () => paymentChannelOrders.value.length,
-);
 export const paymentTotalCount = computed(() => db.orders.length);
 export function countOrdersByChannel(ch) {
   return db.orders.filter((o) => getOrderChannel(o) === ch).length;
@@ -1592,6 +1574,10 @@ export function printInvoice(o) {
   const discount = Math.max(0, Number(o.discount ?? o.discount_amount ?? o.DiscountAmount ?? calculatedDiscount) || 0);
   const code = getTrackingCode(o);
   const channel = getOrderChannel(o);
+  const invoiceDate = channel === "Offline" ? o.payment_confirmed_at || o.received_confirmed_at : o.date;
+  const invoiceDateLine = channel === "Online" || invoiceDate
+    ? "<b>" + (channel === "Offline" ? "Hoàn tất lúc" : "Ngày:") + "</b> " + escHtml(formatDate(invoiceDate)) + "<br>"
+    : "";
   const customerAddress = String(o.customer_address || "").trim();
   const addressLine = channel === "Online" && customerAddress
     ? "<br><b>Địa chỉ nhận hàng:</b> " + escHtml(customerAddress)
@@ -1639,9 +1625,9 @@ export function printInvoice(o) {
     "<br><b>SĐT:</b> " +
     escHtml(o.customer_phone || "—") +
     addressLine +
-    "</div><div style='text-align:right'><b>Ngày:</b> " +
-    escHtml(formatDate(o.date)) +
-    "<br><b>Thanh toán:</b> " +
+    "</div><div style='text-align:right'>" +
+    invoiceDateLine +
+    "<b>Thanh toán:</b> " +
     escHtml(o.payment_method || "—") +
     "<br><b>Nhân viên:</b> " + escHtml(o.handled_by || '—') +
     "</div></div>" +
@@ -1707,7 +1693,6 @@ function newPosCode() {
 function newPosOrder() {
   return reactive({
     code: newPosCode(),
-    created_at: new Date().toISOString(),
     customer_type: "Khách lẻ",
     customer_name: "",
     customer_phone: "",
@@ -1914,9 +1899,15 @@ export const posInvoiceModal = reactive({
   discount: 0,
   total: 0,
   handled_by: "",
-  created_at: null,
+  completed_at: null,
   cash_given: null,
   change: null,
+});
+export const posInvoiceCompletedAt = computed(() => {
+  if (posInvoiceModal.completed_at || !posInvoiceModal.orderId) return posInvoiceModal.completed_at;
+  const order = db.orders.find(row => String(row.id) === String(posInvoiceModal.orderId)
+    && (row.payment_confirmed_at || row.received_confirmed_at));
+  return order?.payment_confirmed_at || order?.received_confirmed_at || null;
 });
 export function closePosInvoice() {
   posInvoiceModal.open = false;
@@ -1938,8 +1929,7 @@ export function printPosInvoice() {
     products: posInvoiceModal.items,
     channel: 'Offline',
     handled_by: posInvoiceModal.handled_by,
-    created_at: posInvoiceModal.created_at,
-    date: posInvoiceModal.created_at,
+    payment_confirmed_at: posInvoiceCompletedAt.value,
     status: 'Đã nhận hàng',
     cash_given: posInvoiceModal.cash_given,
   });
@@ -1978,7 +1968,7 @@ function effectiveVariantPrice(product, variant) {
   let reduction = (base * value) / 100;
   const cap = Number(discount.max_discount) || 0;
   if (cap > 0) reduction = Math.min(reduction, cap);
-  return Math.max(0, base - reduction);
+  return Math.round(Math.max(0, base - reduction) * 100) / 100;
 }
 
 function posProductAttributes(product) {
@@ -2082,34 +2072,42 @@ export async function validateCartItemQty(c, requestedQuantity) {
   if (quantity === c.quantity) return true;
   return writePosCart(`/pos/cart/items/${c.variant_id}`, "PUT", { quantity });
 }
-export const posSubtotal = computed(() =>
-  activePosOrder.value.cart.reduce(
+export const posSubtotal = computed(() => {
+  const amount = activePosOrder.value.cart.reduce(
     (s, c) => s + (Number(c.price) || 0) * (Number(c.quantity) || 0),
     0,
-  ),
-);
+  );
+  return Math.round(amount * 100) / 100;
+});
 export const posCouponList = computed(() =>
   db.discounts.filter((d) => getDiscountStatus(d).label === 'Đang diễn ra'),
 );
+function findPosCoupon(code) {
+  const key = String(code ?? "").trim().toUpperCase();
+  return key ? db.discounts.find(d => String(d.code).toUpperCase() === key) : undefined;
+}
+function posCouponError(coupon) {
+  if (!coupon || getDiscountStatus(coupon).label !== "Đang diễn ra") return "Mã giảm giá không khả dụng.";
+  if (Number(coupon.min_order) > posSubtotal.value) {
+    return "Đơn từ " + formatPrice(coupon.min_order) + " mới dùng được mã này.";
+  }
+  return "";
+}
 export const posDiscountAmount = computed(() => {
-  const code = activePosOrder.value.coupon_code;
-  if (!code) return 0;
-  const d = db.discounts.find((x) => String(x.code) === String(code));
-  if (!d || getDiscountStatus(d).label !== 'Đang diễn ra') return 0;
+  const d = findPosCoupon(activePosOrder.value.coupon_code);
+  if (posCouponError(d)) return 0;
   const sub = posSubtotal.value;
-  if (Number(d.min_order) > 0 && sub < Number(d.min_order)) return 0;
   if(d.discount_type==='freeship') return 0;
   let amt =
     d.discount_type === "Cố định"
       ? Number(d.value) || 0
-      : (sub * (Number(d.value) || 0)) / 100;
+      : Math.round((sub * (Number(d.value) || 0)) / 100);
   if (Number(d.max_discount) > 0 && amt > Number(d.max_discount))
     amt = Number(d.max_discount);
-  if (amt > sub) amt = sub;
-  return Math.round(amt);
+  return Math.min(amt, sub);
 });
 export const posGrandTotal = computed(() =>
-  Math.max(0, posSubtotal.value - posDiscountAmount.value),
+  Math.round(Math.max(0, posSubtotal.value - posDiscountAmount.value) * 100) / 100,
 );
 let fillingPosCash = false;
 // Keep automatic cash per draft, and preserve an amount edited by the cashier.
@@ -2119,7 +2117,8 @@ watch(() => [posOrder.value, posOrder.value.cash_given], ([order, cash], previou
 export function usePosExactCash() {
   activePosOrder.value.cash_given_auto = true;
   fillingPosCash = true;
-  try { activePosOrder.value.cash_given = posGrandTotal.value; }
+  // Tiền mặt nhận theo đồng nguyên, còn giá trên hóa đơn theo giá đã tính tại máy chủ.
+  try { activePosOrder.value.cash_given = Math.ceil(posGrandTotal.value); }
   finally { fillingPosCash = false; }
 }
 watch(() => [posOrder.value, posGrandTotal.value], () => {
@@ -2128,29 +2127,14 @@ watch(() => [posOrder.value, posGrandTotal.value], () => {
 export const posChange = computed(
   () => (Number(activePosOrder.value.cash_given) || 0) - posGrandTotal.value,
 );
-export function applyPosCoupon() {
-  const code = activePosOrder.value.coupon_code;
-  if (!code) {
-    notify("Chọn một ưu đãi", "error");
-    return;
-  }
-  const d = db.discounts.find((x) => String(x.code) === String(code));
-  if (!d || getDiscountStatus(d).label !== 'Đang diễn ra') {
-    notify("Mã chưa diễn ra, đã hết lượt hoặc ngừng hoạt động.", "error");
-    return;
-  }
-  if (Number(d.min_order) > 0 && posSubtotal.value < Number(d.min_order)) {
-    notify(
-      "Đơn tối thiểu " + formatPrice(d.min_order) + " mới dùng được mã này",
-      "warning",
-    );
-    return;
-  }
-  notify("Đã áp dụng ưu đãi " + d.code, "success");
+export function applyPosCoupon(code) {
+  const coupon = findPosCoupon(code);
+  const error = posCouponError(coupon);
+  if (!error) activePosOrder.value.coupon_code = coupon.code;
+  return error;
 }
 export function clearPosCoupon() {
   activePosOrder.value.coupon_code = "";
-  notify("Đã bỏ ưu đãi", "info");
 }
 export const posCustomerSearch = ref("");
 export const posCustomerReady = computed(
@@ -2291,7 +2275,10 @@ function validPosPayment() {
   if(!o.cart.length) { notify('Chưa có sản phẩm trong đơn','error');return false; }
   if(!ensurePosCustomerReady()) return false;
   if(!['Tiền mặt','Chuyển khoản'].includes(o.payment_method)) { notify('Chọn phương thức thanh toán hợp lệ.','error');return false; }
-  if(o.coupon_code && !posCouponList.value.some(d=>d.code===o.coupon_code)) { notify('Mã giảm giá không còn sử dụng được. Vui lòng bỏ mã hoặc chọn mã khác.','error');return false; }
+  if (o.coupon_code) {
+    const error = posCouponError(findPosCoupon(o.coupon_code));
+    if (error) { notify(error, "error"); return false; }
+  }
   if(o.payment_method==='Tiền mặt' && (o.cash_given==='' || o.cash_given==null || !Number.isSafeInteger(Number(o.cash_given)) || Number(o.cash_given)<posGrandTotal.value || Number(o.cash_given)>1000000000000)) {
     notify('Tiền khách đưa phải là số nguyên và đủ thanh toán.','error');return false;
   }
@@ -2407,10 +2394,11 @@ async function finalizePosOrder() {
   const newId =
     (created && (created.OrderID || created.id || created.order_id || created.orderId)) ||
     "POS-" + Date.now();
-  const nowIso = created.createdAt || new Date().toISOString();
+  const createdAt = created.createdAt ?? null;
+  const completedAt = created.paymentConfirmedAt ?? null;
   db.orders.unshift({
     id: newId,
-    date: nowIso,
+    date: createdAt ?? completedAt,
     total: created.totalAmount,
     status: "Đã nhận hàng",
     customer_name: payload.customer_name,
@@ -2418,6 +2406,7 @@ async function finalizePosOrder() {
     customer_address: "",
     cancel_reason: "",
     payment_status: "Đã thanh toán",
+    payment_confirmed_at: completedAt,
     payment_method: payload.payment_method,
     handled_by: created.handledBy || getDisplayName.value || "Quầy",
     cash_given: created.cashGiven ?? null,
@@ -2435,7 +2424,7 @@ async function finalizePosOrder() {
     })),
     isExpanded: false,
     _history: [
-      { status: "Đã nhận hàng", date: nowIso, note: "Bán tại quầy" },
+      { status: "Đã nhận hàng", date: completedAt, note: "Bán tại quầy" },
     ],
   });
   notify(payload.payment_method==='Tiền mặt'?'Thanh toán thành công! Trả khách '+formatPrice(created.changeAmount ?? posChange.value):'Thanh toán thành công!', "success");
@@ -2461,9 +2450,11 @@ async function finalizePosOrder() {
     cash_given: created.cashGiven ?? payload.cash_given,
     change: created.changeAmount ?? (payload.cash_given==null?null:payload.cash_given-posGrandTotal.value),
     handled_by: created.handledBy || getDisplayName.value || "Quầy",
-    created_at: nowIso,
+    completed_at: completedAt,
   });
   clearPosOrderLocally();
+  // Máy chủ cũ có thể chưa gửi mốc xác nhận trong phản hồi thanh toán.
+  if (!posInvoiceCompletedAt.value) void refreshOrders();
   await readPosCart();
   return true;
   } catch (error) {
@@ -4319,6 +4310,7 @@ export function mapOrder(o) {
     active_return_count: Number(o.active_return_count || 0),
     pending_refund_amount: Number(o.pending_refund_amount || 0),
     refunded_amount: Number(o.refunded_amount || 0),
+    completed_refunds: Array.isArray(o.completed_refunds) ? o.completed_refunds : [],
     return_count: Number(o.return_count || 0),
     shipping_fee: o.ShippingFee ?? o.shippingFee ?? o.shipping_fee ?? 0,
     discount: o.DiscountAmount ?? o.discountAmount ?? o.discount ?? 0,
@@ -4512,7 +4504,6 @@ async function loadAllData(isBackground) {
       material_id: p.MaterialID ?? p.material_id ?? null,
       image_url: p.ImageURL ?? p.image_url ?? "",
       description: p.Description ?? p.description ?? "",
-      parent_sku: p.ParentSKU ?? p.parent_sku ?? "",
       is_featured: p.IsFeatured ?? p.is_featured ?? false,
       active: (p.IsActive ?? p.active) !== false,
       colors: p.colors || [],

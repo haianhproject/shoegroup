@@ -18,6 +18,8 @@
     "test:spring:after-sales": "node backend/scripts/after-sales-audit.cjs",
     "db:export": "powershell -NoProfile -ExecutionPolicy Bypass -File backend/scripts/export-database.ps1",
     "db:verify": "node backend/scripts/verify-database-export.cjs",
+    "db:cleanup": "node backend/scripts/schema-cleanup.cjs",
+    "test:spring:schema": "node backend/scripts/schema-cleanup-audit.cjs",
     "audit:source": "node tools/audit-source.cjs",
     "preview": "npm --prefix frontend run preview"
   }

@@ -3,12 +3,12 @@
 <script setup>
 import { computed, nextTick, reactive, ref, watch } from "vue";
 import { isOrderInProgress } from "@/services/orderQueue";
-import { remainingOrderValue } from "../../../services/afterSales";
+import { canManageProducts } from "../../../stores/authStore";
+import { refundStatusLabel, remainingOrderValue } from "../../../services/afterSales";
 import {
   paymentChannel,
   paymentSearch,
   paymentChannelOrders,
-  paymentChannelCount,
   paymentTotalCount,
   countOrdersByChannel,
   getPaymentMethodPill,
@@ -29,7 +29,6 @@ import {
   formatDate,
   formatPrice,
   notify,
-  apiErrors,
 } from "../adminStore";
 
 const queueView = ref("ACTIVE");
@@ -73,10 +72,6 @@ const actionableCount = computed(
 function queueNumber(order, index) {
   const supplied = Number(order?.queue_position ?? order?.priority_number);
   return Number.isFinite(supplied) && supplied > 0 ? supplied : index + 1;
-}
-
-function isTransfer(order) {
-  return getPaymentMethodPill(order?.payment_method).code === "Chuyển khoản";
 }
 
 function isCancelledOrder(order) {
@@ -281,7 +276,6 @@ function transitionMessage() {
                 queueView === 'ALL' ? 'btn-dark' : 'btn-white text-gray-600'
               "
               @click="queueView = 'ALL'"
-              title="Các đơn đã hoàn thành hoặc đã hủy"
             >
               Tất cả
             </button>
@@ -300,7 +294,6 @@ function transitionMessage() {
 
         <!-- Bảng đơn hàng -->
         <div class="queue-summary" role="status">
-          <span>{{ queueView === 'ACTIVE' ? 'Hàng chờ xử lý' : 'Đơn đã hoàn thành / đã hủy' }}</span>
           <span
             >Tổng đơn: <strong>{{ paymentTotalCount }}</strong></span
           >
@@ -310,19 +303,10 @@ function transitionMessage() {
           <span
             >Cần xử lý ngay: <strong>{{ actionableCount }}</strong></span
           >
-          <span
-            v-if="apiErrors.length"
-            class="text-amber-700 ml-auto"
-            style="font-size: 11px"
-          >
-            <i class="icon icon-exclamation-circle mr-1"></i>Một số dữ liệu phụ
-            đang đồng bộ
-          </span>
         </div>
 
         <div v-if="displayedOrders.length === 0" class="admin-empty">
-          <strong>{{ queueView === 'ACTIVE' ? 'Không có đơn cần xử lý' : 'Chưa có đơn đã kết thúc' }}</strong>
-          <span>Thử đổi kênh bán, phạm vi hoặc từ khóa tìm kiếm.</span>
+          <strong>{{ queueView === 'ACTIVE' ? 'Không có đơn cần xử lý' : 'Không có đơn hàng phù hợp' }}</strong>
         </div>
         <div v-else class="payments-table-wrap">
           <table class="table align-middle mb-0 payments-table">
@@ -402,16 +386,6 @@ function transitionMessage() {
                     :class="getOrderStatusPill(ord).cls"
                     v-text="getOrderStatusPill(ord).label"
                   ></span>
-                  <div
-                    v-if="getOrderResolutionReason(ord)"
-                    class="order-reason-inline"
-                  >
-                    <i
-                      class="icon icon-info-circle mr-1"
-                      aria-hidden="true"
-                    ></i>
-                    <span v-text="getOrderResolutionReason(ord)"></span>
-                  </div>
                 </td>
                 <td
                   class="text-end font-bold text-gray-900 text-sm"
@@ -652,8 +626,20 @@ function transitionMessage() {
             </div>
             <div v-if="orderDetail.order.refunded_amount || orderDetail.order.pending_refund_amount" class="payment-refund-summary">
               <p v-if="orderDetail.order.refunded_amount"><span>Đã hoàn tiền</span><strong>{{ formatPrice(orderDetail.order.refunded_amount) }}</strong></p>
+              <p v-for="refund in orderDetail.order.completed_refunds" :key="refund.id">
+                <span>
+                  {{ refundStatusLabel(refund.refund_method) }}
+                  <small v-if="refund.completed_at" class="block text-gray-600">{{ formatDate(refund.completed_at) }}</small>
+                </span>
+                <strong>{{ formatPrice(refund.amount) }}</strong>
+              </p>
               <p v-if="orderDetail.order.pending_refund_amount"><span>Chờ hoàn tiền</span><strong>{{ formatPrice(orderDetail.order.pending_refund_amount) }}</strong></p>
               <p><span>Giá trị còn lại</span><strong>{{ formatPrice(remainingOrderValue(orderDetail.order)) }}</strong></p>
+              <router-link
+                v-if="canManageProducts && orderDetail.order.pending_refund_amount"
+                :to="{ path: '/admin/panel/returns', query: { order: String(orderDetail.order.id) } }"
+                class="btn btn-outline-dark btn-sm mt-2"
+              >Xem hồ sơ hoàn tiền</router-link>
             </div>
           </div>
         </div>
@@ -1205,14 +1191,6 @@ function transitionMessage() {
   border-top-color: #fff;
 }
 
-.order-reason-inline {
-  max-width: 250px;
-  margin-top: 4px;
-  color: #991b1b;
-  font-size: 0.72rem;
-  line-height: 1.35;
-  white-space: normal;
-}
 .order-reason-alert {
   margin-bottom: 1rem;
   padding: 0.7rem 0.8rem;

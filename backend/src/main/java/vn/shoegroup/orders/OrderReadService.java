@@ -90,8 +90,18 @@ public class OrderReadService {
       String key = order.get("id").toString();
       order.put("products", productsByOrder.getOrDefault(key, List.of()));
       order.put("history", historyByOrder.getOrDefault(key, List.of()));
+      order.put("completed_refunds", jsonRows(order.remove("completed_refunds_json")));
     }
     return orders;
+  }
+
+  private List<Map<String, Object>> jsonRows(Object json) {
+    if (json == null) return List.of();
+    try {
+      return mapper.readValue(json.toString(), new TypeReference<>() {});
+    } catch (IOException ex) {
+      throw new IllegalStateException("Invalid JSON in order data", ex);
+    }
   }
 
   private Map<String, List<Map<String, Object>>> group(List<Map<String, Object>> rows) {
@@ -154,13 +164,7 @@ public class OrderReadService {
     long total = ((Number) sets.get(0).get(0).get("total")).longValue();
     for (var row : sets.get(1)) {
       dates(row);
-      Object json = row.remove("products_json");
-      try {
-        row.put(
-            "products", json == null ? List.of() : mapper.readValue(json.toString(), List.class));
-      } catch (IOException ex) {
-        throw new IllegalStateException("Invalid order detail JSON", ex);
-      }
+      row.put("products", jsonRows(row.remove("products_json")));
     }
     return Map.of(
         "data",

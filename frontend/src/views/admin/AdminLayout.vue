@@ -72,17 +72,17 @@ const todayLabel = computed(() => new Intl.DateTimeFormat('vi-VN', { day: '2-dig
 
 const sections = [
   { title: 'Không gian làm việc', items: [
-    { to: '/admin/panel/dashboard', icon: 'grid', label: 'Tổng quan' },
+    { to: '/admin/panel/dashboard', icon: 'chart', label: 'Tổng quan' },
     { to: '/admin/panel/payments', icon: 'payment', label: 'Đơn hàng & thanh toán', badge: () => incompleteOrdersCount.value, attention: true },
     { to: '/admin/panel/pos', icon: 'shop', label: 'Bán hàng tại quầy' },
   ] },
   { title: 'Sản phẩm', items: [
     { to: '/admin/panel/products', icon: 'box', label: 'Tất cả sản phẩm', badge: () => activeProductCount.value },
-    { to: '/admin/panel/categories', icon: 'category', label: 'Danh mục' },
+    { to: '/admin/panel/categories', icon: 'category', label: 'Bộ môn' },
     { to: '/admin/panel/brands', icon: 'award', label: 'Thương hiệu' },
     { to: '/admin/panel/materials', icon: 'layers', label: 'Chất liệu' },
     { to: '/admin/panel/colors', icon: 'color', label: 'Màu sắc' },
-    { to: '/admin/panel/sizes', icon: 'ruler', label: 'Kích thước' },
+    { to: '/admin/panel/sizes', icon: 'ruler', label: 'Kích cỡ' },
   ] },
   { title: 'Kinh doanh', items: [
     { to: '/admin/panel/discounts', icon: 'ticket', label: 'Mã giảm giá' },
@@ -99,23 +99,8 @@ const visibleSections = computed(() => sections.map(section => ({
   ...section,
   items: section.items.filter(item => (!isEmployee.value || ['payments','pos','products'].includes(item.to.split('/').pop())) && normalizeSearch(item.label).includes(normalizeSearch(navSearch.value.trim()))),
 })).filter(section => section.items.length));
-const activeSection = computed(() => sections.find(section => section.items.some(item => item.to === route.path))?.title || 'Quản lý cửa hàng');
 const activeTabTitle = computed(() => sections.flatMap(section => section.items).find(item => item.to === route.path)?.label || route.meta.title || 'Tổng quan');
 const hasOwnPageHeading = computed(() => ['admin-dashboard', 'admin-products','admin-accounts','admin-brands','admin-colors','admin-materials','admin-categories','admin-sizes','admin-discounts','admin-variant-discounts','admin-returns'].includes(route.name));
-const pageDescriptions = {
-  payments: 'Theo dõi đơn hàng và xử lý thanh toán trong một không gian.',
-  pos: 'Tạo đơn và phục vụ khách hàng ngay tại cửa hàng.',
-  categories: 'Sắp xếp sản phẩm theo bộ môn để khách hàng dễ dàng khám phá.',
-  brands: 'Quản lý các thương hiệu trong danh mục của ShoeGroup.',
-  materials: 'Quản lý thông tin chất liệu được sử dụng cho sản phẩm.',
-  colors: 'Đồng bộ bảng màu và các lựa chọn sản phẩm.',
-  sizes: 'Quản lý kích thước cho từng dòng sản phẩm.',
-  discounts: 'Thiết lập và theo dõi các chương trình ưu đãi cho khách hàng.',
-  'variant-discounts': 'Quản lý giá ưu đãi theo màu hoặc riêng từng màu và size.',
-  customers: 'Theo dõi thông tin và lịch sử mua sắm của khách hàng.',
-  accounts: 'Quản lý tài khoản và quyền truy cập hệ thống.',
-};
-const pageDescription = computed(() => pageDescriptions[route.path.split('/').pop()] || 'Quản lý hoạt động cửa hàng ShoeGroup.');
 
 function closeNavigation(restoreFocus = false) {
   isNavOpen.value = false;
@@ -186,7 +171,7 @@ let unsubscribeAdminEvents = null;
 const isRefreshing = ref(false);
 let lastFocused = Date.now();
 
-// Đồng bộ đầy đủ cho nút thủ công, lúc tab lấy lại focus và polling 30 giây.
+// Đồng bộ khi tab lấy lại focus, theo chu kỳ và khi thử lại sau lỗi.
 async function refresh() {
   if (!initialDataReady || isRefreshing.value) return;
   isRefreshing.value = true;
@@ -332,19 +317,10 @@ onUnmounted(() => {
           <button ref="menuToggle" type="button" class="admin-icon-button" :aria-label="isNavOpen ? 'Thu gọn menu' : 'Mở menu quản lý'" :aria-expanded="isNavOpen" aria-controls="admin-navigation" @click="isNavOpen = !isNavOpen"><AdminIcon name="menu" /></button>
           <div class="admin-breadcrumb"><span>Quản lý</span><AdminIcon name="chevron" /><strong>{{ activeTabTitle }}</strong></div>
         </div>
-        <div class="admin-topbar-actions">
-          <span class="admin-date"><AdminIcon name="calendar" />{{ todayLabel }}</span>
-          <button type="button" class="admin-sync" :class="{ 'has-error': apiErrors.length }" :disabled="isRefreshing || isLoading" :aria-label="apiErrors.length ? 'Thử đồng bộ lại' : 'Đồng bộ dữ liệu'" @click="refresh" :title="apiErrors.length ? 'Có dữ liệu chưa tải được. Nhấn để thử lại.' : 'Tự động cập nhật mỗi 30 giây. Nhấn để làm mới.'">
-            <AdminIcon name="refresh" :class="{ 'is-spinning': isRefreshing || isLoading }" />
-            <span>{{ isRefreshing || isLoading ? 'Đang cập nhật' : apiErrors.length ? 'Thử đồng bộ lại' : 'Đồng bộ dữ liệu' }}</span>
-          </button>
-          <router-link to="/admin/panel/pos" class="admin-pos-link"><AdminIcon name="shop" /><span>Bán tại quầy</span></router-link>
-        </div>
+        <span class="admin-date"><AdminIcon name="calendar" />{{ todayLabel }}</span>
       </header>
       <div ref="contentArea" id="admin-content" class="admin-content" tabindex="-1" :aria-busy="isLoading">
-        <div v-if="!hasOwnPageHeading" class="admin-route-heading">
-          <p>{{ activeSection }}</p><h1>{{ activeTabTitle }}</h1><span>{{ pageDescription }}</span>
-        </div>
+        <header v-if="!hasOwnPageHeading" class="admin-route-heading admin-page-head"><h1>{{ activeTabTitle }}</h1></header>
         <div v-if="apiErrors.length && !isLoading" class="admin-data-warning" role="alert">
           <span><strong>Một số dữ liệu chưa được cập nhật.</strong> Vui lòng thử đồng bộ lại để xem thông tin mới nhất.</span>
           <button type="button" :disabled="isRefreshing" @click="refresh">{{ isRefreshing ? 'Đang thử lại…' : 'Thử lại' }}</button>

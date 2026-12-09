@@ -64,7 +64,7 @@ const adminRoutes = [
         path: "categories",
         name: "admin-categories",
         component: () => import("./pages/CategoriesPage.vue"),
-        meta: { title: "Nhóm Danh Mục" },
+        meta: { title: "Bộ môn" },
       },
       {
         path: "brands",
@@ -88,7 +88,7 @@ const adminRoutes = [
         path: "sizes",
         name: "admin-sizes",
         component: () => import("./pages/SizesPage.vue"),
-        meta: { title: "Kích Thước" },
+        meta: { title: "Kích cỡ" },
       },
       {
         path: "discounts",

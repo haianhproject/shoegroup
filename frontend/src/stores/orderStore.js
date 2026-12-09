@@ -233,9 +233,6 @@ export const setServerId = (localId, serverId, createdAt) => {
   }
 };
 
-import { API_BASE_URL } from "../services/apiClient";
-const API_BASE = API_BASE_URL;
-
 /* Chuẩn hóa chuỗi tiếng Việt để so khớp trạng thái không lỗi */
 export const normalizeStatusText = (str) => {
   if (!str) return "";
@@ -369,6 +366,7 @@ export const mapServerOrder = (s) => {
     activeReturnCount: Number(s.active_return_count || 0),
     returnCount: Number(s.return_count || 0),
     refundedAmount: Number(s.refunded_amount || 0),
+    completedRefunds: Array.isArray(s.completed_refunds) ? s.completed_refunds : [],
     pendingRefundAmount: Number(s.pending_refund_amount || 0),
     returnAdjustmentAmount: Number(s.return_adjustment_amount || 0),
     stockIssueStatus: s.stock_issue_status ?? s.StockIssueStatus ?? null,
@@ -582,7 +580,7 @@ export const reconcileOrdersFromServer = (list) => {
     }
     if (Array.isArray(s.products) || Array.isArray(s.OrderDetails)) {
       const snapshot = mapServerOrder(s);
-      for (const field of ['items', 'subtotal', 'shippingFee', 'discount', 'total', 'activeReturnCount', 'returnCount', 'refundedAmount', 'pendingRefundAmount', 'returnAdjustmentAmount']) {
+      for (const field of ['items', 'subtotal', 'shippingFee', 'discount', 'total', 'activeReturnCount', 'returnCount', 'refundedAmount', 'completedRefunds', 'pendingRefundAmount', 'returnAdjustmentAmount']) {
         if (JSON.stringify(o[field]) !== JSON.stringify(snapshot[field])) {
           o[field] = snapshot[field];
           changed = true;
