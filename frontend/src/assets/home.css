@@ -1,4 +1,4 @@
-/* Trang chủ ShoeGroup. Bố cục editorial và chuyển động được giới hạn trong khu khách hàng. */
+/* Bố cục và chuyển động trang chủ ShoeGroup */
 .home-page {
   background: var(--sg-surface);
   color: var(--sg-ink);
@@ -58,25 +58,21 @@
 .storefront .hero-headline {
   margin: 0;
   display: grid;
-  gap: .08em;
-  font-family: var(--sg-display);
-  font-size: clamp(44px, min(6.35vw, 12svh), 96px);
-  line-height: .99;
-  font-weight: 800;
-  letter-spacing: -.025em;
-  text-transform: uppercase;
+  font-family: var(--sg-body);
+  font-size: clamp(36px, min(4.65vw, 10svh), 64px);
+  line-height: 1.18;
+  font-weight: 700;
+  letter-spacing: -.035em;
+  text-transform: none;
 }
 .hero-headline > span { font-family: inherit; }
-.hero-headline .hero-word-outline {
-  color: transparent;
-  -webkit-text-stroke: 1.4px var(--sg-ink);
-}
 .hero-headline .hero-word-accent { color: var(--sg-primary); }
 .hero-intro {
-  max-width: 36ch;
+  max-width: 44ch;
   margin: 17px 0 20px;
   color: #535c68;
   font-size: 13px;
+  text-wrap: pretty;
   line-height: 1.7;
 }
 .hero-secondary {
@@ -224,11 +220,14 @@
   margin-bottom: 12px;
   color: #6b7480;
 }
-.storefront .section-heading h2 {
-  font-size: clamp(35px, 4vw, 58px);
+.storefront .section-heading h2,
+.storefront .community-grid h2 {
+  font-family: var(--sg-body);
+  font-size: clamp(27px, 3vw, 40px);
   font-weight: 700;
-  line-height: 1.02;
-  letter-spacing: -0.01em;
+  line-height: 1.25;
+  letter-spacing: -.025em;
+  text-transform: none;
   margin: 0;
 }
 .section-heading > .store-text-link {
@@ -259,23 +258,14 @@
   padding-block: 62px;
   color: var(--sg-ink);
 }
-.campaign-section .section-heading h2 {
-  color: var(--sg-ink);
-  font-size: clamp(30px, 3.4vw, 46px);
-  line-height: 1.2;
-}
 .campaign-section .section-kicker {
   color: var(--sg-primary);
 }
-.campaign-section .outline-text {
-  color: var(--sg-primary);
-  -webkit-text-stroke: 0;
-  font-family: inherit;
-}
 .section-description {
+  max-width: 38ch;
   color: var(--sg-muted);
-  font-size: 11px;
-  line-height: 1.9;
+  font-size: 12px;
+  line-height: 1.65;
   margin: 0 0 3px;
 }
 .campaign-grid {
@@ -290,7 +280,7 @@
   overflow: hidden;
   text-align: left;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--sg-r-lg);
   background: var(--sg-primary-hover);
   color: #fff;
   cursor: pointer;
@@ -307,7 +297,7 @@
   transition: transform 0.8s cubic-bezier(0.2, 0.7, 0.3, 1);
 }
 .campaign-card:hover img {
-  transform: scale(1.05);
+  transform: scale(1.025);
 }
 .campaign-shade {
   position: absolute;
@@ -323,61 +313,36 @@
   left: 30px;
   right: 24px;
 }
-.campaign-eyebrow {
-  font-size: 8px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: #ffffffb8;
-}
 .storefront .campaign-copy h3 {
-  font-size: clamp(27px, 2.9vw, 40px);
+  font-family: var(--sg-body);
+  font-size: clamp(22px, 2.25vw, 32px);
   font-weight: 700;
-  line-height: 1.05;
-  text-transform: uppercase;
+  line-height: 1.25;
+  text-transform: none;
   color: #fff;
-  margin-top: 10px;
+  margin: 0;
   max-width: 380px;
 }
-.campaign-copy h3 span {
-  display: block;
-  font-family: inherit;
-}
-.campaign-card-large .campaign-copy h3 {
-  font-size: clamp(44px, 4.8vw, 66px);
+.storefront .campaign-card-large .campaign-copy h3 {
+  font-size: clamp(27px, 3.2vw, 46px);
 }
 .campaign-copy p {
-  max-width: 310px;
-  color: #ffffffa8;
-  font-size: 10px;
-  line-height: 1.9;
-  margin-block: 14px 17px;
-}
-.campaign-card:not(.campaign-card-large) .campaign-copy p {
-  display: none;
+  max-width: 42ch;
+  color: #ffffffe6;
+  font-size: 12px;
+  line-height: 1.65;
+  margin: 9px 0 0;
+  text-wrap: pretty;
 }
 .campaign-cta {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   padding-bottom: 5px;
-  margin-top: 18px;
+  margin-top: 13px;
   border-bottom: 1px solid #ffffff69;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
-}
-.campaign-corner {
-  position: absolute;
-  top: 18px;
-  right: 18px;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 1px solid #ffffff50;
-  border-radius: 50%;
-  background: #ffffff0a;
-  backdrop-filter: blur(5px);
 }
 .category-grid {
   display: grid;
@@ -511,20 +476,6 @@
   gap: 90px;
   padding-block: 70px;
 }
-.community-section .section-kicker {
-  color: var(--sg-primary);
-  font-size: 9px;
-}
-.storefront .community-grid h2 {
-  font-size: clamp(42px, 4.4vw, 64px);
-  line-height: 1.01;
-  font-weight: 700;
-}
-.community-grid h2 > span {
-  display: block;
-  font-family: inherit;
-  color: var(--sg-primary);
-}
 .community-description {
   color: #77808b;
   font-size: 11px;
@@ -535,10 +486,6 @@
 .community-form {
   position: relative;
   padding-top: 12px;
-}
-.community-arrow {
-  color: var(--sg-primary);
-  margin-bottom: 25px;
 }
 .storefront .community-form h3 {
   font-family: var(--sg-body);
@@ -609,7 +556,7 @@
   .hero-section { --hero-gutter: 16px; padding-top: 12px; }
   .hero-slide { min-height: 370px; }
   .hero-copy { padding-left: 22px; }
-  .storefront .hero-headline { font-size: clamp(38px, 7.3vw, 56px); }
+  .storefront .hero-headline { font-size: clamp(32px, 5.8vw, 45px); }
   .hero-intro { font-size: 12px; }
   .brand-strip { min-height: 56px; }
   .home-products-section,
@@ -620,9 +567,6 @@
     gap: 20px;
     flex-wrap: wrap;
     margin-bottom: 26px;
-  }
-  .storefront .section-heading h2 {
-    font-size: 40px;
   }
   .section-heading > .store-text-link {
     font-size: 10px;
@@ -637,15 +581,6 @@
   .campaign-copy {
     left: 20px;
     bottom: 24px;
-  }
-  .campaign-copy p {
-    display: none;
-  }
-  .campaign-card-large .campaign-copy h3 {
-    font-size: 42px;
-  }
-  .campaign-section .section-description {
-    display: none;
   }
   .category-grid {
     gap: 14px;
@@ -671,9 +606,6 @@
     max-width: 520px;
     width: 100%;
   }
-  .community-arrow {
-    display: none;
-  }
 }
 @media (max-width: 540px) {
   .hero-slide {
@@ -683,7 +615,7 @@
   }
   .hero-copy { padding: 23px 21px 0; }
   .hero-copy .section-kicker { margin-bottom: 12px; }
-  .storefront .hero-headline { font-size: clamp(42px, 11.8vw, 58px); }
+  .storefront .hero-headline { font-size: clamp(31px, 8.1vw, 42px); }
   .hero-intro { margin-block: 12px 15px; }
   .hero-art { grid-row: 2; }
   .hero-shoe { width: 95%; height: 98%; }
@@ -691,27 +623,18 @@
   .hero-orbit-inner { width: min(39%, 155px); max-height: 70%; }
   .hero-bottom { min-height: 52px; }
   .brand-strip-label { font-size: 9px; }
-  .storefront .section-heading h2 {
-    font-size: 36px;
-  }
   .section-heading .section-kicker {
     font-size: 8px;
   }
   .section-heading {
-    gap: 18px;
+    gap: 12px;
   }
   .campaign-grid {
     grid-template-columns: 1fr;
-    grid-template-rows: 390px 220px 220px;
+    grid-template-rows: 310px 195px 195px;
   }
   .campaign-card-large {
     grid-row: span 1;
-  }
-  .campaign-card-large .campaign-copy h3 {
-    font-size: 50px;
-  }
-  .campaign-copy p {
-    display: block;
   }
   .category-grid {
     grid-template-columns: 1fr;

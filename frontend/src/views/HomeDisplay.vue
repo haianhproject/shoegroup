@@ -51,8 +51,8 @@
                 :is="slide.realIdx === 0 ? 'h1' : 'h2'"
                 class="hero-headline"
               >
-                <span>{{ slide.title }} <span class="hero-word-outline">{{ slide.titleMiddle }}</span></span>
-                <span class="hero-word-accent">{{ slide.titleEm }}</span>
+                <span>{{ slide.title }}</span>
+                <span class="hero-word-accent">{{ slide.titleAccent }}</span>
               </component>
               <p class="hero-intro">{{ slide.sub }}</p>
               <button
@@ -149,8 +149,7 @@
     <section class="home-products-section store-container">
       <div class="section-heading">
         <div>
-          <p class="section-kicker">ĐƯỢC CHỌN CHO BẠN</p>
-          <h2>ĐANG ĐƯỢC <span class="accent-text">SĂN ĐÓN.</span></h2>
+          <h2>Sản phẩm nổi bật</h2>
         </div>
         <button
           type="button"
@@ -183,15 +182,11 @@
       <div class="store-container">
         <div class="section-heading">
           <div>
-            <p class="section-kicker">CHUYỂN ĐỘNG THEO CÁCH CỦA BẠN</p>
-            <h2>
-              MỌI NHỊP SỐNG.<br />
-              <span class="outline-text">MỘT TINH THẦN.</span>
-            </h2>
+            <p class="section-kicker">Bộ sưu tập</p>
+            <h2>Giày cho từng hoạt động</h2>
           </div>
           <p class="section-description">
-            Từ đường chạy đến góc phố.<br />Tìm đôi giày dành cho khoảnh khắc
-            của bạn.
+            Tìm giày chạy bộ, giày bóng rổ và các mẫu đang ưu đãi.
           </p>
         </div>
         <div class="campaign-grid">
@@ -212,19 +207,12 @@
             />
             <div class="campaign-shade"></div>
             <div class="campaign-copy">
-              <span class="campaign-eyebrow">{{ banner.eyebrow }}</span>
-              <h3>
-                {{ banner.title
-                }}<span v-if="banner.titleEm">{{ banner.titleEm }}</span>
-              </h3>
-              <p>{{ banner.sub }}</p>
+              <h3>{{ banner.title }}</h3>
+              <p v-if="banner.sub">{{ banner.sub }}</p>
               <span class="campaign-cta"
                 >{{ banner.cta }} <ArrowUpRight :size="19" aria-hidden="true"
               /></span>
             </div>
-            <span class="campaign-corner" aria-hidden="true"
-              ><ArrowUpRight :size="22"
-            /></span>
           </button>
         </div>
       </div>
@@ -233,8 +221,7 @@
     <section class="category-section store-container">
       <div class="section-heading">
         <div>
-          <p class="section-kicker">CHỌN SÂN CHƠI CỦA BẠN</p>
-          <h2>SẴN SÀNG <span class="accent-text">NHẬP CUỘC.</span></h2>
+          <h2>Chọn theo bộ môn</h2>
         </div>
         <button
           type="button"
@@ -300,22 +287,15 @@
       <div class="community-background" aria-hidden="true"></div>
       <div class="store-container community-grid">
         <div>
-          <p class="section-kicker">SHOEGROUP COMMUNITY</p>
-          <h2>CÙNG CHUNG<br />ĐAM MÊ.<span>CÙNG CHẤT RIÊNG.</span></h2>
+          <h2>Tin mới từ ShoeGroup</h2>
           <p class="community-description">
             Nhận tin về bộ sưu tập mới và ưu đãi dành cho cộng đồng yêu sneaker.
           </p>
         </div>
         <div class="community-form">
-          <ArrowUpRight
-            :size="46"
-            :stroke-width="1"
-            class="community-arrow"
-            aria-hidden="true"
-          />
-          <h3>Đừng bỏ lỡ nhịp tiếp theo.</h3>
+          <h3>Đăng ký nhận tin</h3>
           <form @submit.prevent="subscribe">
-            <label for="community-email">ĐỊA CHỈ EMAIL CỦA BẠN</label>
+            <label for="community-email">Địa chỉ email</label>
             <div class="community-input-row">
               <input
                 id="community-email"
@@ -505,11 +485,10 @@ const loadData = async () => {
 
 const heroSlides = [
   {
-    eyebrow: "Phong cách từ bước chân",
-    title: "Bước",
-    titleMiddle: "Theo",
-    titleEm: "Chất riêng.",
-    sub: "Một đôi giày. Vạn cách thể hiện. Khám phá những thiết kế dành cho chuyển động và cá tính của bạn.",
+    eyebrow: "Bộ sưu tập ShoeGroup",
+    title: "Giày thể thao",
+    titleAccent: "cho mỗi ngày",
+    sub: "Khám phá các mẫu giày để đi học, đi làm và tập luyện.",
     cta: "Khám phá bộ sưu tập",
     filter: "all",
     art: heroSneaker,
@@ -517,12 +496,11 @@ const heroSlides = [
     fallback: homeMedia.hero.sneakers,
   },
   {
-    eyebrow: "Streetwear mỗi ngày",
-    title: "Chạm",
-    titleMiddle: "Phố.",
-    titleEm: "Chất riêng.",
-    sub: "Từ những góc phố quen đến những cuộc hẹn mới. Mang tinh thần sneaker vào từng nhịp sống của bạn.",
-    cta: "Khám phá phong cách",
+    eyebrow: "Dạo phố",
+    title: "Sneaker",
+    titleAccent: "dễ phối đồ",
+    sub: "Khám phá sneaker cổ thấp và cổ cao để phối với trang phục hằng ngày.",
+    cta: "Xem các mẫu giày",
     filter: "all",
     art: heroStreet,
     theme: "street",
@@ -530,12 +508,11 @@ const heroSlides = [
     fallback: heroStreet,
   },
   {
-    eyebrow: "Chinh phục đường chạy",
-    title: "Vượt",
-    titleMiddle: "Mọi",
-    titleEm: "Giới hạn.",
-    sub: "Nhẹ trên từng bước. Bền bỉ trên mọi hành trình. Tìm cảm hứng cho nhịp chạy tiếp theo của bạn.",
-    cta: "Khám phá giày chạy",
+    eyebrow: "Chạy bộ",
+    title: "Sẵn sàng",
+    titleAccent: "cho buổi chạy",
+    sub: "Tìm mẫu giày chạy phù hợp với cỡ chân và thói quen tập luyện của bạn.",
+    cta: "Xem giày chạy bộ",
     filter: "running",
     art: heroRunner,
     theme: "running",
@@ -543,12 +520,11 @@ const heroSlides = [
     fallback: homeMedia.hero.running,
   },
   {
-    eyebrow: "Ưu đãi cuối mùa",
-    title: "Giảm",
-    titleMiddle: "Đến",
-    titleEm: "30%.",
-    sub: "Một tinh thần cổ điển. Một diện mạo mới. Khám phá các mẫu sneaker trong bộ sưu tập ưu đãi.",
-    cta: "Khám phá ưu đãi",
+    eyebrow: "Ưu đãi tại cửa hàng",
+    title: "Giày thể thao",
+    titleAccent: "đang ưu đãi",
+    sub: "Xem giá hiện tại và các kích cỡ còn hàng của từng mẫu.",
+    cta: "Xem ưu đãi",
     filter: "sale",
     art: heroCourt,
     theme: "court",
@@ -840,34 +816,25 @@ const categoryCards = computed(() =>
 );
 const banners = [
   {
-    eyebrow: "Dòng Hiệu Suất Cao",
-    title: "Được tạo ra",
-    titleEm: "cho tốc độ",
-    sub: "Công nghệ đệm tiên tiến, trọng lượng siêu nhẹ đem đến cảm giác bứt phá trên từng bước chạy.",
-    cta: "Xem sản phẩm",
+    title: "Giày chạy bộ",
+    sub: "Các mẫu giày cho buổi tập và chạy hằng ngày.",
+    cta: "Xem giày chạy bộ",
     filter: "running",
-    dark: true,
     alt: "Giày chạy bộ hiệu suất cao",
     img: homeMedia.promo.running,
   },
   {
-    eyebrow: "Sân đấu bóng rổ",
-    title: "Bứt phá mọi giới hạn",
-    sub: "Bám sân tối ưu, đệm giảm chấn và hỗ trợ cổ chân vững chắc trong từng pha tranh bóng.",
-    cta: "Khám phá ngay",
+    title: "Giày bóng rổ",
+    cta: "Xem giày bóng rổ",
     filter: "basketball",
-    dark: true,
     alt: "Giày thể thao dành cho sân bóng rổ",
     img: homeMedia.promo.basketball,
   },
   {
-    eyebrow: "Giảm đến 30%",
-    title: "Ưu đãi cuối mùa",
-    sub: "Loạt mẫu lifestyle & training hot nhất năm với mức giá ưu đãi đặc biệt.",
-    cta: "Săn sale ngay",
+    title: "Giày đang giảm giá",
+    cta: "Xem ưu đãi",
     filter: "sale",
-    dark: false,
-    alt: "Sản phẩm ưu đãi cuối mùa",
+    alt: "Mẫu giày thể thao trong bộ sưu tập ưu đãi",
     img: homeMedia.promo.sale,
   },
 ];

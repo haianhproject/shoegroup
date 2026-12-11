@@ -132,7 +132,7 @@ defineExpose({ focusAccount, focusNavigation })
         <AdminIcon name="menu" />
       </button>
       <router-link :to="homePath" class="admin-toolbar-logo" aria-label="ShoeGroup — Quản lý cửa hàng">
-        <BrandLogo :size="23" inverse />
+        <BrandLogo :size="23" inverse monochrome />
       </router-link>
     </div>
 

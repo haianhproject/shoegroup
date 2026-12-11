@@ -187,15 +187,16 @@ const deliveryIssueSteps = (o) => {
     || historyKeys.includes('DELIVERY_FAILED')
     || ['DELIVERY_FAILED', 'RETURNED_TO_WAREHOUSE', 'DELIVERY_ACCIDENT'].includes(String(o.stockIssueStatus || '').toUpperCase())
   const returned = o.status === 'WAREHOUSE_RETURN' || historyKeys.includes('WAREHOUSE_RETURN')
-  const steps = [{ label: 'Đang giao hàng', icon: 'shipping', tone: 'neutral' }]
+  const steps = [{ label: 'Đang giao hàng', icon: 'shipping', tone: 'cyan' }]
   if (failed) steps.push({
     label: isRefusedDelivery(o) ? 'Từ chối nhận hàng' : (isAccidentDelivery(o) ? 'Sự cố vận chuyển' : (isUnreachableDelivery(o) ? 'Chưa liên hệ được' : 'Giao hàng thất bại')),
     icon: 'failed',
-    tone: 'danger'
+    tone: 'red'
   })
-  if (returned) steps.push({ label: 'Đã về kho', icon: 'warehouse', tone: 'warning' })
-  if (returned && o.status === 'SHIPPING') steps.push({ label: 'Đang giao lại', icon: 'shipping', tone: 'active' })
-  if (isDeliveryResolved(o)) steps.push({ label: 'Đã giao thành công', icon: 'delivered', tone: 'success' })
+  if (returned) steps.push({ label: 'Đã về kho', icon: 'warehouse', tone: 'amber' })
+  if (returned && o.status === 'SHIPPING') steps.push({ label: 'Đang giao lại', icon: 'shipping', tone: 'blue' })
+  if (isDeliveryResolved(o)) steps.push({ label: 'Đã giao thành công', icon: 'delivered', tone: 'green' })
+  steps.at(-1).current = true
   return steps
 }
 
@@ -532,19 +533,20 @@ onUnmounted(() => {
             <OrderStatusIcon name="failed" :size="17" />
             <span><strong>Hàng bị thất lạc</strong><small>Đơn đã hủy</small></span>
           </div>
-          <div v-else-if="hasDeliveryIssue(o)" class="oc-issue-steps" :class="{ resolved: isDeliveryResolved(o) }">
-            <div v-for="(st, i) in deliveryIssueSteps(o)" :key="st.label" class="oc-issue-step" :class="[st.tone, { current: i === deliveryIssueSteps(o).length - 1 }]">
+          <ol v-else-if="hasDeliveryIssue(o)" class="oc-steps oc-issue-steps" :class="{ resolved: isDeliveryResolved(o) }" aria-label="Tiến độ xử lý giao hàng" role="list">
+            <li v-for="st in deliveryIssueSteps(o)" :key="st.label" class="oc-step done" :class="[st.tone, { current: st.current }]" :aria-current="st.current ? 'step' : undefined">
               <span class="oc-step-dot"><OrderStatusIcon :name="st.icon" :size="15" /></span>
               <small>{{ st.label }}</small>
-              <span v-if="i < deliveryIssueSteps(o).length - 1" class="oc-issue-line"></span>
-            </div>
-          </div>
-          <div v-else-if="!['CANCELLED','RETURNED'].includes(o.status)" class="oc-steps">
-            <div v-for="(st, i) in FLOW" :key="st" class="oc-step" :class="{ done: stepIndex(o.status) >= i, current: o.status === st || (o.status === 'RECEIVED' && st === 'COMPLETED'), success: st === 'DELIVERED' && isDeliveryResolved(o) }">
+            </li>
+          </ol>
+          <ol v-else-if="!['CANCELLED','RETURNED'].includes(o.status)" class="oc-steps" aria-label="Tiến độ đơn hàng" role="list">
+            <li v-for="(st, i) in FLOW" :key="st" class="oc-step"
+              :class="[i === stepIndex(o.status) ? statusMeta[st]?.color : 'blue', { done: i <= stepIndex(o.status), current: i === stepIndex(o.status) }]"
+              :aria-current="i === stepIndex(o.status) ? 'step' : undefined">
               <span class="oc-step-dot"><OrderStatusIcon :name="statusMeta[st]?.icon" :size="15" /></span>
               <small>{{ ORDER_STATUS[st] }}</small>
-            </div>
-          </div>
+            </li>
+          </ol>
           <div v-else class="oc-status-flat" :class="statusMeta[o.status]?.color">
             <OrderStatusIcon :name="statusMeta[o.status]?.icon" :size="17" /> {{ ORDER_STATUS[o.status] }}
           </div>
@@ -772,29 +774,35 @@ onUnmounted(() => {
 .op-search input { border: 0; background: transparent; outline: none; width: 100%; font-weight: 500; }
 .op-filters { display: flex; flex-wrap: wrap; gap: 8px; }
 .stat-pill { border: 1px solid var(--sg-line); background: #fff; border-radius: 8px; min-height: 38px; padding: .45rem .9rem; font-size: .75rem; font-weight: 600; color: var(--sg-ink-2); transition: .2s; }
-.stat-pill:hover { border-color: #0A0A0A; color: #0A0A0A; }
+.stat-pill:hover { border-color: var(--sg-primary); color: var(--sg-primary); }
 .stat-pill.active { background: var(--sg-primary); color: #fff; border-color: var(--sg-primary); }
 .empty { text-align: center; padding: 60px; }
 .empty i { font-size: 3rem; color: var(--sg-muted); }
 .order-list { display: flex; flex-direction: column; gap: 14px; }
 .order-card { padding: 18px; transition: border-color .25s ease, box-shadow .25s ease; }
-.order-card.is-expanded { border-color: #a3a3a3; box-shadow: 0 12px 30px rgba(10, 10, 10, .08); }
+.order-card.is-expanded { border-color: var(--sg-line); box-shadow: 0 12px 30px rgb(27 94 132 / .08); }
 .oc-head { display: flex; justify-content: space-between; align-items: center; cursor: pointer; gap: 12px; flex-wrap: wrap; }
 .oc-head:focus-visible { outline: 2px solid var(--sg-primary); outline-offset: 6px; border-radius: 4px; }
 .oc-head-l { display: flex; align-items: center; gap: 14px; }
 .oc-id { font-weight: 900; font-size: 1.05rem; }
 .oc-date { display: inline-flex; align-items: center; gap: 5px; font-size: .82rem; color: var(--sg-muted); }
 .oc-head-r { display: flex; align-items: center; gap: 14px; }
-.oc-total { font-size: 1.1rem; color: #0A0A0A; }
+.oc-total { font-size: 1.1rem; color: var(--sg-primary-hover); }
 .oc-caret { transition: transform .3s; color: var(--sg-muted); }
 .oc-caret.open { transform: rotate(180deg); }
-.stat-badge { font-size: .75rem; font-weight: 700; padding: .32rem .68rem; border: 1px solid transparent; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px; line-height: 1; }
-.stat-badge.amber { background: #fffbeb; border-color: #fde68a; color: #92400e; }
-.stat-badge.blue { background: #f5f5f5; border-color: #d4d4d4; color: #262626; }
-.stat-badge.cyan { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
-.stat-badge.green { background: #f0fdf4; border-color: #bbf7d0; color: #15803d; }
-.stat-badge.red { background: #fff1f2; border-color: #fecdd3; color: #be123c; }
-.stat-badge.gray { background: #f5f5f5; border-color: #e5e5e5; color: #525252; }
+.stat-badge { font-size: .75rem; font-weight: 700; padding: .27rem .65rem; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px; line-height: 1.4; }
+.amber { --status-bg: #fff8e7; --status-border: #ead5a2; --status-ink: #854e13; }
+.blue { --status-bg: var(--sg-primary-soft); --status-border: var(--sg-line); --status-ink: var(--sg-primary); }
+.cyan { --status-bg: #eaf6f7; --status-border: #b7dce1; --status-ink: #17616f; }
+.green { --status-bg: #eaf6ee; --status-border: #b8dfc5; --status-ink: #21643e; }
+.red { --status-bg: #fff1f2; --status-border: #fecdd3; --status-ink: #a03346; }
+.gray { --status-bg: var(--sg-soft); --status-border: var(--sg-line); --status-ink: var(--sg-muted); }
+.stat-badge,
+.oc-status-flat {
+  background: var(--status-bg, var(--sg-soft));
+  border: 1px solid var(--status-border, var(--sg-line));
+  color: var(--status-ink, var(--sg-muted));
+}
 .oc-thumbs { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
 .oc-thumbs img { width: 52px; height: 52px; border-radius: 6px; object-fit: cover; background: var(--sg-canvas); mix-blend-mode: multiply; }
 .oc-thumbs .more { width: 52px; height: 52px; border-radius: 6px; background: var(--sg-canvas); display: flex; align-items: center; justify-content: center; font-weight: 800; color: var(--sg-muted); }
@@ -817,9 +825,9 @@ onUnmounted(() => {
 .addr-box-brief { background: #fafafa; border: 1px solid #e5e5e5; }
 .address-title { display: flex; align-items: center; gap: 5px; }
 .address-icon { color: #525252; }
-.btn-change-addr { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #0A0A0A; background: #fff; color: #0A0A0A; font-weight: 700; font-size: 0.8rem; padding: 6px 12px; border-radius: 4px; cursor: pointer; transition: 0.2s; }
+.btn-change-addr { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--sg-line); background: #fff; color: var(--sg-primary); font-weight: 700; font-size: 0.8rem; padding: 6px 12px; border-radius: var(--sg-r-sm); cursor: pointer; transition: background-color .18s ease, border-color .18s ease; }
 .order-action-label, .btn-add-quick, .modal-box .btn-sg { display: inline-flex; align-items: center; gap: 7px; }
-.btn-change-addr:hover { background: #0A0A0A; color: #fff; }
+.btn-change-addr:hover { background: var(--sg-primary-soft); border-color: var(--sg-primary); }
 
 .oc-detail { margin-top: 16px; padding: 16px; border: 1px solid #e5e5e5; border-radius: 10px; background: #fafafa; scroll-margin-top: 88px; }
 .oc-line { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
@@ -838,59 +846,43 @@ onUnmounted(() => {
 .co-label { font-weight: 700; font-size: 0.82rem; color: #333; }
 .max-h-addr { max-height: 240px; overflow-y: auto; }
 .addr-radio-card { display: flex; align-items: center; border: 1.5px solid var(--sg-line); border-radius: 6px; padding: 10px 14px; cursor: pointer; transition: 0.2s; background: #fff; }
-.addr-radio-card.active { border-color: #0a0a0a; background: #fafafa; }
-.addr-radio-card input { accent-color: #0a0a0a; }
+.addr-radio-card.active { border-color: var(--sg-primary); background: var(--sg-primary-soft); }
+.addr-radio-card input, .check-row input { accent-color: var(--sg-primary); }
 
 .btn-add-quick { border: 0; background: transparent; color: var(--sg-primary); font-weight: 700; font-size: 0.82rem; cursor: pointer; }
 .btn-add-quick:hover { text-decoration: underline; }
 .order-status { display: inline-flex; align-items: center; border-radius: 4px; font-size: .78rem; font-weight: 600; line-height: 1.2; }
-.order-status-alert { color: #0E0E0E; background: #F0F0F0; padding: 4px 8px; }
+.order-status-alert { color: var(--sg-primary); background: var(--sg-primary-soft); padding: 4px 8px; }
 .order-status-muted { color: #737373; background: #F0F0F0; }
 .check-row { display: flex; align-items: center; gap: 8px; cursor: pointer; }
-.check-row input { width: 16px; height: 16px; accent-color: #0a0a0a; }
+.check-row input { width: 16px; height: 16px; }
 
 .btn-close-modal { border: 0; background: transparent; font-size: 1.1rem; color: #6b7280; cursor: pointer; }
 .exp-enter-active, .exp-leave-active { transition: all .3s ease; overflow: hidden; }
 .exp-enter-from, .exp-leave-to { opacity: 0; max-height: 0; }
 .exp-enter-to, .exp-leave-from { opacity: 1; max-height: 1200px; }
-.oc-steps { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; margin-top: 16px; }
-.oc-step { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; position: relative; text-align: center; }
-.oc-step:not(:last-child)::after { content: ''; position: absolute; top: 14px; left: 50%; width: 100%; height: 2px; background: var(--sg-line); z-index: 0; }
-.oc-step.done:not(:last-child)::after { background: #0A0A0A; }
-.oc-step-dot { width: 30px; height: 30px; border-radius: 50%; background: #fff; border: 1.5px solid var(--sg-line); color: var(--sg-muted); display: flex; align-items: center; justify-content: center; z-index: 1; }
-.oc-step.done .oc-step-dot { background: #0A0A0A; border-color: #0A0A0A; color: #fff; }
-.oc-step.current .oc-step-dot { box-shadow: 0 0 0 4px rgba(10,10,10,.2); }
-.oc-step.success .oc-step-dot { background: #16a34a; border-color: #16a34a; color: #fff; box-shadow: 0 0 0 4px rgba(22,163,74,.14); }
-.oc-step small { font-size: .68rem; color: var(--sg-muted); font-weight: 700; line-height: 1.1; }
-.oc-step.done small { color: var(--sg-ink); }
-.oc-step.success small { color: #15803d; }
-.oc-issue-steps { display: flex; align-items: flex-start; gap: 0; margin-top: 16px; padding: 13px 10px 10px; border: 1px solid #e5e5e5; border-radius: 10px; background: #fafafa; }
-.oc-issue-steps.resolved { border-color: #bbf7d0; background: #f0fdf4; }
-.oc-issue-step { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; position: relative; text-align: center; color: #737373; }
-.oc-issue-step .oc-step-dot { background: #fff; border-color: #d4d4d4; color: #525252; }
-.oc-issue-step.danger { color: #b91c1c; }
-.oc-issue-step.danger .oc-step-dot { border-color: #fca5a5; color: #dc2626; }
-.oc-issue-step.warning { color: #92400e; }
-.oc-issue-step.warning .oc-step-dot { border-color: #fcd34d; color: #b45309; }
-.oc-issue-step.active { color: var(--sg-primary); }
-.oc-issue-step.active .oc-step-dot { border-color: #fda4af; color: var(--sg-primary); }
-.oc-issue-step.success { color: #15803d; }
-.oc-issue-step.success .oc-step-dot { background: #16a34a; border-color: #16a34a; color: #fff; }
-.oc-issue-step.current:not(.success) .oc-step-dot { box-shadow: 0 0 0 4px rgba(82,82,82,.12); }
-.oc-issue-step.current.success .oc-step-dot { box-shadow: 0 0 0 4px rgba(22,163,74,.14); }
-.oc-issue-step small { max-width: 110px; font-size: .68rem; font-weight: 700; line-height: 1.1; }
-.oc-issue-line { position: absolute; top: 14px; left: calc(50% + 15px); width: calc(100% - 30px); height: 2px; background: #d4d4d4; }
+.oc-steps { display: flex; align-items: flex-start; margin: 18px 0 0; padding: 0; list-style: none; }
+.oc-step { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; position: relative; text-align: center; }
+.oc-step + .oc-step::before { content: ''; position: absolute; top: 15px; left: -50%; width: 100%; height: 2px; background: var(--sg-line); }
+.oc-step + .oc-step.done::before { background: #95bacd; }
+.oc-step-dot { width: 32px; height: 32px; border-radius: 50%; background: #fff; border: 1px solid var(--sg-line); color: var(--sg-muted); display: grid; place-items: center; z-index: 1; }
+.oc-step.done .oc-step-dot { background: var(--status-bg); border-color: var(--status-border); color: var(--status-ink); }
+.oc-step.current .oc-step-dot { border-color: var(--status-ink); box-shadow: 0 0 0 3px var(--status-bg); }
+.oc-step small { max-width: 110px; padding-inline: 3px; font-size: .7rem; color: var(--sg-muted); font-weight: 500; line-height: 1.4; }
+.oc-step.done small { color: var(--status-ink); }
+.oc-step.current small { font-weight: 700; }
+.oc-issue-steps { padding: 14px 10px 10px; border: 1px solid var(--sg-line); border-radius: var(--sg-r); background: var(--sg-soft); }
+.oc-issue-steps.resolved { border-color: #cbe8d6; background: #f5fbf7; }
 .oc-status-flat { margin-top: 14px; padding: 9px 12px; border-radius: 8px; font-weight: 600; font-size: .82rem; display: inline-flex; align-items: center; gap: 7px; }
-.oc-status-flat.red { background: #fff5f6; color: #9f3144; border: 1px solid #ffe0e5; }
-.oc-status-flat.amber { background: #fef3c7; color: #92400e; }
-.oc-status-flat.green { background: #f0fdf4; color: #15803d; }
-.oc-status-flat.gray { background: #e5e7eb; color: #374151; }
 .lost-delivery-status span { display: inline-flex; flex-direction: column; gap: 2px; }
 .lost-delivery-status small { font-size: .7rem; font-weight: 700; }
 .oc-delivery-note { margin-top: 10px; display: flex; align-items: flex-start; gap: 7px; padding: 9px 11px; border: 1px solid #bfdbfe; border-radius: 6px; background: #eff6ff; color: #1e40af; font-size: .78rem; line-height: 1.45; }
 .oc-delivery-note.danger { border-color: #fecaca; background: #fff1f2; color: #b91c1c; }
 .oc-delivery-note.success { border-color: #bbf7d0; background: #f0fdf4; color: #15803d; }
-@media (max-width: 576px) { .oc-meta { grid-template-columns: 1fr; } .oc-step small, .oc-issue-step small { display: none; } }
+@media (max-width: 576px) {
+  .oc-meta { grid-template-columns: 1fr; }
+  .oc-step small { font-size: .65rem; }
+}
 .modal-overlay { position: fixed; inset: 0; z-index: 3000; background: rgba(10,20,45,.55); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 18px; }
 .modal-box { max-width: 560px; width: 100%; padding: 28px; border-radius: 16px; }
 .suc-enter-active { transition: opacity .3s; }

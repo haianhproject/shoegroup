@@ -594,8 +594,9 @@ test('bank transfer is completed at checkout and is not deferred from the orders
 test('delivered orders use a green thin-icon treatment and expanded details scroll into view', () => {
   const orders = fs.readFileSync(path.join(root, 'src/views/MyOrders.vue'), 'utf8');
   assert.match(orders, /DELIVERED:\s*\{\s*color:\s*'green',\s*icon:\s*'delivered'/);
-  assert.match(orders, /\.stat-badge\.green\s*\{[^}]*#f0fdf4[^}]*#15803d/);
-  assert.doesNotMatch(orders, /\.stat-badge\.green\s*\{[^}]*#D4001A/);
+  assert.match(orders, /\.green\s*\{[^}]*--status-bg:\s*#eaf6ee[^}]*--status-ink:\s*#21643e/);
+  assert.match(orders, /\.oc-step\.done \.oc-step-dot\s*\{[^}]*color:\s*var\(--status-ink\)/);
+  assert.match(orders, /:aria-current="i === stepIndex\(o\.status\) \? 'step' : undefined"/);
   assert.match(orders, /<OrderStatusIcon[^>]*:name="statusMeta\[o\.status\]\?\.icon"/);
   assert.match(orders, /@after-enter="scrollExpandedIntoView"/);
   assert.match(orders, /scrollIntoView\(\{\s*behavior:\s*'smooth',\s*block:\s*'start'\s*\}\)/);
@@ -1762,7 +1763,7 @@ function loadHome(notify = () => {}, { globals = {}, expose = [], router = { pus
     '../components/figma/product/FigmaProductGrid.vue': {},
     '../services/apiClient': { api: apiClient },
     '../stores/uiStore': { notify },
-    '../data/homeMedia': { homeMedia: { videos: ['video'], hero: {}, promo: {}, categories: [] } },
+    '../data/homeMedia': { homeMedia: { hero: {}, promo: {}, categories: [] } },
   }, globals, ['categoryCards', 'categoriesFromApi', 'allProducts', 'email', 'subscribe', 'subscribing', ...expose]);
 }
 

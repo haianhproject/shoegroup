@@ -57,7 +57,6 @@ const go = (link) => {
         >
           <BrandLogo :size="27" monochrome />
         </button>
-        <p>ĐÔI GIÀY CỦA BẠN.<br /><span>CÂU CHUYỆN CỦA BẠN.</span></p>
         <button
           type="button"
           class="footer-back-top"

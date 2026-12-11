@@ -69,9 +69,8 @@ const handleSubmit = async () => {
       />
       <div class="hero-overlay"></div>
       <div class="w-full px-4 hero-content">
-        <span class="badge-contact">DỊCH VỤ KHÁCH HÀNG 24/7</span>
-        <h1 class="display-title">LIÊN HỆ CHÚNG TÔI</h1>
-        <p class="hero-sub">Trụ sở không gian mở tại trung tâm mua sắm hàng đầu. Đội ngũ chuyên gia sneaker luôn sẵn sàng lắng nghe và hỗ trợ bạn mọi lúc, mọi nơi.</p>
+        <h1 class="display-title">Liên hệ ShoeGroup</h1>
+        <p class="hero-sub">Liên hệ cửa hàng để được tư vấn kích cỡ, kiểm tra đơn hàng hoặc hỗ trợ đổi trả.</p>
       </div>
     </section>
 
@@ -235,25 +234,12 @@ const handleSubmit = async () => {
   max-width: 780px;
   color: #FFFFFF;
 }
-.badge-contact {
-  display: inline-block;
-  background: rgba(255, 255, 255, 0.12);
-  color: #FFFFFF;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  backdrop-filter: blur(8px);
-  padding: 6px 14px;
-  border-radius: 9999px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  margin-bottom: 16px;
-  font-size: 0.72rem;
-}
 .display-title {
-  font-family: 'Barlow Condensed', sans-serif;
-  font-size: clamp(2.2rem, 4.5vw, 3.5rem);
-  font-weight: 800;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+  font-family: var(--sg-body);
+  font-size: clamp(2rem, 4vw, 3.25rem);
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: -.025em;
   margin-bottom: 14px;
   color: #FFFFFF;
 }

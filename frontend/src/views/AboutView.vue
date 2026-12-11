@@ -18,11 +18,10 @@ onMounted(() => {
       />
       <div class="hero-overlay"></div>
       <div class="w-full px-4 hero-content">
-        <span class="badge-premium">SINCE 2010 • ARCHIVE & INNOVATION</span>
-        <h1 class="display-title">ĐỊNH HÌNH LẠI VĂN HOÁ<br>SÁT MẶT ĐẤT</h1>
-        <p class="hero-sub">ShoeGroup không chỉ bán giày. Chúng tôi kiến tạo những di sản vượt thời gian, nơi công nghệ tiên tiến hòa quyện cùng nghệ thuật thiết kế đỉnh cao.</p>
+        <h1 class="display-title">Giới thiệu ShoeGroup</h1>
+        <p class="hero-sub">Cửa hàng giày thể thao và sneaker cho tập luyện, thi đấu và đi lại hằng ngày.</p>
         <button class="btn-about-cta mt-6 inline-flex items-center gap-2" @click="$router.push('/products')">
-          <span>KHÁM PHÁ BỘ SƯU TẬP</span>
+          <span>Khám phá bộ sưu tập</span>
           <svg class="w-4 h-4 transition-transform group-hover:translate-x-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M5 12h14" />
             <path d="m12 5 7 7-7 7" />
@@ -204,25 +203,12 @@ onMounted(() => {
   margin: 0 auto;
   text-align: center;
 }
-.badge-premium {
-  display: inline-block;
-  background: rgba(255, 255, 255, 0.12);
-  color: #FFFFFF;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  backdrop-filter: blur(8px);
-  padding: 6px 16px;
-  border-radius: 9999px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  margin-bottom: 20px;
-  font-size: 0.75rem;
-}
 .display-title {
-  font-family: 'Barlow Condensed', sans-serif;
-  font-size: clamp(2.4rem, 5vw, 4rem);
-  font-weight: 800;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+  font-family: var(--sg-body);
+  font-size: clamp(2rem, 4vw, 3.25rem);
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: -.025em;
   margin-bottom: 18px;
   color: #FFFFFF;
 }
