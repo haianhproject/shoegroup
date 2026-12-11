@@ -164,5 +164,5 @@ async function moveHighlight(direction) {
 .pos-coupon-list li:is(:hover, .is-highlighted) { background: var(--admin-canvas); }
 .pos-coupon-list li[aria-selected="true"] { color: var(--admin-accent-dark); background: var(--admin-accent-soft); font-weight: 650; }
 .pos-coupon-list small { color: var(--admin-muted); font-size: 11px; }
-.pos-coupon p { margin: 5px 0 0; color: var(--admin-accent-dark); font-size: 12px; }
+.pos-coupon p { margin: 5px 0 0; color: var(--admin-danger); font-size: 12px; }
 </style>

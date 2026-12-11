@@ -128,9 +128,51 @@ test('warehouse cancellation uses one confirmation without inspection fields', a
 test('partial refunds are visible without treating all remaining revenue as refunded', () => {
   const admin=loadAdminRealtime();
   const order=admin.mapOrder({id:7,total:900000,status:'Đã giao hàng thành công',payment_status:'Đã thanh toán',refunded_amount:270000,products:[{quantity:3,returned_quantity:1,refunded_quantity:1}]});
-  assert.equal(admin.getPaymentStatusPill(order).label,'Đã hoàn tiền một phần');assert.equal(order.payment_status,'Đã thanh toán');assert.equal(order.products[0].refunded_quantity,1);
-  assert.equal(admin.getPaymentStatusPill({...order,pending_refund_amount:270000}).label,'Chờ hoàn tiền');
-  assert.equal(admin.getPaymentStatusPill({...order,refunded_amount:900000}).label,'Đã hoàn tiền');
+  assert.equal(admin.getOrderStatusPill(order).label,'Đã hoàn tiền một phần');assert.equal(order.payment_status,'Đã thanh toán');assert.equal(order.products[0].refunded_quantity,1);
+  assert.equal(admin.getOrderStatusPill({...order,refunded_amount:0,pending_refund_amount:270000}).label,'Chờ hoàn tiền');
+  assert.equal(admin.getOrderStatusPill({...order,refunded_amount:900000}).label,'Đã hoàn tiền');
+});
+
+test('refunded COD and bank orders retain the original payment before the refund step', () => {
+  const admin = loadAdminRealtime();
+  const paidAt = '2026-12-06T22:35:00', deliveredAt = '2026-12-06T22:35:00';
+  const refundAt = '2026-12-07T09:00:00';
+  for (const method of ['COD', 'Chuyển khoản ngân hàng']) {
+    const order = admin.mapOrder({
+      status: 'Đã giao hàng thành công', channel: 'Online', payment_method: method,
+      payment_status: 'Hoàn tiền', payment_confirmed_at: paidAt, delivered_date: deliveredAt,
+      total: 500000, refunded_amount: 500000, completed_refunds: [{ completed_at: refundAt }],
+    });
+    const history = admin.buildOrderHistory(order);
+    const payment = history.find(step => step.key === 'payment');
+    assert.equal(payment.label, method === 'COD' ? 'Đã thu hộ' : 'Đã chuyển khoản');
+    assert.equal(payment.done, true);
+    assert.equal(payment.date, paidAt);
+    assert.deepEqual(Array.from(history.slice(-2), step => step.label), ['Giao hàng thành công', 'Đã hoàn tiền']);
+    assert.equal(history.at(-1).date, refundAt);
+    assert.equal(admin.getOrderStatusPill(order).label, 'Đã hoàn tiền');
+    assert.equal(order.status, 'Đã giao hàng thành công');
+  }
+});
+
+test('cancelled orders and counter sales use their actual payment and fulfillment steps', () => {
+  const admin = loadAdminRealtime();
+  const cancelled = admin.mapOrder({ status: 'Đã hủy', channel: 'Online', payment_method: 'COD', payment_status: 'Đã hủy' });
+  assert.equal(admin.getOrderStatusPill(cancelled).cls, 'order-pill--cancelled');
+  assert.deepEqual(Array.from(admin.buildOrderHistory(cancelled), step => step.label), ['Tạo đơn hàng', 'Đã hủy']);
+
+  const counter = admin.mapOrder({ status: 'Đã nhận hàng', channel: 'Offline', payment_method: 'Tiền mặt', payment_status: 'Đã thanh toán' });
+  assert.deepEqual(Array.from(admin.buildOrderHistory(counter), step => step.label), ['Tạo đơn hàng', 'Đã thu tiền mặt', 'Hoàn thành']);
+});
+
+test('online bank orders start fulfillment after customer confirmation without any manual payment action', () => {
+  const admin = loadAdminRealtime();
+  const order = admin.mapOrder({ status: 'Chờ xác nhận', channel: 'Online', payment_method: 'BANK', payment_status: 'Chưa thanh toán' });
+  assert.equal(admin.awaitsCustomerTransfer(order), true);
+  assert.deepEqual(Array.from(admin.getOrderActions(order), action => action.key), ['cancel']);
+  order.payment_status = 'Đã thanh toán';
+  assert.equal(admin.awaitsCustomerTransfer(order), false);
+  assert.deepEqual(Array.from(admin.getOrderActions(order), action => action.key), ['confirm', 'cancel']);
 });
 
 test('a server cancellation note replaces an older cached note even when status stays cancelled', () => {
@@ -201,6 +243,7 @@ function load(relative, mocks = {}, globals = {}, expose = []) {
       if (name === '@/services/orderQueue') return load('src/services/orderQueue.js');
       if (name === '../services/coupons') return load('src/services/coupons.js');
       if (name === '../services/vietQr') return load('src/services/vietQr.js');
+      if (name === '../services/scrollLock') return load('src/services/scrollLock.js');
       if (name === '../directives/dialogFocus') return load('src/directives/dialogFocus.js');
       if (name === 'vue') return { ...vue, onMounted() {}, onUnmounted() {}, onBeforeUnmount() {} };
       if (name === 'lucide-vue-next') return {};
@@ -222,6 +265,43 @@ function loadCart(products, localStorage = storage()) {
 const product = (stock = 7, price = 500000, active = true) => ({ id: 1, price, active, variants: [{ id: 11, size: 'M', color: 'Black', stock, active: true }] });
 const cartLine = (quantity = 1) => ({ id_product: 1, id_product_detail: '1_variant_11', variant_id: 11, product: { id_product: 1, product_name: 'Shoe' }, size: { size_name: 'M' }, color: { color_label: 'Black' }, unitPrice: 500000, quantity });
 
+test('leaving an open cart releases its scroll lock without interrupting another dialog', () => {
+  const classes = new Set();
+  const style = { overflow: '' };
+  const document = {
+    body: {
+      style,
+      classList: { add: name => classes.add(name), remove: name => classes.delete(name) },
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const scrollLock = load('src/services/scrollLock.js', {}, { document });
+  const { vDialogFocus } = load('src/directives/dialogFocus.js', {
+    '../services/scrollLock': scrollLock,
+  }, { document });
+  const cart = load('src/stores/cartStore.js', {
+    './authStore': { currentUser: vue.ref(null) },
+    '../services/apiClient': { api: {} },
+  }, { document });
+  const cartPanel = { querySelector: () => null, focus() {} };
+
+  cart.showDrawer();
+  vDialogFocus.mounted(cartPanel, { value: cart.hideDrawer });
+  assert.equal(classes.has('page-scroll-locked'), true);
+  const releaseOtherDialog = scrollLock.lockPageScroll();
+
+  cart.hideDrawer();
+  vDialogFocus.unmounted(cartPanel);
+  assert.equal(cart.cartState.isDrawerOpen, false);
+  assert.equal(classes.has('page-scroll-locked'), true);
+
+  releaseOtherDialog();
+  releaseOtherDialog();
+  assert.equal(classes.has('page-scroll-locked'), false);
+  assert.equal(style.overflow, '');
+});
+
 test('cart suggestions exclude inactive products before limiting the results', async () => {
   const products = [
     { id: 1, active: false }, { id: 2, active: 0 }, { id: 3, active: '0' },
@@ -239,6 +319,42 @@ test('cart suggestions exclude inactive products before limiting the results', a
   }, {}, ['suggestions', 'fetchSuggestions']);
   await drawer.fetchSuggestions();
   assert.deepEqual(Array.from(drawer.suggestions.value, row => row.id), [5, 6, 7]);
+});
+
+test('navigation during the first cart stock check leaves no background poll', async () => {
+  const cartState = vue.reactive({ isDrawerOpen: false });
+  const route = vue.reactive({ fullPath: '/' });
+  const scope = vue.effectScope();
+  let finishStockCheck;
+  let polls = 0;
+  try {
+    scope.run(() => load('src/components/CartDrawer.vue', {
+      'vue-router': { useRoute: () => route, useRouter: () => ({}) },
+      '../stores/cartStore': {
+        cartState,
+        hideDrawer() { cartState.isDrawerOpen = false; },
+        refreshCartAvailability: () => new Promise(resolve => { finishStockCheck = resolve; }),
+      },
+      '../stores/uiStore': { notify() {} },
+      '../stores/authStore': { isAuthenticated: vue.ref(false) },
+      '../services/apiClient': { api: { get: async () => [] } },
+    }, {
+      document: { addEventListener() {}, removeEventListener() {} },
+      window: { addEventListener() {}, removeEventListener() {}, setInterval: () => ++polls, clearInterval() {} },
+    }));
+
+    cartState.isDrawerOpen = true;
+    await vue.nextTick();
+    route.fullPath = '/products';
+    await vue.nextTick();
+    finishStockCheck({ ok: true, outOfStock: [], insufficient: [], newlyUnavailable: [] });
+    await new Promise(resolve => setImmediate(resolve));
+
+    assert.equal(cartState.isDrawerOpen, false);
+    assert.equal(polls, 0);
+  } finally {
+    scope.stop();
+  }
 });
 
 test('customer and admin show the same order code while local IDs remain usable', () => {
@@ -585,6 +701,10 @@ test('checkout confirms a transfer once and waits for the API before closing', a
 });
 
 function loadAdminImages(employee = vue.ref(false)) {
+  const orderStore = load('src/stores/orderStore.js', {
+    './authStore': { getCurrentUser: () => ({ id_user: 1 }) },
+    '../services/apiClient': { API_BASE_URL: '/api' },
+  });
   return load('src/views/admin/adminStore.js', {
     '@/services/checkoutAttempt': {},
     '@/services/revenue': { recognizedOrderRevenue: () => 0 },
@@ -592,7 +712,7 @@ function loadAdminImages(employee = vue.ref(false)) {
     '@/services/posCustomer': { validatePosCustomer: () => ({ ok: true, name: '', phone: '', message: '' }) },
     '@/stores/authStore': { currentUser: vue.ref(null), isEmployee:employee, logout() {} },
     '../../services/apiClient': { API_BASE_URL: 'http://localhost:5000/api', getToken: () => null },
-    '@/stores/orderStore': { normalizeStatusText: value => String(value || '') },
+    '@/stores/orderStore': { normalizeStatusText: orderStore.normalizeStatusText },
   }, {
     setTimeout() {},
     FileReader: class {
@@ -686,18 +806,22 @@ test('employee role is 3 and customers cannot enter the staff workspace',()=>{
   assert.equal(auth.canManageProducts.value,true);
 });
 
-test('coupon lifecycle separates scheduled, exhausted, inactive and ended',()=>{
+test('coupons and product promotions show running, ended or disabled',()=>{
   const admin=loadAdminImages(),future=new Date(Date.now()+86400000).toISOString(),past=new Date(Date.now()-86400000).toISOString();
   const coupon={active:true,quantity:5,used:0,expiry:future,start_date:past};
   assert.equal(admin.getDiscountStatus(coupon).label,'Đang diễn ra');
-  assert.equal(admin.getDiscountStatus({...coupon,start_date:future}).label,'Sắp diễn ra');
-  assert.equal(admin.getDiscountStatus({...coupon,used:5}).label,'Hết mã');
-  assert.equal(admin.getDiscountStatus({...coupon,active:false}).label,'Ngừng hoạt động');
+  assert.equal(admin.getDiscountStatus({...coupon,start_date:future}).label,'Ngưng hoạt động');
+  assert.equal(admin.getDiscountStatus({...coupon,used:5}).label,'Đã kết thúc');
+  assert.equal(admin.getDiscountStatus({...coupon,active:false}).label,'Ngưng hoạt động');
   assert.equal(admin.getDiscountStatus({...coupon,expiry:past}).label,'Đã kết thúc');
-  assert.equal(admin.getDiscountStatus({...coupon,quantity:0,used:0}).label,'Hết mã');
+  assert.equal(admin.getDiscountStatus({...coupon,quantity:0,used:0}).label,'Đã kết thúc');
   assert.equal(admin.getDiscountStatus({...coupon,quantity:null,used:10}).label,'Đang diễn ra');
   admin.openDiscountForm({...coupon,expiry:past});assert.equal(admin.discountModal.open,false);
   admin.openDiscountForm(coupon);assert.equal(new Date(admin.discountModal.data.expiry).getTime(),new Date(coupon.expiry).getTime());
+  const variant = { active:true, start_date:past, end_date:future, used:10, quantity:10 };
+  assert.equal(admin.getVariantDiscountStatus(variant).label,'Đang diễn ra');
+  assert.equal(admin.getVariantDiscountStatus({...variant, active:false}).label,'Ngưng hoạt động');
+  assert.equal(admin.getVariantDiscountStatus({...variant, end_date:past}).label,'Đã kết thúc');
 });
 
 test('product status uses a dedicated update without resending variants or stock',async()=>{
@@ -775,22 +899,39 @@ test('size filters preserve ascending IDs and distinguish same names in differen
 
 test('brand search and status filters work together and keep ascending IDs',()=>{
   const admin=loadAdminImages();
-  admin.db.brands=[{id:9,name:'Nike',active:true},{id:2,name:'Adidas',active:false},{id:1,name:'Nike Kids',active:false}];
+  admin.db.brands=[{id:9,code:'TH0009',name:'Nike',active:true},{id:2,code:'TH0002',name:'Adidas',active:false},{id:1,code:'TH0001',name:'Nike Kids',active:false}];
   assert.deepEqual(Array.from(admin.filteredBrands.value,b=>b.id),[1,2,9]);
   admin.brandSearch.value=' nike ';admin.brandStatusFilter.value='inactive';
   assert.deepEqual(Array.from(admin.filteredBrands.value,b=>b.id),[1]);
   admin.brandStatusFilter.value='active';assert.deepEqual(Array.from(admin.filteredBrands.value,b=>b.id),[9]);
-  admin.brandSearch.value='#2';assert.equal(admin.filteredBrands.value.length,0);
+  admin.brandSearch.value='th0002';assert.equal(admin.filteredBrands.value.length,0);
   admin.brandStatusFilter.value='';assert.deepEqual(Array.from(admin.filteredBrands.value,b=>b.id),[2]);
+  admin.brandSearch.value='#2';assert.equal(admin.filteredBrands.value.length,0);
   admin.brandSearch.value='no-such-brand';assert.equal(admin.filteredBrands.value.length,0);
 });
 
-test('products sort ascending IDs and edits keep each record in place',()=>{
-  const admin=loadAdminImages();admin.db.products=[{id:1,name:'Old'},{id:22,name:'Shoe'},{id:35,name:'New'}];
-  assert.deepEqual(Array.from(admin.filteredProducts.value,p=>p.id),[1,22,35]);
-  admin.db.products[0].name='Updated';assert.deepEqual(Array.from(admin.filteredProducts.value,p=>p.id),[1,22,35]);
-  assert.deepEqual(Array.from(admin.db.products,p=>p.id),[1,22,35]);
-  admin.productSearch.value='#22';assert.deepEqual(Array.from(admin.filteredProducts.value,p=>p.id),[22]);
+test('products sort by descending code with sold-out and inactive rows last',()=>{
+  const admin=loadAdminImages();
+  admin.db.products=[
+    {id:1,name:'Cũ',active:true,total_stock:22,created_at:'2026-12-09'},
+    {id:2,name:'Hết',active:true,total_stock:0,created_at:'2026-10-01'},
+    {id:3,name:'Mới',active:true,total_stock:40,created_at:'2026-09-01'},
+    {id:4,name:'Đã tắt',active:false,total_stock:99,created_at:'2026-11-01'},
+    {id:5,name:'Sắp hết',active:true,total_stock:3,created_at:'2026-08-01'},
+    {id:6,name:'Hết gần đây',active:true,total_stock:0},
+    {id:7,name:'Đã tắt gần đây',active:false,total_stock:0},
+  ];
+  const ids = () => Array.from(admin.filteredProducts.value,p=>p.id);
+  assert.deepEqual(ids(),[5,3,1,6,2,7,4]);
+  admin.db.products[0].name='Đã sửa'; assert.deepEqual(ids(),[5,3,1,6,2,7,4]);
+  admin.productSearch.value='sp0003'; assert.deepEqual(ids(),[3]);
+  admin.db.inventory=[{id:31,product_id:3,sku:'SKU-003-BLK',stock:40,active:true}];
+  admin.productSearch.value='sku-003-blk'; assert.deepEqual(ids(),[3]);
+  admin.productSearch.value=''; admin.filterProductState.value='low'; assert.deepEqual(ids(),[5]);
+  admin.filterProductState.value='out'; assert.deepEqual(ids(),[6,2]);
+  admin.filterProductState.value='inactive'; assert.deepEqual(ids(),[7,4]);
+  assert.equal(admin.formatProductCode(10000),'SP10000');
+  assert.equal(admin.formatProductCode(null),'');
 });
 
 test('catalog forms validate sizes inline, including inactive duplicates and normalized half sizes',async()=>{
@@ -877,12 +1018,12 @@ test('product eye dialog has no editable controls, parent SKU placeholder or edi
   assert.match(source,/Tồn mỗi biến thể mới/);
 });
 
-test('product list displays real IDs and preserves the current vietdo catalog columns',()=>{
+test('product list displays codes before image and product name',()=>{
   const source=fs.readFileSync(path.join(root,'src/views/admin/pages/ProductsPage.vue'),'utf8');
   const {descriptor}=parse(source);
   const list=descriptor.template.content.split('<!-- FORM THÊM/SỬA -->')[0];
   const headings=Array.from(list.matchAll(/<th\b[^>]*>([^<]+)<\/th>/g),m=>m[1].trim());
-  assert.deepEqual(headings,['Mã sản phẩm','Hình ảnh','Tên giày','Khoảng giá','Tồn kho','Trạng thái','Thao tác']);
+  assert.deepEqual(headings,['Mã sản phẩm','Hình ảnh','Tên sản phẩm','Khoảng giá','Tồn kho','Trạng thái','Thao tác']);
   assert.equal(list.includes('p.description'),false);
   assert.match(list,/colspan="7"/);
   assert.doesNotMatch(list,/catalog-sequence|index \+ 1/);assert.match(list,/p\.id/);
@@ -1052,18 +1193,20 @@ test('customer delivery and historical received orders synchronize without a rec
 
 test('completed payment orders use the same green badge for API codes and Vietnamese labels', () => {
   const admin = loadAdminRealtime();
+  const theme = fs.readFileSync(path.join(root, 'src/views/admin/admin-theme.css'), 'utf8');
+  assert.match(theme, /\.order-pill--complete\s*\{[^}]*var\(--admin-success-soft\)[^}]*var\(--admin-success-ink\)/);
   for (const status of ['COMPLETED', 'completed', ' Hoàn thành ', 'Hoàn tất', 'Đã nhận hàng', 'RECEIVED']) {
     const order = admin.mapOrder({ id: 1, status });
     assert.equal(order.status, 'Đã nhận hàng');
     assert.equal(admin.getOrderStatusPill(order).label, 'Hoàn thành');
-    assert.match(admin.getOrderStatusPill(order).cls, /\bbg-success\b/);
-    assert.match(admin.getOrderStatusPill({ status }).cls, /\bbg-success\b/);
+    assert.equal(admin.getOrderStatusPill(order).cls, 'order-pill--complete');
+    assert.equal(admin.getOrderStatusPill({ status }).cls, 'order-pill--complete');
     assert.equal(admin.getOrderActions(order).some(action => action.next === 'Đang vận chuyển'), false);
   }
   assert.equal(admin.getOrderStatusPill({ status: 'Đã giao hàng thành công' }).label, 'Hoàn thành');
-  assert.match(admin.getOrderStatusPill({ status: 'Đã giao hàng thành công' }).cls, /\bbg-success\b/);
+  assert.equal(admin.getOrderStatusPill({ status: 'Đã giao hàng thành công' }).cls, 'order-pill--complete');
   for (const status of ['Chờ xác nhận', 'Đã xác nhận', 'Đang vận chuyển', 'Đã hủy', 'Yêu cầu trả hàng']) {
-    assert.doesNotMatch(admin.getOrderStatusPill({ status }).cls, /\bbg-success\b/);
+    assert.notEqual(admin.getOrderStatusPill({ status }).cls, 'order-pill--complete');
   }
 });
 
@@ -1754,29 +1897,32 @@ test('hero clone reset flushes the non-animated position before enabling transit
   assert.equal(home.currentIndex.value, 7);
 });
 
-test('auth input focus uses its wrapper ring and admin primary actions share the red accent', () => {
+test('auth input focus uses its wrapper ring and admin confirmation buttons share the neutral accent', () => {
   const storefront = fs.readFileSync(path.join(root, 'src/assets/storefront.css'), 'utf8');
   const admin = fs.readFileSync(path.join(root, 'src/views/admin/admin-theme.css'), 'utf8');
   assert.match(storefront, /\.in-wrap \.auth-input:focus-visible\s*\{\s*outline: none;\s*box-shadow: none;/);
   assert.match(storefront, /\.in-wrap:focus-within\s*\{\s*border-color: var\(--sg-red\)/);
-  assert.match(admin, /:is\(\.btn-dark, \.btn-primary\)\s*\{\s*background: var\(--admin-accent\)/);
+  assert.match(admin, /:is\(\.btn-dark, \.btn-primary, \.btn-danger\)\s*\{\s*background: var\(--admin-accent\)/);
+  assert.match(admin, /:is\(\.btn-outline-dark, \.btn-outline-danger\)\s*\{\s*background: #fff;[^}]*color: var\(--admin-accent\)/);
+  assert.match(admin, /\[role="switch"\]:checked\s*\{\s*background: var\(--admin-success\)/);
 });
 
-test('promotion tables fit their workspace and label every field on narrow screens', () => {
-  const css = fs.readFileSync(path.join(root, 'src/views/admin/admin-theme.css'), 'utf8');
-  assert.match(css, /\.promotion-table\s*\{\s*width: 100%;\s*min-width: 0;\s*table-layout: fixed;/);
-  assert.match(css, /\.promotion-time\s*\{\s*min-width: 0;/);
-  assert.doesNotMatch(css, /\.promotion-table\s*\{[^}]*overflow(?:-x)?:\s*hidden/);
+test('promotion tables follow the shared layout and keep every column labelled on narrow screens', () => {
   const pages = [
-    ['DiscountsPage.vue', ['Mã', 'Tên chương trình', 'Giá trị', 'Thời gian', 'Trạng thái', 'Thao tác']],
-    ['VariantDiscountsPage.vue', ['Hình ảnh', 'Sản phẩm', 'Màu áp dụng', 'Giá trị', 'Thời gian', 'Trạng thái', 'Thao tác']],
+    ['DiscountsPage.vue', ['Mã giảm giá', 'Tên chương trình', 'Giá trị', 'Thời gian', 'Trạng thái', 'Thao tác']],
+    ['VariantDiscountsPage.vue', ['Mã khuyến mại', 'Hình ảnh', 'Tên sản phẩm', 'Màu áp dụng', 'Giá trị', 'Thời gian', 'Trạng thái', 'Thao tác']],
   ];
   for (const [filename, labels] of pages) {
     const source = fs.readFileSync(path.join(root, 'src/views/admin/pages', filename), 'utf8');
     const template = parse(source).descriptor.template.content;
+    const headers = [...template.matchAll(/<th\s[^>]*>([^<]+)<\/th>/g)].map(match => match[1]);
+    const cells = [...template.matchAll(/<td\s[^>]*data-label="([^"]+)"/g)].map(match => match[1]);
+    assert.match(template, /<table[^>]*class="[^"]*\badmin-data-table\b[^"\n]*"/);
     assert.equal((template.match(/<col(?:\s[^>]*)?>/g) || []).length, labels.length);
-    for (const label of labels) assert.ok(template.includes(`data-label="${label}"`), `${filename} labels ${label}`);
-    assert.match(template, /class="promotion-actions"/);
+    assert.deepEqual(headers, labels, filename);
+    assert.deepEqual(cells, labels, filename);
+    assert.match(template, new RegExp(`colspan="${labels.length}"`));
+    assert.match(template, /class="admin-row-actions"/);
     assert.match(template, /role="switch"/);
   }
 });

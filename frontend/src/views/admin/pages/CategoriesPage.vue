@@ -7,8 +7,8 @@ import { db, filteredCategories, getProductCount, openForm, toggleCatalogStatus 
 
 const search = ref('')
 const rows = computed(() => {
-  const keyword = search.value.trim().toLowerCase().replace(/^#/, '')
-  return filteredCategories.value.filter(category => [category.id, category.name, category.sport]
+  const keyword = search.value.trim().toLowerCase()
+  return filteredCategories.value.filter(category => [category.code, category.name, category.sport]
     .some(value => String(value ?? '').toLowerCase().includes(keyword)))
 })
 const sportCount = computed(() => new Set(db.categories
@@ -36,23 +36,26 @@ const productCount = computed(() => db.categories
       </div>
 
       <div class="table-responsive" tabindex="0" role="region" aria-label="Bảng bộ môn">
-        <table class="table category-table admin-catalog-table">
+        <table class="table category-table admin-data-table admin-catalog-table">
+          <colgroup>
+            <col class="admin-col-code"><col><col><col><col class="admin-col-status"><col class="admin-col-actions-compact">
+          </colgroup>
           <thead>
             <tr>
-              <th scope="col">ID</th>
+              <th scope="col">Mã bộ môn</th>
               <th scope="col">Tên danh mục</th>
               <th scope="col">Bộ môn</th>
-              <th scope="col" class="text-center">Số sản phẩm</th>
+              <th scope="col">Số sản phẩm</th>
               <th scope="col">Trạng thái</th>
-              <th scope="col" class="text-end">Thao tác</th>
+              <th scope="col">Thao tác</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="category in rows" :key="category.id">
-              <td class="text-gray-600">#{{ category.id }}</td>
+              <td><span class="admin-record-code">{{ category.code }}</span></td>
               <td class="name-cell">{{ category.name || 'Chưa cập nhật' }}</td>
               <td>{{ category.sport || 'Chưa phân loại' }}</td>
-              <td class="text-center">{{ getProductCount(category.id) }}</td>
+              <td>{{ getProductCount(category.id) }}</td>
               <td><ActivityStatus :active="category.active" /></td>
               <td>
                 <div class="admin-row-actions">
@@ -77,3 +80,7 @@ const productCount = computed(() => db.categories
     </section>
   </div>
 </template>
+
+<style scoped>
+.category-table { --admin-table-min: 760px; }
+</style>

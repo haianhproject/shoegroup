@@ -178,19 +178,29 @@ public class DiscountService {
     BigDecimal value=amount(field(b,0,"DiscountValue","value"));
     if(value.signum()<=0 || (kind.equals("percent")&&(value.compareTo(BigDecimal.valueOf(100))>=0||value.stripTrailingZeros().scale()>0))) throw new ApiException(400,"Phần trăm giảm phải là số nguyên từ 1 đến 99.");
     if(kind.equals("fixed") && value.compareTo((BigDecimal)target.get(0).get(scope.equals("variant")?"ExactPrice":"ColorPrice"))>=0) throw new ApiException(400,"Giá khuyến mại phải nhỏ hơn giá bán.");
-    int quantity=Values.integer(field(b,0,"Quantity","quantity"),0,Integer.MAX_VALUE,0);
     BigDecimal cap=amount(field(b,0,"MaxDiscountAmount","max_discount"));
     Timestamp begin=date(field(b,null,"StartDate","start_date"),false,false),end=date(field(b,null,"EndDate","end_date"),true,false);
     if(begin!=null&&end!=null&&!end.after(begin)) throw new ApiException(400,"Ngày kết thúc phải sau ngày bắt đầu.");
     boolean active=Values.bool(field(b,true,"IsActive","active"),true);
-    if(active&&!jdbc.queryForList("SELECT TOP 1 d.VariantDiscountID FROM VariantDiscounts d WITH(UPDLOCK,HOLDLOCK) LEFT JOIN ProductVariants v ON v.ProductVariantID=d.ProductVariantID WHERE d.ProductID=? AND d.IsActive=1 AND d.VariantDiscountID<>? AND (ISNULL(d.Quantity,0)<=0 OR d.UsedCount<d.Quantity) AND (d.EndDate IS NULL OR d.EndDate>=ISNULL(?,GETDATE())) AND (? IS NULL OR d.StartDate IS NULL OR d.StartDate<=?) AND ((?='color' AND COALESCE(d.ColorID,v.ColorID)=?) OR (?='variant' AND ((d.ApplyScope='color' AND d.ColorID=?) OR (d.ApplyScope='variant' AND d.ProductVariantID=?))))",pid,id==null?0:id,begin,end,end,scope,color,scope,color,vid).isEmpty()) throw new ApiException(409,"Phạm vi đã có khuyến mại trùng thời gian.");
-    var args=new ArrayList<Object>(Arrays.asList(scope.equals("variant")?vid:null,pid,color,scope,kind.equals("percent")?"Theo phần trăm":"Cố định",value,cap,quantity,begin,end,text(field(b,"","Reason","reason"),100),active));
+    if (active && !jdbc.queryForList("""
+        SELECT TOP 1 d.VariantDiscountID FROM VariantDiscounts d WITH(UPDLOCK,HOLDLOCK)
+        LEFT JOIN ProductVariants v ON v.ProductVariantID=d.ProductVariantID
+        WHERE d.ProductID=? AND d.IsActive=1 AND d.VariantDiscountID<>?
+          AND (d.EndDate IS NULL OR d.EndDate>=ISNULL(?,GETDATE()))
+          AND (? IS NULL OR d.StartDate IS NULL OR d.StartDate<=?)
+          AND ((?='color' AND COALESCE(d.ColorID,v.ColorID)=?) OR (?='variant' AND
+               ((d.ApplyScope='color' AND d.ColorID=?) OR (d.ApplyScope='variant' AND d.ProductVariantID=?))))
+        """, pid, id == null ? 0 : id, begin, end, end, scope, color, scope, color, vid).isEmpty()) {
+      throw new ApiException(409,"Phạm vi đã có khuyến mại trùng thời gian.");
+    }
+    var args = new ArrayList<Object>(Arrays.asList(scope.equals("variant") ? vid : null, pid, color, scope,
+        kind.equals("percent") ? "Theo phần trăm" : "Cố định", value, cap, begin, end, active));
     if(id==null) {
-      int created=jdbc.queryForObject("INSERT VariantDiscounts(ProductVariantID,ProductID,ColorID,ApplyScope,DiscountType,DiscountValue,MaxDiscountAmount,Quantity,StartDate,EndDate,Reason,IsActive,UsedCount,CreatedAt) OUTPUT INSERTED.VariantDiscountID VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0,GETDATE())",Integer.class,args.toArray());
+      int created=jdbc.queryForObject("INSERT VariantDiscounts(ProductVariantID,ProductID,ColorID,ApplyScope,DiscountType,DiscountValue,MaxDiscountAmount,StartDate,EndDate,IsActive,UsedCount,CreatedAt) OUTPUT INSERTED.VariantDiscountID VALUES(?,?,?,?,?,?,?,?,?,?,0,GETDATE())",Integer.class,args.toArray());
       return Map.of("success",true,"id",created);
     }
     args.add(id);
-    jdbc.update("UPDATE VariantDiscounts SET ProductVariantID=?,ProductID=?,ColorID=?,ApplyScope=?,DiscountType=?,DiscountValue=?,MaxDiscountAmount=?,Quantity=?,StartDate=?,EndDate=?,Reason=?,IsActive=? WHERE VariantDiscountID=?",args.toArray());
+    jdbc.update("UPDATE VariantDiscounts SET ProductVariantID=?,ProductID=?,ColorID=?,ApplyScope=?,DiscountType=?,DiscountValue=?,MaxDiscountAmount=?,StartDate=?,EndDate=?,IsActive=? WHERE VariantDiscountID=?",args.toArray());
     return Values.success();
   }
 

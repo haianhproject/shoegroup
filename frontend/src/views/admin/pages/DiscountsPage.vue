@@ -31,22 +31,22 @@ async function editDetail() {
         <p class="admin-list-counts" role="status"><span><strong>{{ filteredDiscountsList.length }}</strong> mã giảm giá</span></p>
       </div>
       <div class="table-responsive" tabindex="0" role="region" aria-label="Danh sách mã giảm giá">
-        <table class="table align-middle mb-0 promotion-table">
+        <table class="table admin-data-table promotion-table">
           <colgroup>
-            <col class="promotion-col-code"><col><col class="promotion-col-value">
-            <col class="promotion-col-time"><col class="promotion-col-status"><col class="promotion-col-actions">
+            <col class="admin-col-code"><col><col class="promotion-col-value">
+            <col class="promotion-col-time"><col class="admin-col-status"><col class="admin-col-actions">
           </colgroup>
-          <thead><tr><th scope="col">Mã</th><th scope="col">Tên chương trình</th><th scope="col">Giá trị</th><th scope="col" class="promotion-time">Thời gian</th><th scope="col">Trạng thái</th><th scope="col" class="text-end">Thao tác</th></tr></thead>
+          <thead><tr><th scope="col">Mã giảm giá</th><th scope="col">Tên chương trình</th><th scope="col">Giá trị</th><th scope="col" class="promotion-time">Thời gian</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
           <tbody>
             <tr v-if="!filteredDiscountsList.length"><td colspan="6" class="text-center text-gray-600 py-5">Không có mã giảm giá phù hợp.</td></tr>
             <tr v-for="d in filteredDiscountsList" :key="d.id">
-              <td class="font-bold" data-label="Mã">{{ d.code }}</td><td data-label="Tên chương trình">{{ d.name || '—' }}</td><td data-label="Giá trị">{{ formatDiscountValue(d) }}</td>
+              <td data-label="Mã giảm giá"><span class="admin-record-code promotion-voucher-code">{{ d.code }}</span></td><td data-label="Tên chương trình">{{ d.name || '—' }}</td><td data-label="Giá trị">{{ formatDiscountValue(d) }}</td>
               <td class="promotion-time" data-label="Thời gian"><div class="promotion-period"><span>Từ {{ formatPromotionDate(d.start_date) }}</span><span>Đến {{ formatPromotionDate(d.expiry, true) }}</span></div></td>
-              <td data-label="Trạng thái"><span class="badge" :class="getDiscountStatus(d).cls">{{ getDiscountStatus(d).label }}</span></td>
-              <td data-label="Thao tác"><div class="promotion-actions">
+              <td data-label="Trạng thái"><span class="order-pill" :class="getDiscountStatus(d).cls">{{ getDiscountStatus(d).label }}</span></td>
+              <td data-label="Thao tác"><div class="admin-row-actions">
                 <button type="button" class="btn btn-sm btn-light border" @click="openDiscountDetail(d)" :aria-label="'Xem mã '+d.code" title="Xem chi tiết"><i class="icon icon-eye" aria-hidden="true"></i></button>
                 <button type="button" class="btn btn-sm btn-light border" @click="openDiscountForm(d)" :disabled="couponFinished(d)" :aria-label="'Sửa mã '+d.code" title="Chỉnh sửa"><i class="icon icon-pencil" aria-hidden="true"></i></button>
-                <input type="checkbox" role="switch" :checked="d.active" :disabled="couponFinished(d)" @change="toggleDiscountStatus(d,$event)" :aria-label="'Trạng thái mã '+d.code" :title="d.active?'Ngừng hoạt động':'Bật hoạt động'">
+                <input type="checkbox" role="switch" :checked="d.active && !couponFinished(d)" :disabled="couponFinished(d)" @change="toggleDiscountStatus(d,$event)" :aria-label="'Trạng thái mã '+d.code" :title="d.active?'Ngưng hoạt động':'Bật hoạt động'">
               </div></td>
             </tr>
           </tbody>
@@ -71,7 +71,7 @@ async function editDetail() {
           <div><label for="coupon-start">Bắt đầu <span class="form-required" aria-hidden="true">*</span></label><input id="coupon-start" v-model="discountModal.data.start_date" type="datetime-local" step="0.001" required class="sg-input"></div>
           <div><label for="coupon-end">Kết thúc <span class="form-required" aria-hidden="true">*</span></label><input id="coupon-end" v-model="discountModal.data.expiry" type="datetime-local" step="0.001" :min="discountModal.data.start_date || undefined" required class="sg-input"></div>
           <div class="promotion-field-wide"><label for="coupon-description">Mô tả</label><textarea id="coupon-description" v-model="discountModal.data.description" rows="2" class="sg-input"></textarea></div>
-          <label class="promotion-check promotion-field-wide"><input v-model="discountModal.data.active" type="checkbox" role="switch">{{ discountModal.data.active ? 'Hoạt động' : 'Ngừng hoạt động' }}</label>
+          <label class="promotion-check promotion-field-wide"><input v-model="discountModal.data.active" type="checkbox" role="switch">{{ discountModal.data.active ? 'Bật áp dụng' : 'Ngưng hoạt động' }}</label>
         </fieldset>
         <p v-if="discountModal.error" class="text-sm text-red-600 mt-3" role="alert">{{ discountModal.error }}</p>
       </form>

@@ -94,7 +94,7 @@ onBeforeUnmount(() => {
 
       <div v-if="tab === 'HISTORY'" :aria-busy="loading">
         <div class="admin-list-toolbar">
-          <AdminSearch v-model="search" label="Tìm phiếu trả" placeholder="Tìm mã đơn hoặc khách hàng…" />
+          <AdminSearch v-model="search" label="Tìm phiếu trả" placeholder="Tìm mã phiếu, mã đơn hoặc tên khách…" />
           <select v-model="scope" class="sg-input admin-list-filter" aria-label="Trạng thái phiếu trả">
             <option value="ALL">Tất cả trạng thái</option>
             <option value="CLOSED">Đã hoàn tất</option>
@@ -110,20 +110,23 @@ onBeforeUnmount(() => {
         </p>
         <p v-else-if="!cases.length" class="returns-empty">Không có phiếu trả phù hợp.</p>
         <div v-else class="table-responsive" tabindex="0" role="region" aria-label="Bảng lịch sử phiếu trả">
-          <table class="table returns-table" role="table">
+          <table class="table returns-table admin-data-table" role="table">
+            <colgroup>
+              <col class="returns-col-case"><col><col class="admin-col-status"><col class="returns-col-amount"><col class="admin-col-actions-compact">
+            </colgroup>
             <thead role="rowgroup">
               <tr role="row">
-                <th scope="col">Phiếu / Đơn hàng</th>
+                <th scope="col">Mã phiếu trả / Mã đơn</th>
                 <th scope="col">Khách hàng &amp; sản phẩm</th>
                 <th scope="col">Trạng thái</th>
                 <th scope="col" class="text-end">Tiền hoàn</th>
-                <th scope="col" class="text-end">Thao tác</th>
+                <th scope="col">Thao tác</th>
               </tr>
             </thead>
             <tbody role="rowgroup">
               <tr v-for="item in cases" :key="item.id" role="row">
                 <td class="returns-case" role="cell">
-                  <strong>#{{ item.id }}</strong>
+                  <strong class="admin-record-code">{{ item.return_code || 'Phiếu trả' }}</strong>
                   <small>{{ code(item) }}</small>
                   <small>{{ date(item.created_at) }}</small>
                 </td>
@@ -136,8 +139,8 @@ onBeforeUnmount(() => {
                   <strong class="returns-amount">{{ money(item.refund_amount) }}</strong>
                   <small v-if="item.refund_status === 'SUCCESS'">{{ refundStatusLabel(item.refund_method) }}</small>
                 </td>
-                <td class="returns-action text-end" role="cell">
-                  <button type="button" class="btn btn-light returns-details" :aria-label="`Chi tiết phiếu trả ${item.id}`" @click="showDetails(item)">Chi tiết <ChevronRight :size="14" aria-hidden="true" /></button>
+                <td class="returns-action" role="cell">
+                  <button type="button" class="btn btn-light returns-details" :aria-label="item.return_code ? `Chi tiết phiếu trả ${item.return_code}` : 'Chi tiết phiếu trả'" @click="showDetails(item)">Chi tiết <ChevronRight :size="14" aria-hidden="true" /></button>
                 </td>
               </tr>
             </tbody>
@@ -173,15 +176,19 @@ onBeforeUnmount(() => {
 .returns-tabs button:hover { color: var(--admin-accent); }
 .returns-entry { padding: 16px; }
 .returns-empty { padding: 26px 16px; text-align: center; color: var(--admin-muted); font-size: 13px; }
-.returns-table { min-width: 620px; }
+.returns-table { --admin-table-min: 786px; }
+.returns-col-case { width: 206px; }
+.returns-col-amount { width: 126px; }
 .returns-table small { display: block; color: var(--admin-muted); font-size: 11px; }
 .returns-amount { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .returns-status { display: inline-block; border-radius: 6px; background: #f1f5f9; padding: 4px 7px; color: #475569; font-size: 11px; }
 .returns-status.is-closed { background: #edf7ef; color: #246647; }
-.returns-table .returns-details { min-height: 32px; padding: 5px 8px; white-space: nowrap; font-size: 11px; }
+.returns-table .returns-details { padding: 5px 8px; white-space: nowrap; }
 
 @media (max-width: 767px) {
-  .returns-table, .returns-table tbody { display: block; min-width: 0; }
+  .returns-table { --admin-table-min: 0px; }
+  .returns-table, .returns-table tbody { display: block; }
+  .returns-table colgroup { display: none; }
   .returns-table thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .returns-table tbody tr {
     display: grid;
@@ -189,7 +196,7 @@ onBeforeUnmount(() => {
     grid-template-areas: "case status" "customer customer" "value action";
     align-items: start;
     gap: 5px 10px;
-    padding: 12px;
+    padding: 12px var(--admin-table-edge);
     border-bottom: 1px solid var(--admin-line);
   }
   .returns-table tbody tr:last-child { border-bottom: 0; }

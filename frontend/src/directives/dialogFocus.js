@@ -1,6 +1,7 @@
 // Mục đích: Giữ focus bàn phím và khóa cuộn nền trong các hộp thoại dùng chung.
+import { lockPageScroll } from '../services/scrollLock'
+
 const dialogs = new Map()
-let originalOverflow = ''
 
 const focusableSelector =
   'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]'
@@ -8,13 +9,8 @@ const focusableSelector =
 export const vDialogFocus = {
   mounted(element, binding) {
     const previousFocus = document.activeElement
-    if (!dialogs.size) {
-      originalOverflow = document.body.style.overflow
-      document.body.style.overflow = 'hidden'
-    }
-
     element.tabIndex = -1
-    const state = { close: binding.value, previousFocus }
+    const state = { close: binding.value, previousFocus, releaseScroll: lockPageScroll() }
     const onKeydown = (event) => {
       if (Array.from(dialogs.keys()).at(-1) !== element) return
       if (event.key === 'Escape') {
@@ -59,16 +55,17 @@ export const vDialogFocus = {
   },
   unmounted(element) {
     const state = dialogs.get(element)
+    if (!state) return
     const wasTopmost = Array.from(dialogs.keys()).at(-1) === element
-    document.removeEventListener('keydown', state?.onKeydown, true)
+    document.removeEventListener('keydown', state.onKeydown, true)
     dialogs.delete(element)
-    if (!dialogs.size) document.body.style.overflow = originalOverflow
+    state.releaseScroll()
     if (!wasTopmost) return
     const remainingDialog = Array.from(dialogs.keys()).at(-1)
     const focusTarget =
-      remainingDialog && !remainingDialog.contains(state?.previousFocus)
+      remainingDialog && !remainingDialog.contains(state.previousFocus)
         ? remainingDialog
-        : state?.previousFocus
+        : state.previousFocus
     if (focusTarget?.isConnected) focusTarget.focus({ preventScroll: true })
   },
 }

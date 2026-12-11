@@ -1,14 +1,15 @@
 <!-- Mục đích: Panel quản trị trượt từ phải, giữ tiêu đề/nút thao tác và quản lý bàn phím bằng dialog gốc. -->
 <script setup>
 import { ref, watch, nextTick, onBeforeUnmount } from 'vue'
+import { lockPageScroll } from '../../../services/scrollLock'
 
 const props = defineProps({ open: Boolean, title: { type: String, required: true }, busy: Boolean })
 const emit = defineEmits(['close'])
 const panel = ref(null)
-let previousOverflow
+let releaseScroll
 function unlock() {
-  if (previousOverflow !== undefined) document.body.style.overflow = previousOverflow
-  previousOverflow = undefined
+  releaseScroll?.()
+  releaseScroll = undefined
 }
 function close() { if (!props.busy) emit('close') }
 function backdrop(event) {
@@ -16,15 +17,15 @@ function backdrop(event) {
   const bounds = panel.value.getBoundingClientRect()
   if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) close()
 }
-watch(() => props.open, async open => {
+watch(() => props.open, async () => {
   await nextTick()
-  if (!panel.value) return
-  if (open && !panel.value.open) {
-    previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    panel.value.showModal()
-  } else if (!open && panel.value.open) {
-    panel.value.close()
+  const drawer = panel.value
+  if (!drawer) return
+  if (props.open && !drawer.open) {
+    drawer.showModal()
+    releaseScroll ??= lockPageScroll()
+  } else if (!props.open) {
+    drawer.close()
     unlock()
   }
 }, { immediate: true })

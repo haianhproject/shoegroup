@@ -155,15 +155,17 @@ public class OrderWorkflow {
     var order = sql.one(operation, 0, params("id", id));
     owner(user, order);
     String current = normalize(order.get("PaymentStatus")), status = normalize(order.get("Status"));
-    boolean terminal = Set.of("da huy", "da hoan tat tra hang").contains(status),
+    boolean terminal = Set.of("da huy", "cancelled", "canceled", "da hoan tat tra hang", "returned").contains(status),
         customer = !user.staff();
     if (customer) {
       if (!bank(order.get("PaymentMethod"))
           || !Set.of("cho thanh toan", "da thanh toan").contains(n))
         throw new ApiException(403, "Khach chi duoc xac nhan chuyen khoan.");
       if (terminal
-          || Set.of("da thanh toan", "hoan tien", "cho hoan tien", "da huy").contains(current))
+          || Set.of("hoan tien", "cho hoan tien", "da huy").contains(current))
         throw new ApiException(409, "Trang thai thanh toan khong the thay doi.");
+      if (current.equals("da thanh toan"))
+        return Map.of("success", true, "payment_status", "Đã thanh toán", "unchanged", true);
       next = "Đã thanh toán";
     } else {
       if (body.containsKey("amount")

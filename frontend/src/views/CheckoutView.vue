@@ -496,8 +496,9 @@ const confirmPaid = async () => {
   payModal.confirming = true
   try {
     const result = await api.put(`/orders/${payModal.serverId}/payment`, { payment_status: 'Đã thanh toán' })
+    if (result?.payment_status !== 'Đã thanh toán') throw new Error('Máy chủ chưa ghi nhận chuyển khoản. Vui lòng thử lại.')
     const order = paymentOrder.value
-    if (order) { order.payment_status = result?.payment_status || 'Đã thanh toán'; saveOrders() }
+    if (order) { order.payment_status = result.payment_status; saveOrders() }
     notify({ type: 'success', title: 'Đã ghi nhận xác nhận chuyển khoản', message: 'Thông tin thanh toán đã được cập nhật cho đơn hàng.' })
     payModal.open = false
     router.push({ path: '/order-success', query: { orderId: payModal.orderId } })

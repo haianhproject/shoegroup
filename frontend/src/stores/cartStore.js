@@ -1069,12 +1069,10 @@ export const toggleMiniCart = () => {
 export const showDrawer = () => {
   cartState.isDrawerOpen = true;
   cartState.isMiniCartOpen = false;
-  if (typeof document !== 'undefined') document.body.style.overflow = 'hidden';
 };
 
 export const hideDrawer = () => {
   cartState.isDrawerOpen = false;
-  if (typeof document !== 'undefined') document.body.style.overflow = '';
 };
 
 export const toggleDrawer = () => {

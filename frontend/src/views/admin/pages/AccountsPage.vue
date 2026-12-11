@@ -21,6 +21,7 @@ const roleFilter = ref('')
 const roleMsg = ref('')
 const roleMsgOk = ref(true)
 const savingId = ref(null)
+const failedAvatars = ref({})
 
 let messageTimer = null
 
@@ -58,7 +59,7 @@ const filtered = computed(() => {
 
   return db.accounts.filter(account =>
     (!roleFilter.value || Number(account.role_id) === roleFilter.value) &&
-    [account.name, account.username, account.email].some(value => (value || '').toLowerCase().includes(q)),
+    [account.code, account.name, account.username, account.email].some(value => (value || '').toLowerCase().includes(q)),
   ).sort((a, b) => (roleOrder[a.role_id] ?? 3) - (roleOrder[b.role_id] ?? 3) || Number(a.id) - Number(b.id))
 })
 
@@ -135,7 +136,7 @@ onBeforeUnmount(() => {
 
     <section class="admin-list" aria-label="Danh sách tài khoản">
       <div class="admin-list-toolbar">
-        <AdminSearch v-model="search" label="Tìm tài khoản" placeholder="Tìm theo tên, tên đăng nhập hoặc email…" />
+        <AdminSearch v-model="search" label="Tìm tài khoản" placeholder="Tìm theo mã, tên hoặc email…" />
         <select v-model="roleFilter" class="sg-input admin-list-filter" aria-label="Lọc theo vai trò">
           <option value="">Tất cả vai trò</option>
           <option v-for="role in ROLE_OPTIONS" :key="role.value" :value="role.value">{{ role.label }}</option>
@@ -144,24 +145,32 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="table-responsive" tabindex="0" role="region" aria-label="Bảng tài khoản">
-        <table class="table accounts-table admin-catalog-table">
+        <table class="table accounts-table admin-data-table admin-catalog-table">
+          <colgroup>
+            <col class="admin-col-code"><col><col><col class="accounts-col-role"><col class="admin-col-status"><col class="admin-col-actions-compact">
+          </colgroup>
           <thead>
             <tr>
+              <th scope="col">Mã tài khoản</th>
               <th scope="col">Tài khoản</th>
               <th scope="col">Email</th>
               <th scope="col">Vai trò</th>
               <th scope="col">Trạng thái</th>
-              <th scope="col" class="text-end">Thao tác</th>
+              <th scope="col">Thao tác</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="account in filtered" :key="account.id">
+              <td><span class="admin-record-code">{{ account.code }}</span></td>
               <td>
                 <div class="account-info">
-                  <span class="account-avatar" aria-hidden="true">{{ (account.name || account.username || '?').charAt(0).toUpperCase() }}</span>
+                  <span class="admin-list-avatar" aria-hidden="true">
+                    <img v-if="account.avatar_url && failedAvatars[account.id] !== account.avatar_url" :src="account.avatar_url" alt="" loading="lazy" @error="failedAvatars[account.id] = account.avatar_url" />
+                    <span v-else>{{ (account.name || account.username || '?').charAt(0).toUpperCase() }}</span>
+                  </span>
                   <div>
                     <strong>{{ account.name || account.username || 'Chưa có tên' }}</strong>
-                    <small v-if="account.username">@{{ account.username }}</small>
+                    <small v-if="account.username && account.username !== account.email">@{{ account.username }}</small>
                   </div>
                 </div>
               </td>
@@ -193,7 +202,7 @@ onBeforeUnmount(() => {
                 </div>
               </td>
             </tr>
-            <tr v-if="!filtered.length"><td colspan="5" class="text-center text-gray-600">Không có tài khoản phù hợp.</td></tr>
+            <tr v-if="!filtered.length"><td colspan="6" class="text-center text-gray-600">Không có tài khoản phù hợp.</td></tr>
           </tbody>
         </table>
       </div>
@@ -204,19 +213,9 @@ onBeforeUnmount(() => {
 <style scoped>
 .role-message { margin: 0 0 12px; }
 .account-info { display: flex; align-items: center; gap: 9px; overflow-wrap: anywhere; }
-.account-avatar {
-  display: grid;
-  place-items: center;
-  flex: 0 0 34px;
-  height: 34px;
-  border-radius: 9px;
-  background: var(--admin-accent-soft);
-  color: var(--admin-accent-dark);
-  font-size: 14px;
-  font-weight: 700;
-}
 .account-info strong { font-weight: 600; }
 .account-info small { display: block; color: var(--admin-muted); font-size: 11px; }
-.accounts-table { min-width: 630px; }
+.accounts-table { --admin-table-min: 826px; }
+.accounts-col-role { width: 160px; }
 .role-select { width: auto; min-width: 128px; max-width: 100%; }
 </style>

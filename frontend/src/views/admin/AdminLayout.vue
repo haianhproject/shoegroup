@@ -670,7 +670,7 @@ onUnmounted(() => {
     >
       <div v-dialog-focus="() => { confirmModal.open = false }" class="custom-modal-box fade-in-scale" role="alertdialog" aria-modal="true" :aria-label="confirmModal.title" style="max-width: 440px">
         <div class="p-4 text-center">
-          <div class="confirm-icon mx-auto mb-3">
+          <div class="confirm-icon mx-auto mb-3" :class="{ 'is-danger': confirmModal.danger }">
             <i class="icon icon-exclamation-triangle-fill"></i>
           </div>
           <h6 class="font-bold text-gray-900" v-text="confirmModal.title"></h6>
@@ -709,7 +709,7 @@ onUnmounted(() => {
 
     <!-- Toasts: teleport ra <body> để không bị modal / overflow của khung admin che mất -->
     <Teleport to="body">
-      <div class="toast-container" aria-live="polite" aria-atomic="false">
+      <div class="admin-overlay toast-container" aria-live="polite" aria-atomic="false">
         <div
           v-for="t in toasts"
           :key="t.id"

@@ -1,5 +1,4 @@
-<!-- Mục đích: Trang đối soát thanh toán online/offline, xem chi tiết và in hóa đơn. -->
-<!-- Trang: Quản Lý Xác Nhận Thanh Toán (Online / Offline + Chi tiết + Hóa đơn) -->
+<!-- Mục đích: Theo dõi đơn online và tại quầy, xem chi tiết và in hóa đơn. -->
 <script setup>
 import { computed, nextTick, reactive, ref, watch } from "vue";
 import { isOrderInProgress } from "@/services/orderQueue";
@@ -12,11 +11,11 @@ import {
   paymentTotalCount,
   countOrdersByChannel,
   getPaymentMethodPill,
-  getPaymentStatusPill,
   getOrderStatusPill,
   getOrderResolutionReason,
   getOrderChannel,
   getTrackingCode,
+  formatProductCode,
   getShipperCode,
   orderDetail,
   openOrderDetail,
@@ -24,6 +23,7 @@ import {
   buildOrderHistory,
   printInvoice,
   getOrderActions,
+  awaitsCustomerTransfer,
   isPaymentSettled,
   runOrderAction,
   formatDate,
@@ -64,15 +64,12 @@ const actionableCount = computed(
   () =>
     displayedOrders.value.filter((order) =>
       order.active_return_count > 0 || order.pending_refund_amount > 0 || getOrderActions(order).some(
-        (action) => !action.locked && !action.isCancel,
+        (action) => !action.isCancel,
       ),
     ).length,
 );
-
-function queueNumber(order, index) {
-  const supplied = Number(order?.queue_position ?? order?.priority_number);
-  return Number.isFinite(supplied) && supplied > 0 ? supplied : index + 1;
-}
+const detailActions = computed(() => getOrderActions(orderDetail.order));
+const waitingForCustomer = computed(() => awaitsCustomerTransfer(orderDetail.order));
 
 function isCancelledOrder(order) {
   const status = String(order?.status || "")
@@ -141,7 +138,7 @@ function onConfirmKeydown(event) {
 }
 
 function requestOrderAction(order, action) {
-  if (!order || !action || action.locked || transitionConfirm.busy) return;
+  if (!order || !action || transitionConfirm.busy) return;
   if (action.isCancel) {
     runOrderAction(order, action);
     return;
@@ -190,9 +187,6 @@ function transitionMessage() {
   const order = transitionConfirm.order;
   const action = transitionConfirm.action;
   if (!order || !action) return "";
-  if (action.markPaid) {
-    return `Bạn chắc chắn muốn chuyển trạng thái thanh toán của đơn #${order.id} sang “Đã thanh toán”?`;
-  }
   if (action.warehouseReturn) return isPaymentSettled(order)
     ? 'Xác nhận khách không tiếp tục nhận hàng? Hệ thống hoàn toàn bộ số lượng của đơn về kho, hủy đơn và ghi nhận khoản hoàn theo hình thức đã chọn.'
     : 'Xác nhận khách không tiếp tục nhận hàng? Hệ thống hoàn toàn bộ số lượng của đơn về kho và hủy đơn. Đơn chưa thu tiền không phát sinh hoàn tiền.';
@@ -308,21 +302,22 @@ function transitionMessage() {
         <div v-if="displayedOrders.length === 0" class="admin-empty">
           <strong>{{ queueView === 'ACTIVE' ? 'Không có đơn cần xử lý' : 'Không có đơn hàng phù hợp' }}</strong>
         </div>
-        <div v-else class="payments-table-wrap">
-          <table class="table align-middle mb-0 payments-table">
+        <div v-else class="table-responsive" tabindex="0" role="region" aria-label="Bảng đơn hàng">
+          <table class="table payments-table admin-data-table">
+            <colgroup>
+              <col>
+              <col class="payments-col-method">
+              <col class="payments-col-status">
+              <col class="payments-col-total">
+              <col class="admin-col-actions-compact">
+            </colgroup>
             <thead>
               <tr class="text-gray-600 text-sm uppercase bg-gray-100">
-                <th scope="col" style="width: 46px" class="text-center">STT</th>
-                <th scope="col">Đơn hàng</th>
-                <th scope="col" style="width: 110px">Phương thức</th>
-                <th scope="col" style="width: 125px">Thanh toán</th>
-                <th scope="col">Trạng thái đơn</th>
-                <th scope="col" class="text-end" style="width: 105px">
-                  Tổng tiền
-                </th>
-                <th scope="col" class="text-end" style="width: 90px">
-                  Thao tác
-                </th>
+                <th scope="col">Mã đơn hàng</th>
+                <th scope="col">Phương thức</th>
+                <th scope="col">Trạng thái</th>
+                <th scope="col" class="text-end">Tổng tiền</th>
+                <th scope="col">Thao tác</th>
               </tr>
             </thead>
             <tbody>
@@ -332,14 +327,9 @@ function transitionMessage() {
                 :class="{ 'queue-next': index === 0 && queueView === 'ACTIVE' }"
               >
                 <td>
-                  <span class="queue-no">{{
-                    String(queueNumber(ord, index)).padStart(2, "0")
-                  }}</span>
-                </td>
-                <td>
                   <div class="flex flex-wrap items-center gap-2">
                     <span
-                      class="font-bold text-gray-900 text-sm"
+                      class="admin-record-code text-sm"
                       v-text="getTrackingCode(ord)"
                     ></span>
                     <span
@@ -355,7 +345,7 @@ function transitionMessage() {
                       >Cần xử lý tồn kho</span
                     >
                   </div>
-                  <div class="text-gray-600" style="font-size: 0.78rem">
+                  <div class="payment-order-meta text-gray-600">
                     <span
                       v-text="ord.handled_by || ord.customer_name || 'Khách lẻ'"
                     ></span>
@@ -365,37 +355,27 @@ function transitionMessage() {
                 </td>
                 <td>
                   <span
-                    class="badge"
-                    style="border-radius: 2px; font-size: 0.72rem"
+                    class="order-pill"
                     :class="getPaymentMethodPill(ord.payment_method).cls"
                     v-text="getPaymentMethodPill(ord.payment_method).code"
                   ></span>
                 </td>
                 <td>
                   <span
-                    class="badge"
-                    style="border-radius: 2px; font-size: 0.72rem"
-                    :class="getPaymentStatusPill(ord).cls"
-                    v-text="getPaymentStatusPill(ord).label"
-                  ></span>
-                </td>
-                <td>
-                  <span
-                    class="badge"
-                    style="border-radius: 2px; font-size: 0.72rem"
+                    class="order-pill"
                     :class="getOrderStatusPill(ord).cls"
                     v-text="getOrderStatusPill(ord).label"
                   ></span>
                 </td>
                 <td
-                  class="text-end font-bold text-gray-900 text-sm"
+                  class="payments-total text-end font-bold text-gray-900 text-sm"
                   v-text="formatPrice(ord.total)"
                 ></td>
-                <td class="text-end">
+                <td>
                   <button
                     @click="openOrderDetail(ord)"
                     type="button"
-                    class="btn btn-sm btn-outline-dark font-medium"
+                    class="btn btn-sm payments-open-order"
                     :aria-label="'Mở đơn ' + getTrackingCode(ord)"
                   >
                     Mở đơn
@@ -426,12 +406,6 @@ function transitionMessage() {
           </h2>
         </div>
         <div class="payment-detail-tools">
-          <span
-            class="badge px-3 py-2"
-            style="border-radius: 3px; font-size: 0.75rem"
-            :class="getPaymentStatusPill(orderDetail.order).cls"
-            v-text="getPaymentStatusPill(orderDetail.order).label"
-          ></span>
           <button
             @click="printInvoice(orderDetail.order)"
             type="button"
@@ -450,51 +424,25 @@ function transitionMessage() {
           Lịch sử đơn hàng
         </h6>
         <div
-          class="flex justify-between relative flex-nowrap overflow-auto pb-2 payment-history"
-          style="gap: 8px"
+          class="payment-history"
           tabindex="0"
           role="region"
           aria-label="Lịch sử đơn hàng, có thể cuộn ngang"
         >
-          <div
-            v-for="(step, i) in buildOrderHistory(orderDetail.order)"
-            :key="i"
-            class="text-center relative flex-fill"
-            style="min-width: 100px"
-          >
-            <div
-              v-if="i > 0"
-              class="absolute"
-              :style="{
-                height: '2px',
-                top: '18px',
-                left: '-50%',
-                width: '100%',
-                background: step.done ? '#0A0A0A' : '#e5e7eb',
-                zIndex: 0,
-              }"
-            ></div>
-            <div
-              class="flex items-center justify-center mx-auto relative border"
-              :class="
-                step.done ? 'bg-gray-900 text-white' : 'bg-white text-gray-600'
-              "
-              style="width: 36px; height: 36px; z-index: 1; border-radius: 4px"
+          <ol class="payment-history-steps">
+            <li
+              v-for="step in buildOrderHistory(orderDetail.order)"
+              :key="step.key"
+              class="payment-step"
+              :class="[{ 'is-done': step.done }, step.tone && `payment-step--${step.tone}`]"
             >
-              <i class="icon" :class="step.icon" aria-hidden="true"></i>
-            </div>
-            <div
-              class="text-sm font-medium mt-2"
-              style="font-size: 0.78rem"
-              :class="step.done ? 'text-gray-900' : 'text-gray-600'"
-              v-text="step.label"
-            ></div>
-            <div
-              class="text-gray-600"
-              style="font-size: 0.7rem"
-              v-text="step.date ? formatDate(step.date) : '—'"
-            ></div>
-          </div>
+              <span class="payment-step-icon">
+                <i class="icon" :class="step.icon" aria-hidden="true"></i>
+              </span>
+              <span class="payment-step-label">{{ step.label }}</span>
+              <span v-if="step.date" class="payment-step-date">{{ formatDate(step.date) }}</span>
+            </li>
+          </ol>
         </div>
       </div>
 
@@ -509,7 +457,7 @@ function transitionMessage() {
             </h6>
             <div class="grid grid-cols-12 gap-3 text-sm payment-order-info">
               <div class="col-span-12 md:col-span-6">
-                <span class="text-gray-600 block mb-1">Mã vận đơn</span
+                <span class="text-gray-600 block mb-1">Mã đơn hàng</span
                 ><span
                   class="font-medium text-gray-900"
                   v-text="getTrackingCode(orderDetail.order)"
@@ -601,7 +549,7 @@ function transitionMessage() {
                   v-text="p.name"
                 ></p>
                 <p class="text-gray-600 mb-0" style="font-size: 0.78rem">
-                  Mã SP: #{{ p.product_id }} · SKU: {{ p.sku || '—' }}<br>
+                  <template v-if="formatProductCode(p.product_id)">Mã SP: {{ formatProductCode(p.product_id) }} · </template>SKU: {{ p.sku || '—' }}<br>
                   <span v-text="p.color"></span> / Size
                   <span v-text="p.size"></span> · SL:
                   <span v-text="p.quantity"></span>
@@ -653,30 +601,19 @@ function transitionMessage() {
               Trạng thái
             </h6>
 
-            <div class="mb-3 pb-3 border-b payment-status-summary">
+            <div class="payment-status-summary">
               <div class="flex justify-between items-center mb-2">
                 <span class="text-gray-600 text-sm">Trạng thái đơn</span>
                 <span
-                  class="badge"
-                  style="border-radius: 2px; font-size: 0.72rem"
+                  class="order-pill"
                   :class="getOrderStatusPill(orderDetail.order).cls"
                   v-text="getOrderStatusPill(orderDetail.order).label"
-                ></span>
-              </div>
-              <div class="flex justify-between items-center mb-2">
-                <span class="text-gray-600 text-sm">Thanh toán</span>
-                <span
-                  class="badge"
-                  style="border-radius: 2px; font-size: 0.72rem"
-                  :class="getPaymentStatusPill(orderDetail.order).cls"
-                  v-text="getPaymentStatusPill(orderDetail.order).label"
                 ></span>
               </div>
               <div class="flex justify-between items-center">
                 <span class="text-gray-600 text-sm">Phương thức</span>
                 <span
-                  class="badge"
-                  style="border-radius: 2px; font-size: 0.72rem"
+                  class="order-pill"
                   :class="
                     getPaymentMethodPill(orderDetail.order.payment_method).cls
                   "
@@ -724,9 +661,9 @@ function transitionMessage() {
               >
             </div>
 
-            <div class="mb-3 pb-3 border-b">
+            <div v-if="detailActions.length || waitingForCustomer" class="grid gap-2">
               <p
-                class="text-gray-600 mb-2"
+                class="text-gray-600 mb-0"
                 style="
                   font-size: 0.72rem;
                   text-transform: uppercase;
@@ -736,39 +673,20 @@ function transitionMessage() {
               >
                 Tiến trình đơn hàng
               </p>
-              <div class="grid gap-2">
-                <p v-if="['Về kho', 'Giao hàng thất bại'].includes(orderDetail.order.status)" class="text-xs text-gray-500 leading-relaxed">Khách chưa nghe máy có thể hẹn giao lại. Khi khách bùng hàng, chọn Hoàn kho & hủy đơn.</p>
-                <button
-                  v-for="act in getOrderActions(orderDetail.order)"
-                  :key="act.key"
-                  type="button"
-                  @click="requestOrderAction(orderDetail.order, act)"
-                  :disabled="
-                    act.locked ||
-                    transitionConfirm.open ||
-                    transitionConfirm.busy
-                  "
-                  class="btn btn-sm font-medium"
-                  style="border-radius: 4px"
-                  :class="act.class"
-                  v-text="act.text"
-                ></button>
-                <div
-                  v-if="getOrderActions(orderDetail.order).length === 0"
-                  class="text-gray-600 text-sm text-center py-1"
-                >
-                  Đơn đã hoàn tất hoặc đã hủy.
-                </div>
-              </div>
+              <p v-if="waitingForCustomer" class="payment-awaiting-transfer">Chờ khách xác nhận chuyển khoản</p>
+              <p v-else-if="['Về kho', 'Giao hàng thất bại'].includes(orderDetail.order.status)" class="text-xs text-gray-500 leading-relaxed">Khách chưa nghe máy có thể hẹn giao lại. Khi khách bùng hàng, chọn Hoàn kho & hủy đơn.</p>
+              <button
+                v-for="act in detailActions"
+                :key="act.key"
+                type="button"
+                @click="requestOrderAction(orderDetail.order, act)"
+                :disabled="transitionConfirm.open || transitionConfirm.busy"
+                class="btn btn-sm font-medium"
+                style="border-radius: 4px"
+                :class="act.class"
+                v-text="act.text"
+              ></button>
             </div>
-
-            <button
-              @click="printInvoice(orderDetail.order)"
-              type="button"
-              class="btn btn-dark w-full font-medium btn-sm"
-            >
-              In hóa đơn
-            </button>
           </div>
         </div>
       </div>
@@ -777,7 +695,7 @@ function transitionMessage() {
     <Teleport to="body">
       <div
         v-if="transitionConfirm.open"
-        class="payment-confirm-overlay"
+        class="admin-overlay payment-confirm-overlay"
         role="dialog"
         aria-modal="true"
         aria-labelledby="transition-confirm-title"
@@ -916,38 +834,31 @@ function transitionMessage() {
   padding-left: 36px;
   font-size: 12px;
 }
-.payments-table-wrap {
-  width: 100%;
-  overflow-x: auto;
+.payments-table { --admin-table-min: 766px; }
+.payments-col-method { width: 17%; }
+.payments-col-status { width: 180px; }
+.payments-col-total { width: 17%; }
+.payment-order-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.78rem;
 }
-.payments-table {
-  width: 100%;
-  min-width: 820px;
-  table-layout: auto;
+.payments-total {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
-.payments-table th {
-  font-size: 11px;
-  letter-spacing: 0.03em;
+.payments-table .payments-open-order {
+  padding: 5px 9px;
+  border: 1px solid var(--admin-accent-line);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--admin-accent);
   font-weight: 600;
-  padding: 9px 8px;
   white-space: nowrap;
 }
-.payments-table td {
-  border-color: #ededee;
-  padding: 10px 8px;
-}
-.payments-table td:nth-child(2) {
-  min-width: 0;
-}
-.payments-table td:nth-child(6),
-.payments-table td:nth-child(7) {
-  white-space: nowrap;
-  text-align: right;
-}
-.payments-table .badge,
-.payment-detail .badge {
-  border-radius: 6px !important;
-}
+.payments-table .payments-open-order:hover { border-color: var(--admin-muted); background: var(--admin-accent-soft); color: var(--admin-accent-dark); }
+.payments-table .payments-open-order:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: 2px; }
 
 .queue-summary {
   display: flex;
@@ -975,14 +886,6 @@ function transitionMessage() {
   content: "•";
   color: #ccc;
   margin-left: 10px;
-}
-
-.queue-no {
-  font-weight: 650;
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-  color: #0e0e0e;
-  display: block;
 }
 
 .queue-next td {
@@ -1036,13 +939,45 @@ function transitionMessage() {
 }
 .payment-history {
   isolation: isolate;
+  overflow-x: auto;
+  padding-bottom: 8px;
   scrollbar-width: thin;
   scrollbar-color: #cfcfd2 transparent;
   overscroll-behavior-x: contain;
 }
-.payment-history > div {
-  flex: 1 0 100px;
+.payment-history-steps { display: flex; min-width: 100%; margin: 0; padding: 0; list-style: none; }
+.payment-step {
+  position: relative;
+  flex: 1 0 150px;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  padding: 0 12px;
+  color: #5e6b7d;
+  white-space: nowrap;
 }
+.payment-step + .payment-step::before { content: ''; position: absolute; top: 17px; left: -50%; width: 100%; height: 2px; background: #e2e8f0; }
+.payment-step + .payment-step.is-done::before { background: #cbd7e7; }
+.payment-step-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #dbe2eb;
+  border-radius: 50%;
+  background: #fff;
+  color: #637186;
+}
+.payment-step.is-done { color: #20334b; }
+.payment-step.is-done .payment-step-icon { border-color: #bed4f1; background: #eff6ff; color: #1b5198; }
+.payment-step--delivery.is-done .payment-step-icon { border-color: #bedfc8; background: #ebf8ee; color: #20673d; }
+.payment-step--payment.is-done .payment-step-icon { border-color: #17755d; background: #17755d; color: #fff; }
+.payment-step--refund.is-done .payment-step-icon { border-color: #6b45a6; background: #6b45a6; color: #fff; }
+.payment-step--cancelled.is-done .payment-step-icon { border-color: #dc7887; background: #fff9fa; color: #a1192d; }
+.payment-step-label { margin-top: 7px; font-size: 12px; font-weight: 600; }
+.payment-step-date { margin-top: 2px; color: #5e6b7d; font-size: 11px; }
+.payment-awaiting-transfer { margin: 0; color: #805215; font-size: 12px; }
 .payment-order-info > div {
   overflow-wrap: anywhere;
   font-size: 12px;
@@ -1084,6 +1019,11 @@ function transitionMessage() {
 .payment-status-summary > div {
   flex-wrap: wrap;
   gap: 8px;
+}
+.payment-status-summary:not(:last-child) {
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e7ebf0;
 }
 .payment-status-summary > div > span:first-child {
   font-size: 12px;
@@ -1158,32 +1098,28 @@ function transitionMessage() {
   border-color: #bfbfc4;
 }
 .payment-confirm-panel :is(.btn-dark, .btn-primary) {
-  background: #0e0e0e;
-  border-color: #0e0e0e;
+  background: var(--admin-accent);
+  border-color: var(--admin-accent);
   color: #fff;
 }
 .payment-confirm-panel :is(.btn-dark, .btn-primary):hover:not(:disabled) {
-  background: #303030;
-  border-color: #303030;
+  background: var(--admin-accent-dark);
+  border-color: var(--admin-accent-dark);
 }
-.payment-confirm-panel .btn-outline-dark {
-  border-color: #0e0e0e;
-  color: #0e0e0e;
+.payment-confirm-panel :is(.btn-outline-dark, .btn-outline-danger) {
+  border-color: var(--admin-accent-line);
+  color: var(--admin-accent);
 }
-.payment-confirm-panel .btn-outline-danger {
-  border-color: #f1bac2;
-  color: #d4001a;
-}
-.payment-confirm-panel .btn-outline-danger:hover:not(:disabled) {
-  background: #fff1f2;
-  border-color: #d4001a;
+.payment-confirm-panel :is(.btn-outline-dark, .btn-outline-danger):hover:not(:disabled) {
+  background: var(--admin-accent-soft);
+  border-color: var(--admin-muted);
 }
 .payment-confirm-panel .btn:disabled {
   cursor: wait;
   opacity: 0.5;
 }
 .payment-confirm-panel .btn:focus-visible {
-  outline: 2px solid #d4001a;
+  outline: 2px solid var(--admin-accent);
   outline-offset: 3px;
 }
 .payment-confirm-panel .btn-dark .sg-spinner {

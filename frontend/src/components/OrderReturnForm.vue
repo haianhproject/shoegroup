@@ -37,7 +37,7 @@ watch(()=>props.initialCode,value=>{if(value&&!busy.value){code.value=value;look
       <label for="return-order-code" class="sr-only">Mã đơn hàng</label>
       <div>
         <Search :size="16" aria-hidden="true" />
-        <input id="return-order-code" v-model="code" maxlength="100" placeholder="Nhập mã SGVN… hoặc số đơn" :disabled="busy || loading" required>
+        <input id="return-order-code" v-model="code" maxlength="100" placeholder="Nhập mã đơn SGVN…" :disabled="busy || loading" required>
       </div>
       <button class="btn btn-dark" type="submit" :disabled="busy || loading || !code.trim()">{{ loading ? 'Đang tìm…' : 'Tìm đơn' }}<ArrowRight :size="15" aria-hidden="true" /></button>
     </form>
@@ -46,7 +46,7 @@ watch(()=>props.initialCode,value=>{if(value&&!busy.value){code.value=value;look
       <CheckCircle2 :size="25" :stroke-width="1.5" />
       <div>
         <strong>{{ saved.refund_amount > 0 ? 'Đã nhận trả & hoàn tiền' : 'Đã nhận trả hàng' }}</strong>
-        <p>Phiếu #{{ saved.return_id }}<template v-if="saved.refund_amount > 0"> · {{ money(saved.refund_amount) }} · {{ refundStatusLabel(saved.refund_method) }}</template></p>
+        <p>Phiếu trả{{ saved.return_code ? ' ' + saved.return_code : '' }}<template v-if="saved.refund_amount > 0"> · {{ money(saved.refund_amount) }} · {{ refundStatusLabel(saved.refund_method) }}</template></p>
         <p>Tiền sản phẩm hoàn {{ money(saved.goods_refund_amount) }} · Phí vận chuyển hoàn {{ money(saved.shipping_refund_amount) }}</p>
         <button type="button" @click="emit('history',order)">Xem chi tiết sản phẩm đã trả</button>
       </div>
@@ -69,7 +69,7 @@ watch(()=>props.initialCode,value=>{if(value&&!busy.value){code.value=value;look
 .return-entry p { font-size: 12px; line-height: 1.7; color: var(--admin-muted); margin: 8px 0 14px; }
 .entry-lookup { display: flex; gap: 8px; max-width: 540px; }
 .entry-lookup > div { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding-inline: 10px; border: 1px solid var(--admin-line); border-radius: 8px; }
-.entry-lookup > div:focus-within { border-color: var(--admin-accent); box-shadow: 0 0 0 3px #d4001a0d; }
+.entry-lookup > div:focus-within { border-color: var(--admin-accent); box-shadow: 0 0 0 3px var(--admin-focus-ring); }
 .entry-lookup > div svg { flex-shrink: 0; color: var(--admin-muted); }
 .entry-lookup input { min-width: 0; width: 100%; border: 0; background: transparent; padding-block: 8px; font: inherit; font-size: 12px; }
 .entry-lookup > div input:focus-visible { outline: 0; }

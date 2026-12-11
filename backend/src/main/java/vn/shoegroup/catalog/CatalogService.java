@@ -15,13 +15,15 @@ import vn.shoegroup.api.Values;
 
 @Service
 public class CatalogService {
-    private record Catalog(String table, String id, String name, int max, String columns, String order, String extra) {}
+    private record Catalog(String table, String id, String name, String code, int max, String columns, String order, String extra) {
+        String codeProjection() { return code.isEmpty() ? "" : code + " as code,"; }
+    }
     private static final Map<String, Catalog> CATALOGS = Map.of(
-        "categories", new Catalog("Categories", "CategoryID", "CategoryName", 100, "Sport as sport", "Sport,CategoryName", "Sport"),
-        "brands", new Catalog("Brands", "BrandID", "BrandName", 100, "LogoURL as logo_url,SortOrder as sort_order", "ISNULL(SortOrder,999),BrandID", "LogoURL,SortOrder"),
-        "materials", new Catalog("Materials", "MaterialID", "MaterialName", 100, "", "MaterialID", ""),
-        "colors", new Catalog("Colors", "ColorID", "ColorName", 50, "ColorHex as hex,SortOrder as sort_order", "ISNULL(SortOrder,999),ColorID", "ColorHex,SortOrder"),
-        "sizes", new Catalog("Sizes", "SizeID", "SizeName", 20, "SizeStandard as standard,SortOrder as sort_order", "ISNULL(SortOrder,999),SizeID", "SizeStandard,SortOrder")
+        "categories", new Catalog("Categories", "CategoryID", "CategoryName", "CategoryCode", 100, "Sport as sport", "Sport,CategoryName", "Sport"),
+        "brands", new Catalog("Brands", "BrandID", "BrandName", "BrandCode", 100, "LogoURL as logo_url,SortOrder as sort_order", "ISNULL(SortOrder,999),BrandID", "LogoURL,SortOrder"),
+        "materials", new Catalog("Materials", "MaterialID", "MaterialName", "MaterialCode", 100, "", "MaterialID", ""),
+        "colors", new Catalog("Colors", "ColorID", "ColorName", "", 50, "ColorHex as hex,SortOrder as sort_order", "ISNULL(SortOrder,999),ColorID", "ColorHex,SortOrder"),
+        "sizes", new Catalog("Sizes", "SizeID", "SizeName", "", 20, "SizeStandard as standard,SortOrder as sort_order", "ISNULL(SortOrder,999),SizeID", "SizeStandard,SortOrder")
     );
     private final JdbcTemplate jdbc;
     public CatalogService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
@@ -30,7 +32,8 @@ public class CatalogService {
     }
     public List<Map<String, Object>> list(String type) {
         Catalog c = catalog(type);
-        return jdbc.queryForList("SELECT " + c.id + " as id," + c.name + " as name," + (c.columns.isEmpty() ? "" : c.columns + ",") + "IsActive as active FROM " + c.table + " ORDER BY " + c.order);
+        return jdbc.queryForList("SELECT " + c.id + " as id," + c.name + " as name," + c.codeProjection()
+            + (c.columns.isEmpty() ? "" : c.columns + ",") + "IsActive as active FROM " + c.table + " ORDER BY " + c.order);
     }
     @Transactional(isolation = Isolation.SERIALIZABLE)
     public Map<String, Object> save(String type, String id, Map<String, Object> body) {
@@ -39,13 +42,14 @@ public class CatalogService {
             .replaceAll("[\\p{javaWhitespace}\\p{Z}\\u200B\\uFEFF]+", " ").trim();
         if (name.isEmpty() || name.length() > c.max) throw new ApiException(400, "INVALID_CATALOG_NAME", "Tên không được để trống hoặc vượt quá " + c.max + " ký tự.");
         if (!type.equals("sizes")) {
-            var duplicates = jdbc.queryForList("SELECT " + c.id + " AS id,IsActive AS active FROM " + c.table
+            var duplicates = jdbc.queryForList("SELECT " + c.codeProjection() + "IsActive AS active FROM " + c.table
                 + " WITH(UPDLOCK,HOLDLOCK) WHERE CatalogNameKey=dbo.CatalogNameKey(?) COLLATE Vietnamese_100_CI_AS AND " + c.id + "<>?",
                 name,id==null?0:Values.integer(id,1,Integer.MAX_VALUE,null));
             if (!duplicates.isEmpty()) {
                 var duplicate=duplicates.get(0);
-                throw new ApiException(409,"DUPLICATE_CATALOG_NAME","Tên này đã tồn tại (#" + duplicate.get("id")
-                    + (Boolean.FALSE.equals(duplicate.get("active"))?", không hoạt động":"") + "). Hãy dùng bản ghi hiện có.");
+                String reference = duplicate.get("code") == null ? "" : " (" + duplicate.get("code") + ")";
+                String state = Boolean.FALSE.equals(duplicate.get("active")) ? " và đang ngừng hoạt động" : "";
+                throw new ApiException(409,"DUPLICATE_CATALOG_NAME","Tên này đã tồn tại" + reference + state + ". Hãy dùng bản ghi hiện có.");
             }
         }
         boolean active = Values.bool(body.get("active"), true);

@@ -51,6 +51,18 @@ async function main(){
     const catalog=ok(await request('/products'));const variant=catalog.find(p=>p.id===1).variants.find(v=>v.id===1);
     assert.equal(variant.size,'40');assert.equal(variant.standard,'EU');assert.equal(variant.color,'Black');assert.equal(variant.hex,'#000000');
   });
+  await check('customer bank confirmation is replayable and staff can confirm the order without recording another payment', async () => {
+    const { id, order } = await fixture({ bank: true, delivered: false });
+    assert.equal(order.PaymentStatus, 'Đã thanh toán');
+    assert.ok(order.PaymentConfirmedAt);
+    const reply = ok(await request(`/orders/${id}/payment`, 'PUT', { payment_status: 'Đã thanh toán' }, users[0]));
+    assert.equal(reply.payment_status, 'Đã thanh toán');
+    assert.equal(reply.unchanged, true);
+    assert.deepEqual((await state(id)).PaymentConfirmedAt, order.PaymentConfirmedAt);
+    await change(id, 'Đã xác nhận');
+    const payments = await rows(`SELECT Provider,Status FROM PaymentTransactions WHERE OrderID=${Number(id)}`);
+    assert.deepEqual(payments, [{ Provider: 'CUSTOMER_CONFIRMED', Status: 'SUCCESS' }]);
+  });
   await rows("INSERT Coupons(CouponCode,UsageLimit,UsedCount,ExpiryDate,IsActive,DiscountType,DiscountValue,MinOrderAmount,MaxDiscountAmount,StartDate,PerUserLimit) SELECT 'AUDIT-MANUAL',UsageLimit,0,ExpiryDate,IsActive,DiscountType,DiscountValue,MinOrderAmount,MaxDiscountAmount,StartDate,PerUserLimit FROM Coupons WHERE CouponCode='AUDIT-MULTI'");
   const manual=await fixture({two:true,coupon:'AUDIT-MANUAL'});let manualReceipt;
   const manualBody=(f,extra={})=>({request_key:randomUUID(),reason:'Đã thống nhất qua Zalo, cửa hàng kiểm nhận hàng trả thực tế.',confirm_received:true,confirm_paid:false,refund_shipping:false,items:f.lines.map((i,index)=>({order_detail_id:i.order_detail_id,quantity:index===0?2:1,damaged_quantity:index===0?1:0})),...extra});

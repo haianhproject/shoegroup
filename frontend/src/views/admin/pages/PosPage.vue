@@ -22,11 +22,11 @@ const qtyInputs = ref({})
 const posInitialized = ref(false)
 const closingCart = ref(null)
 const posControlsLocked = computed(() => !posInitialized.value || posCartBusy.value || posSubmitting.value || posPayModal.open || posConfirmModal.open || !!closingCart.value || !posCartReady.value)
-const activeInvoiceNumber = computed(() => posPendingCarts.value.findIndex(cart => String(cart.id) === String(posCartId.value)) + 1)
-async function requestCloseCart(cart, index) {
+const activeInvoiceCode = computed(() => posPendingCarts.value.find(cart => String(cart.id) === String(posCartId.value))?.code || '')
+async function requestCloseCart(cart) {
   if (posControlsLocked.value) return
   if (Number(cart.item_count) > 0 || (String(cart.id) === String(posCartId.value) && activePosOrder.value.cart.length)) {
-    closingCart.value = { id: cart.id, number: index + 1 }
+    closingCart.value = { id: cart.id, code: cart.code }
   } else await closePendingPosCart(cart.id)
 }
 function dismissCloseCart() {
@@ -80,9 +80,9 @@ onUnmounted(()=>clearInterval(cartRefresh))
 <template>
   <div class="fade-in pos-page">
     <div class="flex gap-2 mb-3 items-center" style="max-width:100%;overflow-x:auto;padding-bottom:6px" role="tablist" aria-label="Hóa đơn chờ">
-      <div v-for="(cart, index) in posPendingCarts" :key="cart.id" class="pos-pending-tab" :class="{ 'is-active': cart.id===posCartId }" role="presentation">
-        <button type="button" role="tab" :aria-selected="cart.id===posCartId" :disabled="posControlsLocked" @click="switchPosCart(cart.id)" class="pos-pending-label">Hóa đơn #{{ index + 1 }}</button>
-        <button type="button" class="pos-pending-close" :aria-label="`Xóa hóa đơn #${index + 1}`" :title="`Xóa hóa đơn #${index + 1}`" :disabled="posControlsLocked" @click="requestCloseCart(cart, index)">
+      <div v-for="cart in posPendingCarts" :key="cart.id" class="pos-pending-tab" :class="{ 'is-active': cart.id===posCartId }" role="presentation">
+        <button type="button" role="tab" :aria-selected="cart.id===posCartId" :disabled="posControlsLocked" @click="switchPosCart(cart.id)" class="pos-pending-label">Phiếu {{ cart.code }}</button>
+        <button type="button" class="pos-pending-close" :aria-label="`Xóa phiếu chờ ${cart.code}`" :title="`Xóa phiếu chờ ${cart.code}`" :disabled="posControlsLocked" @click="requestCloseCart(cart)">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
         </button>
       </div>
@@ -205,7 +205,7 @@ onUnmounted(()=>clearInterval(cartRefresh))
       <div class="pos-checkout">
         <div class="bg-white rounded-1 shadow-sm p-4">
           <div class="pos-current-title-row">
-            <h2 class="pos-current-code" :title="'Mã đơn #' + activePosOrder.code">#{{ activePosOrder.code }}</h2>
+            <h2 class="pos-current-code">{{ activeInvoiceCode || 'Phiếu chờ' }}</h2>
             <div class="pos-current-actions">
               <button
                 v-if="posInvoiceModal.orderId"
@@ -281,7 +281,7 @@ onUnmounted(()=>clearInterval(cartRefresh))
     <div v-if="posConfirmModal.open" class="custom-modal-overlay" @click.self="posConfirmModal.open=false">
       <div v-dialog-focus="() => { posConfirmModal.open = false }" class="custom-modal-box p-4" role="dialog" aria-modal="true" aria-label="Xác nhận thanh toán" style="max-width:420px">
         <h6 class="font-bold mb-3">Xác nhận thanh toán</h6>
-        <p>Bạn có muốn thanh toán hóa đơn #{{ activeInvoiceNumber }} không?</p>
+        <p>Bạn có muốn thanh toán phiếu {{ activeInvoiceCode }} không?</p>
         <p class="font-bold">{{ formatPrice(posGrandTotal) }} · {{ activePosOrder.payment_method }}</p>
         <p v-if="activePosOrder.payment_method==='Tiền mặt'">Khách đưa {{ formatPrice(activePosOrder.cash_given) }} · Trả lại {{ formatPrice(posChange) }}</p>
         <div class="flex justify-end gap-2 mt-3"><button type="button" class="btn btn-light border" @click="posConfirmModal.open=false">Quay lại</button><button type="button" class="btn btn-dark" @click="confirmPosCheckout" :disabled="posSubmitting">Xác nhận</button></div>
@@ -291,7 +291,7 @@ onUnmounted(()=>clearInterval(cartRefresh))
     <!-- MODAL QR chuyển khoản tại quầy (hiện 1 lần khi bấm thanh toán) -->
     <div v-if="closingCart" class="custom-modal-overlay" @click.self="dismissCloseCart()">
       <div v-dialog-focus="dismissCloseCart" class="custom-modal-box p-4" role="dialog" aria-modal="true" aria-labelledby="pos-close-title" style="max-width:420px">
-        <h6 id="pos-close-title" class="font-bold mb-3">Xóa hóa đơn #{{ closingCart.number }}?</h6>
+        <h6 id="pos-close-title" class="font-bold mb-3">Xóa phiếu chờ {{ closingCart.code }}?</h6>
         <p class="text-sm text-gray-600 mb-4">Các sản phẩm đang giữ sẽ được trả lại tồn kho. Thông tin nhập cho hóa đơn này sẽ được xóa.</p>
         <div class="flex justify-end gap-2">
           <button type="button" class="btn btn-light border" :disabled="posCartBusy" @click="dismissCloseCart()">Giữ hóa đơn</button>
@@ -355,7 +355,7 @@ onUnmounted(()=>clearInterval(cartRefresh))
                 <i class="icon icon-check-circle-fill" style="font-size:1.75rem;"></i>
               </div>
               <h6 class="font-bold text-gray-900 mb-0">Thanh toán thành công!</h6>
-              <p class="text-gray-600 text-sm mb-0">Mã đơn <strong class="text-gray-900">#{{ posInvoiceModal.orderId }}</strong></p>
+              <p v-if="posInvoiceModal.code" class="text-gray-600 text-sm mb-0">Mã đơn <strong class="admin-record-code">{{ posInvoiceModal.code }}</strong></p>
               <p v-if="posInvoiceCompletedAt" class="text-gray-600 text-sm mt-1 mb-0">
                 Hoàn tất lúc <time :datetime="posInvoiceCompletedAt">{{ formatDate(posInvoiceCompletedAt) }}</time>
               </p>
@@ -383,26 +383,26 @@ onUnmounted(()=>clearInterval(cartRefresh))
 
             <!-- Danh sách sản phẩm -->
             <div class="text-gray-600 uppercase mb-2" style="font-size:0.68rem;letter-spacing:0.5px;">Chi tiết sản phẩm</div>
-            <div class="border rounded-2 mb-3 pos-invoice-products">
-              <table class="w-full text-sm">
+            <div class="table-responsive border rounded-2 mb-3" tabindex="0" role="region" aria-label="Sản phẩm trên hóa đơn">
+              <table class="table pos-invoice-table">
                 <thead>
                   <tr class="bg-gray-100 text-gray-600 border-b" style="font-size:0.75rem;">
-                    <th class="py-2 px-3 text-start">Sản phẩm</th>
-                    <th class="py-2 px-2 text-center" style="width:48px;">SL</th>
-                    <th class="py-2 px-3 text-end" style="width:90px;">Đơn giá</th>
-                    <th class="py-2 px-3 text-end" style="width:100px;">Thành tiền</th>
+                    <th scope="col">Sản phẩm</th>
+                    <th scope="col" class="text-center">SL</th>
+                    <th scope="col" class="text-end">Đơn giá</th>
+                    <th scope="col" class="text-end">Thành tiền</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr v-for="(item, i) in posInvoiceModal.items" :key="i" class="border-b last:border-b-0">
-                    <td class="py-2 px-3">
+                    <td>
                       <div class="font-medium text-gray-900 leading-snug">{{ item.name }}</div>
                       <div class="text-xs text-gray-600" aria-label="Mã biến thể">{{ item.sku || '—' }}</div>
                       <div class="text-gray-600" style="font-size:0.72rem;">{{ [item.color, item.size ? 'Size ' + item.size : ''].filter(Boolean).join(' · ') }}</div>
                     </td>
-                    <td class="py-2 px-2 text-center text-gray-700">{{ item.quantity }}</td>
-                    <td class="py-2 px-3 text-end text-gray-700">{{ formatPrice(item.price) }}</td>
-                    <td class="py-2 px-3 text-end font-medium text-gray-900">{{ formatPrice(item.price * item.quantity) }}</td>
+                    <td class="text-center text-gray-700">{{ item.quantity }}</td>
+                    <td class="text-end text-gray-700">{{ formatPrice(item.price) }}</td>
+                    <td class="text-end font-medium text-gray-900">{{ formatPrice(item.price * item.quantity) }}</td>
                   </tr>
                 </tbody>
               </table>
@@ -446,13 +446,15 @@ onUnmounted(()=>clearInterval(cartRefresh))
 </template>
 
 <style scoped>
-.pos-pending-tab { display: inline-flex; flex: 0 0 auto; align-items: center; border: 1px solid #e2e8f0; border-radius: 9px; background: #fff; color: #334155; overflow: hidden; }
-.pos-pending-tab.is-active { border-color: #dc0025; background: #dc0025; color: #fff; box-shadow: 0 3px 9px #dc002518; }
+.pos-invoice-table { min-width: 330px; }
+.pos-invoice-table td { overflow-wrap: anywhere; }
+.pos-pending-tab { display: inline-flex; flex: 0 0 auto; align-items: center; border: 1px solid var(--admin-line); border-radius: 9px; background: #fff; color: var(--admin-muted); overflow: hidden; }
+.pos-pending-tab.is-active { border-color: var(--admin-accent-line); background: var(--admin-accent-soft); color: var(--admin-accent-dark); }
 .pos-pending-label, .pos-pending-close { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; border: 0; background: transparent; color: inherit; cursor: pointer; }
 .pos-pending-label { padding: 7px 4px 7px 12px; font-size: 13px; font-weight: 650; white-space: nowrap; }
 .pos-pending-close { width: 32px; margin: 2px; min-height: 32px; border-radius: 6px; opacity: .75; }
-.pos-pending-close:hover { background: #0f172a0d; opacity: 1; }
-.is-active .pos-pending-close:hover { background: #ffffff26; }
+.pos-pending-close:hover:not(:disabled) { background: var(--admin-canvas); opacity: 1; }
+.pos-pending-tab.is-active .pos-pending-close:hover:not(:disabled) { background: var(--admin-accent-line); }
 .pos-pending-label:focus-visible, .pos-pending-close:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
 .pos-pending-label:disabled, .pos-pending-close:disabled { cursor: not-allowed; opacity: .55; }
 .pos-cash-hint { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; margin-top: 6px; color: #64748b; font-size: 11px; line-height: 1.5; }

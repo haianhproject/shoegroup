@@ -18,7 +18,6 @@ const router = useRouter()
 const route = useRoute()
 const isOpen = computed(() => cartState.isDrawerOpen)
 
-let stockPollTimer = null
 let lastUnavailableSignature = ''
 
 const close = () => hideDrawer()
@@ -46,27 +45,26 @@ const checkCartStock = async ({ announceCurrent = false } = {}) => {
 
 const onVisible = () => { if (document.visibilityState === 'visible' && isOpen.value) checkCartStock() }
 
-watch(isOpen, async (open) => {
-  if (open) {
-    await checkCartStock({ announceCurrent: true })
-    stockPollTimer = window.setInterval(() => checkCartStock(), 30000)
-    document.addEventListener('visibilitychange', onVisible)
-    window.addEventListener('focus', onVisible)
-    fetchSuggestions()
-  } else {
+watch(isOpen, async (open, _, onCleanup) => {
+  if (!open) return
+  let active = true
+  let stockPollTimer
+  onCleanup(() => {
+    active = false
     if (stockPollTimer) window.clearInterval(stockPollTimer)
-    stockPollTimer = null
     document.removeEventListener('visibilitychange', onVisible)
     window.removeEventListener('focus', onVisible)
-  }
+  })
+
+  await checkCartStock({ announceCurrent: true })
+  if (!active || !isOpen.value) return
+  stockPollTimer = window.setInterval(() => checkCartStock(), 30000)
+  document.addEventListener('visibilitychange', onVisible)
+  window.addEventListener('focus', onVisible)
+  fetchSuggestions()
 })
 
-onUnmounted(() => {
-  hideDrawer()
-  if (stockPollTimer) window.clearInterval(stockPollTimer)
-  document.removeEventListener('visibilitychange', onVisible)
-  window.removeEventListener('focus', onVisible)
-})
+onUnmounted(hideDrawer)
 
 const goCheckout = async () => {
   const stockResult = await checkCartStock({ announceCurrent: true })

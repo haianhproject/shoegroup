@@ -25,7 +25,7 @@ const statusData = computed(buildOrderStatusData)
 let trendChart = null, statusChart = null
 const chartFont = { family: "'Be Vietnam Pro', sans-serif", size: 11 }
 
-function renderTrend() {
+function renderTrend(theme) {
   if (!trendCanvas.value) return
   const { labels, data } = buildTrendData()
   if (trendChart) trendChart.destroy()
@@ -34,7 +34,7 @@ function renderTrend() {
     data: {
       labels: labels.map(periodLabel),
       datasets: [
-        { label: 'Đơn hàng', data, backgroundColor: '#253047', hoverBackgroundColor: '#d4001a', borderRadius: 5, maxBarThickness: 36 },
+        { label: 'Đơn hàng', data, backgroundColor: theme.bar, hoverBackgroundColor: theme.accent, borderRadius: 5, maxBarThickness: 36 },
       ]
     },
     options: {
@@ -42,17 +42,17 @@ function renderTrend() {
       interaction: { intersect: false, mode: 'index' },
       plugins: {
         legend: { display: false },
-        tooltip: { backgroundColor: '#0E0E0E', padding: 12, cornerRadius: 8, titleFont: chartFont, bodyFont: chartFont }
+        tooltip: theme.tooltip
       },
       scales: {
-        x: { grid: { display: false }, border: { display: false }, ticks: { color: '#667085', font: chartFont, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 } },
-        y: { beginAtZero: true, border: { display: false }, grid: { color: '#f0f0f2' }, ticks: { precision: 0, color: '#777', font: chartFont, padding: 8 } }
+        x: { grid: { display: false }, border: { display: false }, ticks: { color: theme.muted, font: chartFont, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 } },
+        y: { beginAtZero: true, border: { display: false }, grid: { color: theme.line }, ticks: { precision: 0, color: theme.muted, font: chartFont, padding: 8 } }
       }
     }
   })
 }
 
-function renderStatus() {
+function renderStatus(tooltip) {
   if (!statusCanvas.value) return
   const { labels, data, colors } = statusData.value
   if (statusChart) statusChart.destroy()
@@ -63,13 +63,37 @@ function renderStatus() {
       responsive: true, maintainAspectRatio: false, animation: false, cutout: '72%',
       plugins: {
         legend: { display: false },
-        tooltip: { backgroundColor: '#0E0E0E', padding: 10, cornerRadius: 8, titleFont: chartFont, bodyFont: chartFont }
+        tooltip
       }
     }
   })
 }
 
-function renderAll() { renderTrend(); renderStatus() }
+function renderAll() {
+  const canvas = trendCanvas.value || statusCanvas.value
+  if (!canvas) return
+  const style = getComputedStyle(canvas)
+  const line = style.getPropertyValue('--admin-line').trim()
+  const tooltip = {
+    backgroundColor: '#fff',
+    titleColor: style.color,
+    bodyColor: style.color,
+    borderColor: line,
+    borderWidth: 1,
+    padding: 11,
+    cornerRadius: 8,
+    titleFont: chartFont,
+    bodyFont: chartFont,
+  }
+  renderTrend({
+    line,
+    tooltip,
+    muted: style.getPropertyValue('--admin-muted').trim(),
+    accent: style.getPropertyValue('--admin-accent').trim(),
+    bar: style.getPropertyValue('--overview-bar-color').trim(),
+  })
+  renderStatus(tooltip)
+}
 watch([dateRange, trendMode, isLoading, ordersInRange], () => nextTick(renderAll), { deep: true })
 onMounted(() => nextTick(renderAll))
 onBeforeUnmount(() => { [trendChart, statusChart].forEach(chart => chart?.destroy()) })
@@ -100,7 +124,7 @@ onBeforeUnmount(() => { [trendChart, statusChart].forEach(chart => chart?.destro
     <p v-if="ordersLoadError" class="overview-data-error" role="alert">{{ ordersLoadError }} <button type="button" :disabled="refreshing" @click="reloadOrders">{{ refreshing ? 'Đang tải…' : 'Thử tải lại' }}</button></p>
 
     <section class="overview-stats" aria-label="Chỉ số tổng quan">
-      <article class="overview-stat">
+      <article class="overview-stat overview-stat-orders">
         <div class="overview-stat-heading"><span title="Gồm mọi trạng thái, kể cả đơn hủy và đơn trả hàng">Tổng đơn đã tạo trong kỳ</span><span class="overview-stat-icon"><AdminIcon name="collection" /></span></div>
         <strong class="overview-stat-value">{{ statOrders }} <span class="overview-stat-unit">đơn</span></strong>
       </article>
@@ -213,9 +237,9 @@ onBeforeUnmount(() => { [trendChart, statusChart].forEach(chart => chart?.destro
 </template>
 
 <style scoped>
-.overview { display: flex; flex-direction: column; gap: 20px; color: var(--admin-ink); font-family: 'Be Vietnam Pro', sans-serif; }
+.overview { --overview-bar-color: #5299cc; display: flex; flex-direction: column; gap: 20px; color: var(--admin-ink); font-family: 'Be Vietnam Pro', sans-serif; }
 .overview button, .overview input, .overview select { font: inherit; }
-.overview-data-error { padding: 12px; border: 1px solid #fecaca; border-radius: 8px; color: #991b1b; font-size: 12px; }
+.overview-data-error { padding: 12px; border: 1px solid var(--admin-danger-line); border-radius: 8px; background: var(--admin-danger-soft); color: var(--admin-danger-dark); font-size: 12px; }
 .overview-data-error button { margin-left: 8px; text-decoration: underline; }
 .overview-channel-total { display: block; margin: -5px 0 18px; font-size: 20px; font-variant-numeric: tabular-nums; }
 .overview-product-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 20px; }
@@ -223,36 +247,37 @@ onBeforeUnmount(() => { [trendChart, statusChart].forEach(chart => chart?.destro
 .overview-product-filters input, .overview-product-filters select { min-width: 120px; padding: 8px 10px; border: 1px solid #dedee3; border-radius: 6px; background: #fff; }
 .overview :deep(svg) { width: 18px; height: 18px; flex-shrink: 0; }
 .overview button { cursor: pointer; }
-.overview button:focus-visible, .overview input:focus-visible { outline: 3px solid #d4001a40; outline-offset: 3px; }
+.overview button:focus-visible, .overview input:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: 3px; }
 .overview > .overview-intro { margin-bottom: 0; }
 .overview-export { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 12px 17px; border: 1px solid var(--admin-accent); border-radius: var(--admin-radius-control); background: var(--admin-accent); color: white; font-size: 12px !important; font-weight: 600 !important; transition: background .18s; }
 .overview-export:hover { background: var(--admin-accent-dark); }
 .overview-filters { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .overview-segments { display: flex; align-items: center; gap: 3px; padding: 4px; border: 1px solid var(--admin-line); border-radius: 9px; background: #fff; }
-.overview-segments button { flex-shrink: 0; padding: 9px 15px; border: 0; border-radius: 6px; background: transparent; color: #72727c; font-size: 11px; font-weight: 500; white-space: nowrap; transition: color .15s, background .15s; }
-.overview-segments button:hover { color: #0e0e0e; background: #ffffff80; }
-.overview-segments button.is-active { color: var(--admin-accent); background: var(--admin-accent-soft); box-shadow: 0 1px 3px #d4001a08; font-weight: 600; }
+.overview-segments button { flex-shrink: 0; padding: 9px 15px; border: 0; border-radius: 6px; background: transparent; color: var(--admin-muted); font-size: 11px; font-weight: 500; white-space: nowrap; transition: color .15s, background .15s; }
+.overview-segments button:hover { color: var(--admin-accent-dark); background: var(--admin-canvas); }
+.overview-segments button.is-active { color: var(--admin-accent-dark); background: var(--admin-accent-soft); font-weight: 600; }
 .overview-custom-range { display: flex; align-items: end; gap: 14px; padding: 16px 20px; border: 1px solid #e7e7eb; border-radius: 10px; background: #fff; }
 .overview-custom-range label { display: block; margin-bottom: 7px; color: #61616b; font-size: 11px; font-weight: 500; }
 .overview-custom-range input { min-width: 170px; padding: 9px 12px; border: 1px solid #dedee3; border-radius: 6px; background: white; color: #222; font-size: 12px; }
 .overview-date-divider { padding-bottom: 9px; color: #999; }
 .overview-loading { margin: -10px 0; color: #777780; font-size: 12px; }
 .overview-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.overview-stat { min-width: 0; padding: 22px; border: 1px solid var(--admin-line); border-radius: var(--admin-radius-panel); background: #fff; box-shadow: 0 4px 20px #0f172a09; }
-.overview-stat-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #64646e; font-size: 11px; font-weight: 500; }
-.overview-stat-icon { display: inline-flex; flex-shrink: 0; width: 34px; height: 34px; align-items: center; justify-content: center; border-radius: 8px; background: #f5f5f7; color: #393940; font-size: 15px; }
+.overview-stat { min-width: 0; padding: 22px; border: 1px solid var(--admin-line); border-radius: var(--admin-radius-panel); background: #fff; box-shadow: 0 4px 20px rgb(32 54 76 / 5%); }
+.overview-stat-orders { background: linear-gradient(110deg, #fffdf8 10%, #fff4df 100%); border-color: var(--admin-gold-line); }
+.overview-stat-revenue { background: linear-gradient(110deg, #f5fbff 10%, #e3f0fd 100%); border-color: var(--admin-accent-line); }
+.overview-stat-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--admin-ink); font-size: 12px; font-weight: 500; }
+.overview-stat-icon { display: inline-flex; flex-shrink: 0; width: 36px; height: 36px; align-items: center; justify-content: center; border-radius: 9px; background: var(--admin-accent-soft); color: var(--admin-accent); font-size: 15px; }
+.overview-stat-orders .overview-stat-icon { background: var(--admin-gold-soft); color: var(--admin-gold-ink); }
+.overview-stat-revenue .overview-stat-icon { border: 1px solid var(--admin-accent-line); background: #f6fbff; }
 .overview-stat-value { display: block; margin-top: 14px; font-size: 31px; line-height: 1.25; font-weight: 700; letter-spacing: -.055em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .overview-stat-unit { color: var(--admin-muted); font-size: 14px; font-weight: 550; letter-spacing: 0; }
-.overview-revenue-period { margin: 8px 0 0; font-size: 11px; color: #e2e8f0; line-height: 1.6; }
-.overview-stat-revenue { background: radial-gradient(ellipse at 100% 0, #d4001a35, transparent 65%), var(--admin-ink); border-color: var(--admin-ink); color: #fff; }
-.overview-stat-revenue .overview-stat-heading { color: #d4d4d8; }
-.overview-stat-revenue .overview-stat-icon { background: #ffffff12; color: #fff; }
-.overview-currency { font-size: clamp(21px, 1.85vw, 29px); line-height: 1.48; letter-spacing: -.05em; }
+.overview-revenue-period { margin: 8px 0 0; font-size: 11px; color: var(--admin-muted); line-height: 1.6; }
+.overview-currency { color: var(--admin-accent-dark); font-size: clamp(21px, 1.85vw, 29px); line-height: 1.48; letter-spacing: -.05em; }
 .overview-chart-grid { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr); gap: 20px; }
-.overview-panel { min-width: 0; overflow: hidden; padding: 23px; border: 1px solid var(--admin-line); border-radius: var(--admin-radius-panel); background: #fff; box-shadow: 0 4px 20px #0f172a09; }
+.overview-panel { min-width: 0; overflow: hidden; padding: var(--admin-table-edge); border: 1px solid var(--admin-line); border-radius: var(--admin-radius-panel); background: #fff; box-shadow: 0 4px 20px rgb(32 54 76 / 5%); }
 .overview-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
-.overview-panel-heading h2 { margin: 0; color: #0e0e0e; font-size: 14px; font-weight: 650; letter-spacing: -.025em; line-height: 1.55; }
-.overview-segments-small { gap: 0; padding: 3px; border-color: #eeeef1; background: #f5f5f7; }
+.overview-panel-heading h2 { margin: 0; color: var(--admin-ink); font-size: 14px; font-weight: 650; letter-spacing: -.025em; line-height: 1.55; }
+.overview-segments-small { gap: 0; padding: 3px; background: var(--admin-canvas); }
 .overview-segments-small button { padding: 6px 11px; font-size: 10px; }
 .overview-chart { position: relative; min-width: 0; }
 .overview-trend-chart { height: 285px; }
@@ -267,7 +292,7 @@ onBeforeUnmount(() => { [trendChart, statusChart].forEach(chart => chart?.destro
 .overview-chart-empty strong { color: #5e5e69; font-size: 12px; font-weight: 500; }
 .overview-empty-ring { width: 90px; height: 90px; margin-bottom: 12px; border: 13px solid #f0f0f3; border-radius: 50%; }
 .overview-average { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 19px; padding-top: 17px; border-top: 1px solid #efeff2; }
-.overview-average span { color: #82828d; font-size: 10px; }
+.overview-average span { color: var(--admin-muted); font-size: 10px; }
 .overview-average strong { font-size: 15px; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
 .overview-payment-channels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 25px; }
 .overview-payment-channel + .overview-payment-channel { padding-left: 25px; border-left: 1px solid #ececf0; }
@@ -275,27 +300,27 @@ onBeforeUnmount(() => { [trendChart, statusChart].forEach(chart => chart?.destro
 .overview-payment-channel h3 :deep(svg) { color: #95959f; font-size: 15px; }
 .overview-payment-channel dl { display: flex; flex-direction: column; gap: 15px; margin: 0; }
 .overview-payment-channel dl > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 7px; }
-.overview-payment-channel dt { color: #8b8b95; font-size: 10px; font-weight: 400; }
+.overview-payment-channel dt { color: var(--admin-muted); font-size: 10px; font-weight: 400; }
 .overview-payment-channel dd { margin: 0; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .overview-products-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .overview-neutral-tag { flex-shrink: 0; padding: 5px 8px; border: 1px solid #e9e9ed; border-radius: 5px; background: #fafafa; color: #777780; font-size: 9px; }
-.overview-table-wrap { overflow-x: auto; margin: 0 -23px -23px; }
+.overview-table-wrap { overflow-x: auto; overscroll-behavior-x: contain; margin: 0 calc(-1 * var(--admin-table-edge)) calc(-1 * var(--admin-table-edge)); }
 .overview-table-scroll { max-height: 350px; scrollbar-width: thin; scrollbar-color: #d9d9df transparent; }
 .overview-table { width: 100%; border-collapse: collapse; font-size: 11px; }
-.overview-table th { position: sticky; top: 0; z-index: 1; padding: 12px 13px; border-top: 1px solid var(--admin-line); border-bottom: 1px solid var(--admin-line); background: var(--admin-canvas); color: var(--admin-muted); font-size: 11px; font-weight: 600; text-align: left; white-space: nowrap; }
-.overview-table td { padding: 13px; border-bottom: 1px solid #f0f0f3; color: #43434e; vertical-align: middle; }
-.overview-table th:first-child, .overview-table td:first-child { padding-left: 23px; }
-.overview-table th:last-child, .overview-table td:last-child { padding-right: 23px; }
+.overview-table th { position: sticky; top: 0; z-index: 1; padding: 12px var(--admin-table-cell); border-top: 1px solid var(--admin-line); border-bottom: 1px solid var(--admin-line); background: var(--admin-canvas); color: var(--admin-muted); font-size: 11px; font-weight: 600; text-align: left; white-space: nowrap; }
+.overview-table td { padding: 12px var(--admin-table-cell); border-bottom: 1px solid var(--admin-line); color: #43434e; vertical-align: middle; }
+.overview-table :is(th, td):first-child { padding-inline-start: var(--admin-table-edge); }
+.overview-table :is(th, td):last-child { padding-inline-end: var(--admin-table-edge); }
 .overview-table tbody tr:last-child td { border-bottom: 0; }
 .overview-table tbody tr:hover { background: #fcfcfd; }
 .overview-table .overview-align-right { text-align: right; }
 .overview-rank { display: inline-flex; align-items: center; justify-content: center; width: 27px; height: 27px; border-radius: 6px; background: #f4f4f6; color: #92929c; font-size: 10px; font-weight: 600; }
-.overview-rank.is-first { background: var(--admin-accent); color: #fff; }
+.overview-rank.is-first { background: var(--admin-gold-soft); color: var(--admin-gold-ink); }
 .overview-product-name { min-width: 125px; max-width: 200px; font-weight: 500; line-height: 1.65; }
 .overview-table .overview-muted { color: #92929c; }
 .overview-table .overview-quantity { color: #17171d; font-weight: 650; font-variant-numeric: tabular-nums; }
 .overview-stock-count { display: inline-flex; align-items: center; justify-content: center; min-width: 21px; min-height: 21px; margin-left: 7px; padding: 2px 6px; border-radius: 5px; background: #f1f1f4; color: #85858e; font-size: 10px; vertical-align: middle; }
-.overview-stock-count.has-alert { background: #fff0f2; color: #d4001a; }
+.overview-stock-count.has-alert { background: var(--admin-warning-soft); color: var(--admin-warning); }
 .overview-stock-label { display: inline-block; padding: 4px 7px; border: 1px solid #f5d8dd; border-radius: 5px; background: #fff5f6; color: #c90019; font-size: 9px; font-weight: 500; white-space: nowrap; }
 .overview-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; min-height: 164px; padding: 20px 6px; text-align: center; }
 .overview-empty > :deep(svg) { display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; padding: 11px; margin-bottom: 3px; border-radius: 11px; background: #f6f6f8; color: #adadb6; font-size: 19px; }
@@ -335,14 +360,10 @@ onBeforeUnmount(() => { [trendChart, statusChart].forEach(chart => chart?.destro
   .overview-stat-value { margin-top: 10px; font-size: 27px; }
   .overview-currency { font-size: 20px; line-height: 1.65; }
   .overview-revenue-period { font-size: 10px; }
-  .overview-panel { padding: 18px; }
   .overview-panel-heading { gap: 10px; margin-bottom: 17px; }
   .overview-panel-heading h2 { font-size: 13px; }
   .overview-segments-small button { padding: 6px 9px; font-size: 9px; }
   .overview-trend-chart { height: 240px; }
-  .overview-table-wrap { margin: 0 -18px -18px; }
-  .overview-table th:first-child, .overview-table td:first-child { padding-left: 18px; }
-  .overview-table th:last-child, .overview-table td:last-child { padding-right: 18px; }
   .overview-table td { font-size: 10px; }
   .overview-payment-channel dl > div { align-items: flex-start; flex-direction: column; gap: 5px; }
   .overview-payment-channel dd { font-size: 11px; }

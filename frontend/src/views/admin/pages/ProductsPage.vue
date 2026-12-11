@@ -9,6 +9,9 @@ import { computed } from "vue";
 import {
   productSearch,
   filterCategory,
+  filterProductState,
+  formatProductCode,
+  productNameLimit,
   db,
   activeProductCount,
   openProductForm,
@@ -46,11 +49,13 @@ import {
 } from "../adminStore";
 
 const featuredProductCount = computed(() => db.products.filter((p) => p.is_featured).length);
+const hasProductFilters = computed(() => Boolean(productSearch.value || filterCategory.value || filterProductState.value));
 const productImagePlaceholder = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="12" fill="#f3f3f4"/><rect x="48" y="49" width="64" height="62" rx="8" fill="none" stroke="#b6b6bb" stroke-width="3"/><circle cx="68" cy="69" r="7" fill="#b6b6bb"/><path d="m50 99 23-23 15 15 9-9 14 17" fill="none" stroke="#b6b6bb" stroke-width="3" stroke-linejoin="round"/></svg>')}`;
 
 function resetProductFilters() {
   productSearch.value = "";
   filterCategory.value = "";
+  filterProductState.value = "";
 }
 
 function onProductImageError(event) {
@@ -71,34 +76,45 @@ function onProductImageError(event) {
 
     <section class="admin-list" aria-label="Danh sách sản phẩm">
       <div class="admin-list-toolbar">
-        <AdminSearch v-model="productSearch" label="Tìm sản phẩm" placeholder="Tìm theo mã hoặc tên sản phẩm" />
+        <AdminSearch v-model="productSearch" label="Tìm sản phẩm" placeholder="Tìm mã sản phẩm, SKU hoặc tên giày" />
         <select v-model="filterCategory" class="sg-input admin-list-filter" aria-label="Lọc sản phẩm theo danh mục">
           <option value="">Tất cả bộ môn</option>
           <option v-for="c in activeCategories" :key="c.id" :value="c.id" v-text="c.name"></option>
         </select>
-        <button v-if="productSearch || filterCategory" @click="resetProductFilters" type="button" class="admin-list-reset">Xóa bộ lọc</button>
+        <select v-model="filterProductState" class="sg-input admin-list-filter" aria-label="Lọc theo tồn kho và trạng thái">
+          <option value="">Tất cả trạng thái</option>
+          <option value="available">Đang có hàng</option>
+          <option value="low">Sắp hết hàng</option>
+          <option value="out">Hết hàng</option>
+          <option value="inactive">Ngừng hoạt động</option>
+        </select>
+        <button v-if="hasProductFilters" @click="resetProductFilters" type="button" class="admin-list-reset">Xóa bộ lọc</button>
         <p class="admin-list-counts" role="status">
           <span><strong>{{ filteredProducts.length }}<span v-if="filteredProducts.length !== db.products.length"> / {{ db.products.length }}</span></strong> sản phẩm</span>
           <span><strong>{{ activeProductCount }}</strong> hoạt động</span>
           <span><strong>{{ featuredProductCount }}</strong> nổi bật</span>
         </p>
       </div>
-      <div class="table-responsive products-table-scroll" tabindex="0" role="region" aria-label="Bảng sản phẩm, có thể cuộn ngang">
-        <table class="table align-middle mb-0 products-table admin-catalog-table" :class="{ 'is-empty': !filteredProducts.length }">
+      <div class="table-responsive" tabindex="0" role="region" aria-label="Bảng sản phẩm, có thể cuộn ngang">
+        <table class="table products-table admin-data-table admin-catalog-table" :class="{ 'is-empty': !filteredProducts.length }">
+          <colgroup v-if="filteredProducts.length">
+            <col class="admin-col-code"><col class="admin-col-image"><col><col class="product-col-price">
+            <col class="product-col-stock"><col class="admin-col-status"><col class="admin-col-actions">
+          </colgroup>
           <thead v-if="filteredProducts.length">
             <tr>
               <th scope="col">Mã sản phẩm</th>
               <th scope="col">Hình ảnh</th>
-              <th scope="col">Tên giày</th>
+              <th scope="col">Tên sản phẩm</th>
               <th scope="col">Khoảng giá</th>
               <th scope="col" class="text-center">Tồn kho</th>
-              <th scope="col" class="text-center">Trạng thái</th>
-              <th scope="col" class="text-end">Thao tác</th>
+              <th scope="col">Trạng thái</th>
+              <th scope="col">Thao tác</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="p in filteredProducts" :key="p.id">
-              <td class="products-id">#{{ p.id }}</td>
+              <td class="products-id"><span class="admin-record-code">{{ p.code || formatProductCode(p.id) }}</span></td>
               <td>
                 <img :src="p.image_url || productImagePlaceholder" :alt="p.name" class="products-thumbnail" loading="lazy" @error="onProductImageError" />
               </td>
@@ -120,13 +136,13 @@ function onProductImageError(event) {
                   <span v-if="productStockTotal(p.id) <= LOW_STOCK_THRESHOLD" class="products-stock-note">{{ productStockTotal(p.id) <= 0 ? 'Hết hàng' : 'Sắp hết' }}</span>
                 </div>
               </td>
-              <td class="text-center">
+              <td>
                 <ActivityStatus :active="p.active" />
               </td>
               <td>
-                <div class="products-actions">
-                  <button @click="openProductDetail(p)" type="button" class="products-action products-action-view" :aria-label="'Xem chi tiết ' + p.name" title="Xem chi tiết sản phẩm"><i class="icon icon-eye" aria-hidden="true"></i></button>
-                  <button v-if="canManageProducts" @click="openProductForm(p)" type="button" class="products-action" :aria-label="'Chỉnh sửa ' + p.name" title="Chỉnh sửa sản phẩm"><i class="icon icon-pencil" aria-hidden="true"></i></button>
+                <div class="admin-row-actions">
+                  <button @click="openProductDetail(p)" type="button" :aria-label="'Xem chi tiết ' + p.name" title="Xem chi tiết sản phẩm"><i class="icon icon-eye" aria-hidden="true"></i></button>
+                  <button v-if="canManageProducts" @click="openProductForm(p)" type="button" :aria-label="'Chỉnh sửa ' + p.name" title="Chỉnh sửa sản phẩm"><i class="icon icon-pencil" aria-hidden="true"></i></button>
                   <input v-if="canManageProducts" type="checkbox" role="switch" :checked="p.active" @change="toggleProductStatus(p,$event)" :aria-label="'Trạng thái '+p.name" :title="p.active?'Ngừng hoạt động':'Bật hoạt động'">
                 </div>
               </td>
@@ -135,10 +151,10 @@ function onProductImageError(event) {
               <td colspan="7">
                 <div class="products-empty">
                   <span class="products-empty-icon"><i class="icon icon-box-seam" aria-hidden="true"></i></span>
-                  <h2>{{ productSearch || filterCategory ? 'Không tìm thấy sản phẩm' : 'Danh mục đang trống' }}</h2>
-                  <p>{{ productSearch || filterCategory ? 'Thử từ khóa khác hoặc xóa bộ lọc để xem thêm sản phẩm.' : 'Thêm sản phẩm đầu tiên để bắt đầu quản lý cửa hàng.' }}</p>
-                  <button v-if="productSearch || filterCategory" @click="resetProductFilters" type="button" class="btn btn-light border rounded-2">Xóa bộ lọc</button>
-                  <button v-else-if="canManageProducts" @click="openProductForm()" type="button" class="btn btn-dark rounded-2">Thêm sản phẩm</button>
+                  <h2>{{ hasProductFilters ? 'Không tìm thấy sản phẩm' : 'Danh mục đang trống' }}</h2>
+                  <p>{{ hasProductFilters ? 'Thử từ khóa khác hoặc xóa bộ lọc để xem thêm sản phẩm.' : 'Thêm sản phẩm đầu tiên để bắt đầu quản lý cửa hàng.' }}</p>
+                  <button v-if="hasProductFilters" @click="resetProductFilters" type="button" class="btn btn-light border rounded-2">Xóa bộ lọc</button>
+                  <button v-else-if="canManageProducts" @click="openProductForm()" type="button" class="btn btn-dark">Thêm sản phẩm</button>
                 </div>
               </td>
             </tr>
@@ -156,10 +172,8 @@ function onProductImageError(event) {
         <i class="icon icon-arrow-left" aria-hidden="true"></i>
       </button>
       <div>
-        <p class="products-eyebrow">THÔNG TIN SẢN PHẨM</p>
         <h1>{{ productForm.id ? 'Chỉnh sửa sản phẩm' : 'Thêm sản phẩm mới' }}</h1>
         <span v-if="productDirty" class="text-sm text-gray-600" role="status">Chưa lưu thay đổi</span>
-        <p class="products-subtitle">Hoàn thiện thông tin và các lựa chọn hiển thị tại cửa hàng.</p>
       </div>
     </header>
     <div class="grid grid-cols-12 gap-4 product-editor-grid">
@@ -173,7 +187,7 @@ function onProductImageError(event) {
               v-model="productForm.name"
               @blur="productTouched.name=true" :aria-invalid="!!productFieldError('name')" aria-describedby="product-name-error"
               type="text"
-              required maxlength="255"
+              required :maxlength="productNameLimit"
               class="sg-input rounded-2"
               placeholder="Ví dụ: Giày Sneaker Classic"
             />
@@ -473,7 +487,7 @@ function onProductImageError(event) {
           <h2 class="product-panel-title">Ảnh đại diện</h2>
           <img :src="productForm.image_url || productImagePlaceholder" :alt="productForm.name || 'Ảnh đại diện sản phẩm'" class="product-cover-preview" @error="onProductImageError" />
           <label for="product-image-url" class="block text-sm font-medium">Đường dẫn ảnh</label>
-          <input id="product-image-url" :value="productForm.image_url?.startsWith('data:')?'':productForm.image_url" @input="productForm.image_url=$event.target.value" type="url" class="sg-input rounded-2" :placeholder="productForm.image_url?.startsWith('data:')?'Ảnh đã tải từ máy':'https://...'" />
+          <input id="product-image-url" :value="productForm.image_url?.startsWith('data:')?'':productForm.image_url" @input="productForm.image_url=$event.target.value" type="text" inputmode="url" class="sg-input rounded-2" :placeholder="productForm.image_url?.startsWith('data:')?'Ảnh đã tải từ máy':'https://...'" />
           <label class="btn btn-light border rounded-2 product-upload">
             <i class="icon icon-upload" aria-hidden="true"></i> Tải ảnh từ thiết bị
             <input type="file" accept="image/*" class="product-file-input" @change="onProductImageFile" />
@@ -484,27 +498,14 @@ function onProductImageError(event) {
             <h2 class="product-panel-title mb-0">Xuất bản</h2>
             <ActivityStatus :active="productForm.active" />
           </div>
-          <div class="flex items-center gap-2 flex items-center mb-2">
-            <input
-              v-model="productForm.active"
-              class="accent-black"
-              type="checkbox"
-              id="activeSwitch"
-              role="switch"
-            /><label class="text-sm text-sm" for="activeSwitch"
-              >Hoạt động</label
-            >
-          </div>
-          <div class="flex items-center gap-2 flex items-center">
-            <input
-              v-model="productForm.is_featured"
-              class="accent-black"
-              type="checkbox"
-              id="featSwitch"
-            /><label class="text-sm text-sm" for="featSwitch"
-              >Sản phẩm nổi bật</label
-            >
-          </div>
+          <label class="product-publish-option">
+            <input v-model="productForm.active" type="checkbox" id="activeSwitch" role="switch" />
+            <span>Hoạt động</span>
+          </label>
+          <label class="product-publish-option">
+            <input v-model="productForm.is_featured" class="product-featured-check" type="checkbox" id="featSwitch" />
+            <span>Sản phẩm nổi bật</span>
+          </label>
         </div>
         <div class="product-editor-save">
           <button @click="requestSaveProduct" :disabled="productSaving" type="button" class="btn btn-dark w-full rounded-2 font-bold py-2">
@@ -542,7 +543,7 @@ function onProductImageError(event) {
                 v-text="productDetailModal.product.name"
               ></h2>
               <div class="product-detail-meta">
-                <span>#{{ productDetailModal.product.id }}</span>
+                <span>{{ productDetailModal.product.code || formatProductCode(productDetailModal.product.id) }}</span>
               </div>
               <div class="product-detail-badges">
                 <ActivityStatus :active="productDetailModal.product.active" />
@@ -633,41 +634,10 @@ function onProductImageError(event) {
   color: #0e0e0e;
 }
 
-.products-table-scroll { width: 100%; overflow-x: auto; }
-.products-table { min-width: 900px; width: 100%; }
-.products-table.is-empty { min-width: 0; }
-
-.products-table thead th {
-  padding: 12px 14px;
-  border-top: 1px solid #ededee;
-  border-bottom: 1px solid #ededee;
-  background: #fafafa;
-  color: #73737a;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.035em;
-  white-space: nowrap;
-  text-transform: uppercase;
-}
-
-.products-table tbody td {
-  padding: 10px 14px;
-  border-bottom: 1px solid #f0f0f1;
-  font-size: 12px;
-  vertical-align: middle;
-}
-
-.products-table th:first-child,
-.products-table td:first-child { padding-left: 20px; }
-.products-table th:last-child,
-.products-table td:last-child { padding-right: 20px; }
-.products-table tbody tr:last-child td { border-bottom: 0; }
-.products-table tbody tr:hover { background: #fcfcfc; }
-
-/* Cột trạng thái căn giữa */
-.products-table td.text-center > * { display: inline-flex; align-items: center; justify-content: center; }
-
-.products-id { white-space:nowrap;font-variant-numeric:tabular-nums;color:#67676f; }
+.products-table { --admin-table-min: 904px; }
+.products-table.is-empty { --admin-table-min: 0px; }
+.product-col-price { width: 17%; }
+.product-col-stock { width: 106px; }
 
 .products-thumbnail {
   flex: 0 0 48px;
@@ -679,31 +649,30 @@ function onProductImageError(event) {
   background: #f7f7f8;
 }
 
-.products-item-info { min-width: 110px; max-width: 250px; overflow-wrap: anywhere; }
+.products-item-info { min-width: 0; overflow-wrap: anywhere; }
 .products-name {
   display: block;
   padding: 0;
   border: 0;
   background: none;
-  color: #19191c;
+  color: var(--admin-ink);
   font-size: 12px;
   font-weight: 650;
   line-height: 1.55;
   text-align: left;
   cursor: pointer;
 }
-.products-name:hover { color: #d4001a; }
-.products-featured { display:block;margin-top:4px;color:#b90016;font-size:9px; }
+.products-name:hover { color: var(--admin-accent); text-decoration: underline; }
+.products-featured { display: inline-block; margin-top: 4px; padding: 2px 6px; border-radius: 4px; background: var(--admin-gold-soft); color: var(--admin-gold-ink); font-size: 10px; line-height: 1.35; }
 .products-price { white-space: normal; }
 .products-price strong { display: block; font-size: 12px; font-weight: 650; }
 .products-price del { display: block; margin-top: 5px; color: #95959b; font-size: 10px; }
 .products-inventory { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 68px; min-height: 42px; vertical-align: middle; }
 .products-stock-value { display: flex; align-items: baseline; justify-content: center; gap: 5px; line-height: 1.2; }
-.admin-shell .admin-catalog-page .products-inventory .products-stock { display: block; color: #0f172a; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.products-stock-unit { color: #7a8595; font-size: 10px; font-weight: 400; }
-.admin-shell .admin-catalog-page .products-inventory.is-empty .products-stock { color: #b80017; }
-.products-stock-note { display: inline-flex; align-items: center; justify-content: center; padding: 2px 7px; border-radius: 4px; background: #fff1f2; color: #b80017; font-size: 10px; font-weight: 500; line-height: 1.4; white-space: nowrap; }
-.products-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
+.admin-shell .admin-catalog-page .products-inventory .products-stock { display: block; color: var(--admin-ink); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.products-stock-unit { color: var(--admin-muted); font-size: 10px; font-weight: 400; }
+.products-stock-note { display: inline-flex; align-items: center; justify-content: center; padding: 2px 7px; border-radius: 4px; background: var(--admin-warning-soft); color: var(--admin-warning); font-size: 10px; font-weight: 500; line-height: 1.4; white-space: nowrap; }
+.products-inventory.is-empty .products-stock-note { background: var(--admin-danger-soft); color: var(--admin-danger); }
 .products-action {
   display: inline-flex;
   align-items: center;
@@ -719,18 +688,19 @@ function onProductImageError(event) {
   transition: border-color 0.15s, background 0.15s;
 }
 .products-action:hover { border-color: #c8c8ce; background: #f5f5f6; color: #0e0e0e; }
-.products-action-view { border-color: #d8d8dc; color: #242428; }
-.products-action-view:hover { border-color: #0e0e0e; background: #0e0e0e; color: #fff; }
-.products-action-danger:hover { border-color: #efc9ce; background: #fff3f4; color: #d4001a; }
-.products-table-footer { padding: 15px 22px; border-top: 1px solid #ededee; color: #84848b; font-size: 11px; }
+.products-table-footer { padding: 15px var(--admin-table-edge); border-top: 1px solid var(--admin-line); color: var(--admin-muted); font-size: 11px; }
 .products-empty { display: flex; flex-direction: column; align-items: center; padding: 48px 20px; text-align: center; }
 .products-empty-icon { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 17px; border-radius: 12px; background: #f5f5f6; color: #6c6c74; font-size: 25px; }
 .products-empty h2 { margin: 0 0 8px; font-size: 16px; font-weight: 650; }
 .products-empty p { margin: 0 0 20px; color: #818189; font-size: 12px; }
 .products-empty .btn { font-size: 12px; }
 
-.product-editor-head { justify-content: flex-start; }
+.product-editor-head { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 12px; margin-bottom: 20px; }
+.product-editor-head h1 { margin: 0; }
 .product-back { flex-shrink: 0; width: 42px; height: 42px; }
+.product-editor .product-publish-option { display: flex; align-items: center; gap: 9px; min-height: 24px; margin: 0; cursor: pointer; }
+.product-publish-option + .product-publish-option { margin-top: 8px; }
+.product-featured-check { width: 16px; height: 16px; margin: 0; }
 .product-form-panel { padding: 24px; border: 1px solid #e5e5e5; border-radius: 12px; background: #fff; }
 .product-panel-title { margin: 0 0 20px; font-size: 14px; font-weight: 650; }
 .product-editor :deep(.sg-input) { min-width: 0; border-radius: 8px; font-size: 12px; }
@@ -754,14 +724,14 @@ function onProductImageError(event) {
 .variant-col-stock { width: 15%; }
 .variant-col-state { width: 20%; }
 .variant-col-remove { width: 5%; }
-.variant-editor-table th { padding: 11px 6px; border-bottom: 1px solid #e6e6e9; background: #f8f8f9; color: #6b6b73; font-size: 10px; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
-.variant-editor-table td { padding: 12px 6px; border-bottom: 1px solid #ededee; font-size: 12px; vertical-align: middle; overflow-wrap: anywhere; }
+.variant-editor-table th { padding: 11px 8px; border-bottom: 1px solid #e6e6e9; background: #f8f8f9; color: #6b6b73; font-size: 10px; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+.variant-editor-table td { padding: 12px 8px; border-bottom: 1px solid #ededee; font-size: 12px; vertical-align: middle; overflow-wrap: anywhere; }
 .variant-editor-table .sg-input { width: 100%; height: 36px; padding: 7px 6px; font-size: 12px; }
 .variant-sku-cell > span:first-child { display: block; line-height: 1.5; }
 .variant-new-badge { display: inline-block; margin-top: 5px; padding: 2px 5px; border-radius: 4px; background: #e9f5ed; color: #226e40; font-size: 10px; }
 .product-editor .variant-state-cell label { display: flex; align-items: center; gap: 6px; margin: 0; line-height: 1.5; }
 .variant-state-cell input { flex: 0 0 15px; width: 15px; height: 15px; margin: 0; }
-.variant-stock-note { display: block; margin-top: 4px; color: #a44615; font-size: 10px; }
+.variant-stock-note { display: block; margin-top: 4px; color: var(--admin-danger); font-size: 10px; }
 .variant-editor-table .variant-remove-cell { padding-right: 0; padding-left: 0; }
 .variant-remove.products-action { width: 26px; height: 30px; }
 @container (max-width: 560px) {
@@ -842,7 +812,7 @@ function onProductImageError(event) {
 .product-detail-summary > div { padding: 15px 17px; border: 1px solid #e8e8ea; border-radius: 9px; background: #fafafa; }
 .product-detail-summary span { display: block; margin-bottom: 7px; color: #7a7a82; font-size: 10px; }
 .product-detail-summary strong { display: block; color: #18181b; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.product-detail-summary strong.is-low { color: #b80017; }
+.product-detail-summary strong.is-low { color: var(--admin-warning); }
 .product-detail-information { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(240px, .75fr); gap: 24px; }
 .product-detail-information h3,
 .product-detail-variants h3 { margin: 0 0 13px; color: #202024; font-size: 12px; font-weight: 700; }
@@ -858,16 +828,16 @@ function onProductImageError(event) {
 .product-detail-section-head > span { color: #7b7b83; font-size: 10px; white-space: nowrap; }
 .product-detail-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; border: 1px solid #e5e5e7; border-radius: 9px; }
 .product-detail-table { min-width: 700px; }
-.product-detail-table thead th { padding: 10px 13px; border-bottom: 1px solid #e8e8ea; background: #fafafa; color: #797981; font-size: 9px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
-.product-detail-table tbody td { padding: 10px 13px; border-bottom: 1px solid #f0f0f1; color: #343438; font-size: 10px; vertical-align: middle; }
+.product-detail-table thead th { padding-block: 10px; font-size: 9px; letter-spacing: .04em; }
+.product-detail-table tbody td { padding-block: 10px; color: #343438; font-size: 10px; }
 .product-detail-table tbody tr:last-child td { border-bottom: 0; }
 .product-detail-variant-image { width: 36px; height: 36px; border: 1px solid #ededee; border-radius: 6px; object-fit: cover; background: #f7f7f8; }
 .product-detail-color { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; white-space: nowrap; }
 .product-detail-sku { color: #74747c !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .product-detail-variant-price { font-weight: 600; white-space: nowrap; }
-.product-detail-stock { display: inline-flex; min-width: 32px; justify-content: center; padding: 4px 7px; border-radius: 5px; background: #eff7f1; color: #36744c; font-weight: 700; font-variant-numeric: tabular-nums; }
-.product-detail-stock.is-low { background: #fff8e8; color: #946a15; }
-.product-detail-stock.is-empty { background: #fff0f2; color: #b80017; }
+.product-detail-stock { display: inline-flex; min-width: 32px; justify-content: center; padding: 4px 7px; border-radius: 5px; background: var(--admin-success-soft); color: var(--admin-success-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.product-detail-stock.is-low { background: var(--admin-warning-soft); color: var(--admin-warning); }
+.product-detail-stock.is-empty { background: var(--admin-danger-soft); color: var(--admin-danger); }
 .product-detail-empty { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 24px; color: #85858c; text-align: center; }
 .product-detail-empty .icon { font-size: 22px; }
 .product-detail-empty strong { color: #37373c; font-size: 11px; }
@@ -883,7 +853,7 @@ function onProductImageError(event) {
 }
 
 @media (max-width: 640px) {
-  .products-table-footer { padding: 14px; }
+  .products-table-footer { padding-block: 14px; }
   .product-editor-head { flex-wrap: nowrap; align-items: flex-start; gap: 12px; }
   .product-editor-head h1 { font-size: 23px; }
   .product-form-panel { padding: 18px; }
