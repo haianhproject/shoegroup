@@ -125,10 +125,10 @@ onBeforeUnmount(() => { [trendChart, statusChart].forEach(chart => chart?.destro
 
     <section class="overview-stats" aria-label="Chỉ số tổng quan">
       <article class="overview-stat overview-stat-orders">
-        <div class="overview-stat-heading"><span title="Gồm mọi trạng thái, kể cả đơn hủy và đơn trả hàng">Tổng đơn đã tạo trong kỳ</span><span class="overview-stat-icon"><AdminIcon name="collection" /></span></div>
+        <div class="overview-stat-heading"><span title="Gồm mọi trạng thái, kể cả đơn hủy và đơn trả hàng">Tổng đơn đã tạo trong kỳ</span><span class="overview-stat-icon"><AdminIcon name="receipt" /></span></div>
         <strong class="overview-stat-value">{{ statOrders }} <span class="overview-stat-unit">đơn</span></strong>
       </article>
-      <article class="overview-stat overview-stat-revenue">
+      <article class="overview-stat">
         <div class="overview-stat-heading"><span>Doanh thu ghi nhận</span><span class="overview-stat-icon"><AdminIcon name="coins" /></span></div>
         <strong class="overview-stat-value overview-currency">{{ formatPrice(statRevenue) }}</strong>
         <p v-if="revenueRangeLabel" class="overview-revenue-period">{{ revenueRangeLabel }}</p>
@@ -237,7 +237,7 @@ onBeforeUnmount(() => { [trendChart, statusChart].forEach(chart => chart?.destro
 </template>
 
 <style scoped>
-.overview { --overview-bar-color: #5299cc; display: flex; flex-direction: column; gap: 20px; color: var(--admin-ink); font-family: 'Be Vietnam Pro', sans-serif; }
+.overview { --overview-bar-color: #858cc8; display: flex; flex-direction: column; gap: 18px; color: var(--admin-ink); }
 .overview button, .overview input, .overview select { font: inherit; }
 .overview-data-error { padding: 12px; border: 1px solid var(--admin-danger-line); border-radius: 8px; background: var(--admin-danger-soft); color: var(--admin-danger-dark); font-size: 12px; }
 .overview-data-error button { margin-left: 8px; text-decoration: underline; }
@@ -262,21 +262,18 @@ onBeforeUnmount(() => { [trendChart, statusChart].forEach(chart => chart?.destro
 .overview-date-divider { padding-bottom: 9px; color: #999; }
 .overview-loading { margin: -10px 0; color: #777780; font-size: 12px; }
 .overview-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.overview-stat { min-width: 0; padding: 22px; border: 1px solid var(--admin-line); border-radius: var(--admin-radius-panel); background: #fff; box-shadow: 0 4px 20px rgb(32 54 76 / 5%); }
-.overview-stat-orders { background: linear-gradient(110deg, #fffdf8 10%, #fff4df 100%); border-color: var(--admin-gold-line); }
-.overview-stat-revenue { background: linear-gradient(110deg, #f5fbff 10%, #e3f0fd 100%); border-color: var(--admin-accent-line); }
-.overview-stat-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--admin-ink); font-size: 12px; font-weight: 500; }
-.overview-stat-icon { display: inline-flex; flex-shrink: 0; width: 36px; height: 36px; align-items: center; justify-content: center; border-radius: 9px; background: var(--admin-accent-soft); color: var(--admin-accent); font-size: 15px; }
-.overview-stat-orders .overview-stat-icon { background: var(--admin-gold-soft); color: var(--admin-gold-ink); }
-.overview-stat-revenue .overview-stat-icon { border: 1px solid var(--admin-accent-line); background: #f6fbff; }
-.overview-stat-value { display: block; margin-top: 14px; font-size: 31px; line-height: 1.25; font-weight: 700; letter-spacing: -.055em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.overview-stat { min-width: 0; padding: 20px 22px; border: 1px solid var(--admin-line); border-radius: var(--admin-radius-panel); background: var(--admin-panel); box-shadow: var(--admin-panel-shadow); }
+.overview-stat-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--admin-muted); font-size: 13px; font-weight: 550; }
+.overview-stat-icon { display: inline-grid; flex-shrink: 0; width: 38px; height: 38px; place-items: center; border: 1px solid var(--admin-accent-line); border-radius: 10px; background: var(--admin-accent-soft); color: var(--admin-accent-dark); }
+.overview-stat-orders .overview-stat-icon { border-color: var(--admin-line); background: var(--admin-canvas); color: var(--admin-ink); }
+.overview-stat-value { display: block; margin-top: 8px; font-size: clamp(25px, 2.35vw, 34px); line-height: 1.25; font-weight: 690; letter-spacing: -.05em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .overview-stat-unit { color: var(--admin-muted); font-size: 14px; font-weight: 550; letter-spacing: 0; }
 .overview-revenue-period { margin: 8px 0 0; font-size: 11px; color: var(--admin-muted); line-height: 1.6; }
-.overview-currency { color: var(--admin-accent-dark); font-size: clamp(21px, 1.85vw, 29px); line-height: 1.48; letter-spacing: -.05em; }
+.overview-currency { color: var(--admin-ink); }
 .overview-chart-grid { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr); gap: 20px; }
-.overview-panel { min-width: 0; overflow: hidden; padding: var(--admin-table-edge); border: 1px solid var(--admin-line); border-radius: var(--admin-radius-panel); background: #fff; box-shadow: 0 4px 20px rgb(32 54 76 / 5%); }
+.overview-panel { min-width: 0; overflow: hidden; padding: var(--admin-table-edge); border: 1px solid var(--admin-line); border-radius: var(--admin-radius-panel); background: var(--admin-panel); box-shadow: var(--admin-panel-shadow); }
 .overview-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
-.overview-panel-heading h2 { margin: 0; color: var(--admin-ink); font-size: 14px; font-weight: 650; letter-spacing: -.025em; line-height: 1.55; }
+.overview-panel-heading h2 { margin: 0; color: var(--admin-ink); font-size: 15px; font-weight: 650; letter-spacing: -.025em; line-height: 1.5; }
 .overview-segments-small { gap: 0; padding: 3px; background: var(--admin-canvas); }
 .overview-segments-small button { padding: 6px 11px; font-size: 10px; }
 .overview-chart { position: relative; min-width: 0; }

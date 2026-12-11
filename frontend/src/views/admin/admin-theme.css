@@ -2,19 +2,22 @@
 /* Shared admin primitives. Every selector stays inside the management shell. */
 .admin-shell,
 .admin-overlay {
-  --admin-brand: var(--sg-red, #d4001a);
-  --admin-ink: #20364c;
-  --admin-muted: #526c82;
-  --admin-line: #dbe7f2;
-  --admin-canvas: #f3f8fd;
-  --admin-accent: #236da4;
-  --admin-accent-dark: #195783;
-  --admin-accent-soft: #e3f0fd;
-  --admin-accent-line: #c9dff1;
-  --admin-focus-ring: rgb(35 109 164 / 14%);
+  --admin-font: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+  --admin-ink: #292a2e;
+  --admin-muted: #5d5e65;
+  --admin-line: #e1e1e5;
+  --admin-canvas: #f5f5f5;
+  --admin-panel: #fff;
+  --admin-toolbar: #2f2f2f;
+  --admin-nav-surface: #eaeaea;
+  --admin-nav-line: #dedee0;
+  --admin-accent: #53578a;
+  --admin-accent-dark: #40446d;
+  --admin-accent-soft: #eeeef7;
+  --admin-accent-line: #d9d9eb;
+  --admin-focus-ring: rgb(83 87 138 / 18%);
   --admin-gold-ink: #80561b;
   --admin-gold-soft: #fff0ce;
-  --admin-gold-line: #eedcba;
   --admin-success: #427a6a;
   --admin-success-ink: #265747;
   --admin-success-soft: #edf7f3;
@@ -26,16 +29,18 @@
   --admin-danger-dark: #891d32;
   --admin-danger-soft: #fff1f3;
   --admin-danger-line: #ebc4cc;
-  --admin-radius-control: 8px;
+  --admin-radius-control: 9px;
   --admin-radius-panel: 16px;
+  --admin-panel-shadow: 0 2px 8px rgb(26 26 31 / 3%);
+  --admin-popover-shadow: 0 10px 32px rgb(26 26 31 / 14%);
 }
 .admin-shell {
   color: var(--admin-ink);
-  font-family: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+  font-family: var(--admin-font);
   line-height: 1.55;
 }
 .admin-shell :is(button, input, select, textarea, .font-sans) { font-family: inherit; }
-.admin-shell :is(h1, h2, h3, h4, h5, h6) { font-family: "Be Vietnam Pro", system-ui, -apple-system, sans-serif; font-weight: 700; letter-spacing: -.025em; line-height: 1.35; }
+.admin-shell :is(h1, h2, h3, h4, h5, h6) { font-family: var(--admin-font); font-weight: 700; letter-spacing: -.025em; line-height: 1.35; }
 .admin-shell :is(button, a, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--admin-accent); outline-offset: 3px; }
 .admin-shell :is(button, input, select, textarea):disabled { cursor: not-allowed; opacity: .5; }
 .admin-shell .bg-light-gray { background-color: var(--admin-canvas) !important; }
