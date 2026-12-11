@@ -338,8 +338,11 @@ test('payment list has aligned header/cell counts and customer details remain in
   const source = fs.readFileSync(path.resolve(__dirname, '../src/views/admin/pages/PaymentsPage.vue'), 'utf8');
   const template = parse(source).descriptor.template.content;
   const table = template.slice(template.indexOf('<table'), template.indexOf('</table>'));
-  assert.equal((table.match(/<th\s/g) || []).length, 7);
-  assert.equal((table.match(/<td(?:\s|>)/g) || []).length, 7);
+  assert.equal((table.match(/<th\s/g) || []).length, 5);
+  assert.equal((table.match(/<td(?:\s|>)/g) || []).length, 5);
+  assert.match(table, /<th[^>]*>Mã đơn hàng<\/th>/);
+  assert.doesNotMatch(table, /<th[^>]*>\s*STT\s*</);
+  assert.doesNotMatch(table, /<th[^>]*>\s*Thanh toán\s*</);
   assert.doesNotMatch(table, /ord\.customer_phone|order-customer-name/);
   assert.match(template, /orderDetail\.order\.customer_name/);
   assert.match(template, /orderDetail\.order\.customer_phone/);

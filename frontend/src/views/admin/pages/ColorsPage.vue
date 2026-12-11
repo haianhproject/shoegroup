@@ -30,17 +30,17 @@ const rows = computed(() => {
 
     <div class="admin-list">
       <div class="admin-list-toolbar">
-        <AdminSearch v-model="search" label="Tìm màu sắc" placeholder="Tìm màu sắc…" />
+        <AdminSearch v-model="search" label="Tìm màu sắc" placeholder="Tìm tên màu hoặc mã HEX…" />
         <p class="admin-list-counts" role="status"><span><strong>{{ rows.length }}</strong> màu</span></p>
       </div>
-      <div class="table-responsive">
-        <table class="table align-middle mb-0 colors-table admin-catalog-table">
+      <div class="table-responsive" tabindex="0" role="region" aria-label="Bảng màu sắc">
+        <table class="table admin-data-table colors-table admin-catalog-table">
           <thead>
             <tr>
-              <th>Tên màu</th>
-              <th>Mã màu</th>
-              <th>Trạng thái</th>
-              <th class="text-end pr-4">Thao tác</th>
+              <th scope="col">Tên màu</th>
+              <th scope="col">Mã HEX</th>
+              <th scope="col">Trạng thái</th>
+              <th scope="col">Thao tác</th>
             </tr>
           </thead>
 
@@ -74,8 +74,8 @@ const rows = computed(() => {
               </td>
 
               <!-- Hành động -->
-              <td class="text-end pr-4">
-                <div class="action-buttons">
+              <td>
+                <div class="admin-row-actions">
                   <button
                     type="button"
                     @click="openForm('colors', c)"

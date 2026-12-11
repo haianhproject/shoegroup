@@ -104,7 +104,7 @@ public class PosCartService {
       OUTER APPLY(SELECT TOP 1 ImageURL FROM ProductImages pi WHERE pi.ProductID=v.ProductID AND pi.ColorID=v.ColorID ORDER BY pi.IsPrimary DESC,pi.SortOrder) img
       WHERE ci.PosCartID=? ORDER BY ci.ProductVariantID
       """,cart);
-    var carts=jdbc.queryForList("SELECT c.PosCartID AS id,c.Revision AS revision,c.UpdatedAt AS updated_at,c.ExpiresAt AS expires_at,(SELECT COUNT(*) FROM PosCartItems i WHERE i.PosCartID=c.PosCartID) AS item_count FROM PosCarts c WHERE c.UserID=? AND c.Status='Open' AND c.ExpiresAt>SYSDATETIME() ORDER BY c.PosCartID",user);
+    var carts=jdbc.queryForList("SELECT c.PosCartID AS id,c.CartCode AS code,c.Revision AS revision,c.UpdatedAt AS updated_at,c.ExpiresAt AS expires_at,(SELECT COUNT(*) FROM PosCartItems i WHERE i.PosCartID=c.PosCartID) AS item_count FROM PosCarts c WHERE c.UserID=? AND c.Status='Open' AND c.ExpiresAt>SYSDATETIME() ORDER BY c.PosCartID",user);
     return Map.of("success",true,"cart_id",cart,"revision",rev,"items",items,"stockUpdates",updates,"carts",carts);
   }
 }

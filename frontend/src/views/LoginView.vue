@@ -34,7 +34,7 @@ const submit = async () => {
       <AuthVisual />
       <div class="auth-form">
         <router-link to="/" class="auth-logo">
-          <BrandLogo :size="38" />
+          <BrandLogo :size="38" monochrome />
         </router-link>
         <h2 class="auth-title">ĐĂNG NHẬP</h2>
         <p class="auth-sub">Chào mừng bạn quay lại cửa hàng giày thể thao nam hàng đầu.</p>
@@ -198,7 +198,7 @@ const submit = async () => {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.forgot-link:hover { color: #D4001A; }
+.forgot-link:hover { color: var(--sg-primary); }
 .auth-btn {
   width: 100%;
   padding: 14px 24px;
@@ -236,7 +236,7 @@ const submit = async () => {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.auth-foot a:hover { color: #D4001A; }
+.auth-foot a:hover { color: var(--sg-primary); }
 
 @media (max-width: 520px) {
   .auth-page { padding: 20px 16px; }

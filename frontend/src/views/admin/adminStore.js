@@ -358,14 +358,6 @@ export function isPaymentSettled(o) {
 export const pendingOrdersCount = computed(
   () => db.orders.filter((o) => o.status === "Chờ xác nhận").length,
 );
-export const unpaidCount = computed(
-  () =>
-    db.orders.filter(
-      (o) =>
-        !isPaymentSettled(o) &&
-        o.status !== "Đã hủy",
-    ).length,
-);
 export const lowStockCount = computed(
   () =>
     db.inventory.filter((v) => Number(v.stock) === 0).length,
@@ -520,15 +512,15 @@ export const avgOrderValue = computed(() => {
 });
 export function buildOrderStatusData() {
   const colorMap = {
-    "Chờ xác nhận": "#94a3b8",
-    "Đã xác nhận": "#475569",
-    "Đang vận chuyển": "#2563eb",
-    "Giao hàng thất bại": "#b45309",
-    "Về kho": "#64748b",
-    "Đã giao hàng thành công": "#08785a",
-    "Đã hủy": "#c71835",
-    "Yêu cầu trả hàng": "#9e61db",
-    "Đã hoàn tất trả hàng": "#6535a7",
+    "Chờ xác nhận": "#a5b6c5",
+    "Đã xác nhận": "#688ba9",
+    "Đang vận chuyển": "#4189bf",
+    "Giao hàng thất bại": "#bb8133",
+    "Về kho": "#77959f",
+    "Đã giao hàng thành công": "#3e8f79",
+    "Đã hủy": "#ce6676",
+    "Yêu cầu trả hàng": "#b38bd6",
+    "Đã hoàn tất trả hàng": "#8068b5",
   };
   const counts = new Map();
   ordersInRange.value.forEach(order => {
@@ -808,13 +800,19 @@ function isLostDeliveryOrder(o) {
   return /mất hàng|thất lạc|lost/i.test(`${o.stock_issue_reason || ""} ${o.cancel_reason || ""}`);
 }
 
+const closedOrderStatuses = new Set([
+  "Đã hủy", "Đã giao hàng thành công", "Đã nhận hàng", "Yêu cầu trả hàng", "Đã hoàn tất trả hàng",
+]);
+
+export function awaitsCustomerTransfer(order) {
+  return Boolean(order && !closedOrderStatuses.has(canonicalAdminOrderStatus(order.status))
+    && !isLostDeliveryOrder(order) && getOrderChannel(order) === "Online"
+    && getPaymentMethodPill(order.payment_method).code === "Chuyển khoản" && !isPaymentSettled(order));
+}
+
 export function getOrderActions(o) {
-  if (!o) return [];
-  if (isLostDeliveryOrder(o)) return [];
-  const method = getPaymentMethodPill(o.payment_method).code;
-  const paid = isPaymentSettled(o);
-  if (["Đã hủy", "Đã giao hàng thành công", "Đã nhận hàng", "Yêu cầu trả hàng", "Đã hoàn tất trả hàng"].includes(o.status))
-    return [];
+  if (!o || isLostDeliveryOrder(o) || closedOrderStatuses.has(canonicalAdminOrderStatus(o.status))) return [];
+  const awaitingTransfer = awaitsCustomerTransfer(o);
   const acts = [];
   const warehouseInspection = isEmployee.value ? [] : [{
     key: "return_warehouse",
@@ -824,12 +822,7 @@ export function getOrderActions(o) {
   }];
   const preShipping = ["Chờ xác nhận", "Đã xác nhận"].includes(o.status);
   if (["Về kho", "Giao hàng thất bại"].includes(o.status)) {
-    if (method === "Chuyển khoản" && !paid) return [{
-      key: "wait_bank",
-      text: "Chờ khách chuyển khoản",
-      locked: true,
-      class: "btn-light text-dark border",
-    }, ...warehouseInspection];
+    if (awaitingTransfer) return warehouseInspection;
     return [{
       key: "reship",
       text: "Giao lại đơn hàng",
@@ -838,80 +831,14 @@ export function getOrderActions(o) {
       class: "btn-dark text-white",
     }, ...warehouseInspection, { key: "delivery_failed_menu", text: "Đổi hướng xử lý", menu: getDeliveryFailureOptions(), class: "btn-outline-danger" }];
   }
-  if (method === "Chuyển khoản") {
-    if (!paid) {
-      const unpaidActions = [
-        {
-          key: "wait_bank",
-          text: "Chờ khách chuyển khoản",
-          locked: true,
-          class: "btn-light text-dark border",
-        },
-        {
-          key: "bank_paid",
-          text: "Khách đã thanh toán (Thủ công)",
-          markPaid: true,
-          class: "btn-outline-dark ms-2",
-        },
-      ];
-      if (o.status === "Đang vận chuyển") unpaidActions.splice(2, 0, {
-        key: "delivery_failed_menu",
-        text: "Giao hàng thất bại",
-        menu: getDeliveryFailureOptions(),
-        class: "btn-outline-danger",
-      });
-      if (preShipping) unpaidActions.push({
-        key: "cancel",
-        text: "Hủy đơn",
-        class: "btn-outline-danger mt-2",
-        isCancel: true,
-      });
-      return unpaidActions;
-    }
-    if (o.status === "Chờ xác nhận")
-      acts.push({
-        key: "confirm",
-        text: "Xác nhận đơn",
-        next: "Đã xác nhận",
-        class: "btn-dark text-white",
-      });
-    else if (o.status === "Đã xác nhận")
-      acts.push({
-        key: "ship",
-        text: "Giao vận chuyển",
-        next: "Đang vận chuyển",
-        class: "btn-dark text-white",
-      });
-    else if (o.status === "Đang vận chuyển") {
-      acts.push({
-        key: "complete",
-        text: "Giao hàng thành công",
-        next: "Đã giao hàng thành công",
-        class: "btn-dark text-white",
-      });
-      acts.push({
-        key: "delivery_failed_menu",
-        text: "Giao hàng thất bại",
-        menu: getDeliveryFailureOptions(),
-        class: "btn-outline-danger",
-      });
-    }
-    if (preShipping) acts.push({
-      key: "cancel",
-      text: "Hủy đơn",
-      class: "btn-outline-danger mt-2",
-      isCancel: true,
-    });
-    return acts;
-  }
-  if (o.status === "Chờ xác nhận")
+  if (!awaitingTransfer && o.status === "Chờ xác nhận")
     acts.push({
       key: "confirm",
       text: "Xác nhận đơn",
       next: "Đã xác nhận",
       class: "btn-dark text-white",
     });
-  else if (o.status === "Đã xác nhận")
+  else if (!awaitingTransfer && o.status === "Đã xác nhận")
     acts.push({
       key: "ship",
       text: "Giao vận chuyển",
@@ -919,7 +846,7 @@ export function getOrderActions(o) {
       class: "btn-dark text-white",
     });
   else if (o.status === "Đang vận chuyển") {
-    acts.push({
+    if (!awaitingTransfer) acts.push({
       key: "complete",
       text: "Giao hàng thành công",
       next: "Đã giao hàng thành công",
@@ -941,7 +868,7 @@ export function getOrderActions(o) {
   return acts;
 }
 export async function runOrderAction(o, act) {
-  if (!o || !act || act.locked) return;
+  if (!o || !act) return;
   if (act.warehouseReturn) {
     const response = await apiWrite('/orders/' + o.id + '/warehouse-return', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -954,31 +881,6 @@ export async function runOrderAction(o, act) {
   }
   if (act.isCancel) {
     openCancelModal(o);
-    return;
-  }
-  if (act.markPaid) {
-    const isCOD = getPaymentMethodPill(o.payment_method).code === "Thu hộ";
-    
-    const res = await apiWrite("/orders/" + o.id + "/payment", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ payment_status: "Đã thanh toán" }),
-    });
-
-    if (!res.ok) {
-       const msg = res.data && res.data.message ? res.data.message : "Có lỗi xảy ra khi xác nhận thanh toán.";
-       throw new Error(msg);
-    }
-
-    o.payment_status = "Đã thanh toán";
-    o._history = o._history || [];
-    o._history.push({
-      status: "Thanh toán thành công",
-      date: new Date().toISOString(),
-      note: isCOD ? "Thu tiền COD" : "Xác nhận chuyển khoản",
-    });
-    
-    notify("Đơn #" + o.id + (isCOD ? ": đã thu tiền COD" : ": đã xác nhận chuyển khoản"), "success");
     return;
   }
   if (act.next) {
@@ -1111,35 +1013,7 @@ export function openOrderTimeline(ord) {
   timelineModal.open = true;
 }
 
-/* ---------------- PAYMENTS ---------------- */
-export const paymentOrders = computed(() =>
-  db.orders.filter(
-    (o) =>
-      !isPaymentSettled(o) &&
-      o.status !== "Đã hủy" &&
-      getPaymentMethodPill(o.payment_method).code === "Chuyển khoản" &&
-      getOrderChannel(o) === "Online"
-  ),
-);
-export async function confirmPayment(ord) {
-  const res = await apiWrite("/orders/" + ord.id + "/payment", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ payment_status: "Đã thanh toán" }),
-  });
-  
-  if (!res.ok) {
-     const msg = res.data && res.data.message ? res.data.message : "Lỗi xác nhận thanh toán.";
-     throw new Error(msg);
-  }
-
-  ord.payment_status = "Đã thanh toán";
-  notify("Đã xác nhận thanh toán đơn #" + ord.id, "success");
-}
-
-/* ================================================================
- * TRANG XÁC NHẬN THANH TOÁN
- * ================================================================ */
+/* ---------------- ĐƠN HÀNG & THANH TOÁN ---------------- */
 export const paymentChannel = ref("Online");
 export const paymentSearch = ref("");
 
@@ -1196,69 +1070,30 @@ export function countOrdersByChannel(ch) {
 }
 
 export function getPaymentMethodPill(pm) {
-  const s = typeof pm === "string"
-    ? pm.toLowerCase()
-    : String(pm?.name ?? pm?.label ?? pm?.code ?? "").toLowerCase();
-  if (s.includes("cod") || s.includes("nhận hàng") || s.includes("thu hộ"))
-    return { code: "Thu hộ", cls: "bg-dark text-white" };
-  if (
-    s.includes("bank") ||
-    s.includes("banking") ||
-    s.includes("ck") ||
-    s.includes("chuyển khoản") ||
-    s.includes("vnpay") ||
-    s.includes("momo")
-  )
-    return { code: "Chuyển khoản", cls: "bg-light text-dark border" };
-  if (s.includes("tiền mặt") || s === "cash")
-    return { code: "Tiền mặt", cls: "bg-light text-dark border" };
-  return { code: "Không rõ", cls: "bg-light text-secondary border" };
+  const method = normalizeStatusText(typeof pm === "string" ? pm : pm?.name ?? pm?.label ?? pm?.code);
+  if (/cod|nhan hang|thu ho/.test(method)) return { code: "Thu hộ", cls: "order-pill--cod" };
+  if (/bank|chuyen khoan|vnpay|momo|\bck\b/.test(method))
+    return { code: "Chuyển khoản", cls: "order-pill--bank" };
+  if (method.includes("tien mat") || method === "cash")
+    return { code: "Tiền mặt", cls: "order-pill--cash" };
+  return { code: "—", cls: "order-pill--neutral" };
 }
 
-export function effectivePaymentStatus(o) {
-  const rawStatus = String(o?.payment_status || "");
-  if (Number(o?.pending_refund_amount) > 0) return 'Chờ hoàn tiền';
-  if (Number(o?.refunded_amount) > 0) return Number(o.refunded_amount) >= Number(o.total) ? 'Hoàn tiền' : 'Đã hoàn tiền một phần';
-  if (normalizeStatusText(rawStatus) === "hoan tien") return "Hoàn tiền";
-  if (normalizeStatusText(o?.status) === "da huy") return "Chưa thanh toán";
-  const pill = getPaymentMethodPill(o.payment_method);
-  if (pill.code === "Tiền mặt") return "Đã thanh toán";
-  if (pill.code === "Chuyển khoản") {
-      if (isPaymentSettled(o)) return "Đã thanh toán";
-    return "Chờ chuyển khoản";
-  }
-  if (pill.code === "Thu hộ")
-    return o.status === "Đã giao hàng thành công" ||
-      normalizeStatusText(rawStatus) === "da thanh toan"
-      ? "Đã thanh toán"
-      : "Chờ thu hộ";
-  return o.payment_status || "Chưa thanh toán";
+const fullRefundPill = { label: "Đã hoàn tiền", cls: "order-pill--refund" };
+const partialRefundPill = { label: "Đã hoàn tiền một phần", cls: "order-pill--partial-refund" };
+const pendingRefundPill = { label: "Chờ hoàn tiền", cls: "order-pill--waiting" };
+
+function completedRefundPill(order) {
+  const refunded = Number(order?.refunded_amount || order?.historical_refund_amount || 0);
+  const total = Number(order?.total);
+  const payment = normalizeStatusText(order?.payment_status);
+  if (["hoan tien", "da hoan tien"].includes(payment) || (total > 0 && refunded >= total)) return fullRefundPill;
+  if (refunded > 0 || order?.completed_refunds?.length) return partialRefundPill;
+  return null;
 }
-export function getPaymentStatusPill(o) {
-  const st = effectivePaymentStatus(o);
-  if (st === 'Đã hoàn tiền một phần' || st === 'Chờ hoàn tiền') return { label: st, cls: 'bg-light text-dark border' };
-  if (st === "Đã thanh toán")
-    return { label: "Đã thanh toán", cls: "bg-dark text-white" };
-  if (st === "Hoàn tiền")
-    return { label: "Đã hoàn tiền", cls: "bg-light text-dark border" };
-  if (st === "Khách báo đã chuyển")
-    return { label: "Khách báo đã chuyển", cls: "bg-dark text-white" };
-  if (st === "Chờ chuyển khoản")
-    return {
-      label: "Chờ chuyển khoản",
-      cls: "bg-light text-secondary border",
-    };
-  if (st === "Chờ thu hộ")
-    return {
-      label: "Chờ thu hộ",
-      cls: "bg-light text-secondary border",
-    };
-  if (st === "Chưa thanh toán")
-    return {
-      label: "Chưa thanh toán",
-      cls: "bg-light text-dark border",
-    };
-  return { label: "Không xác định", cls: "bg-light text-secondary border" };
+
+function hasPendingRefund(order) {
+  return Number(order?.pending_refund_amount) > 0 || normalizeStatusText(order?.payment_status) === "cho hoan tien";
 }
 
 export function canonicalAdminOrderStatus(value) {
@@ -1294,46 +1129,29 @@ export function canonicalAdminOrderStatus(value) {
     "da huy": "Đã hủy",
     "cancelled": "Đã hủy",
     "canceled": "Đã hủy",
+    "da hoan tat tra hang": "Đã hoàn tất trả hàng",
+    "returned": "Đã hoàn tất trả hàng",
   }[normalized] || raw || "Chờ xác nhận";
 }
 
+const completedOrderPill = { label: "Hoàn thành", cls: "order-pill--complete" };
+const orderStatusPills = {
+  "Đã nhận hàng": completedOrderPill,
+  "Đã giao hàng thành công": completedOrderPill,
+  "Đang vận chuyển": { label: "Đang giao", cls: "order-pill--shipping" },
+  "Giao hàng thất bại": { label: "Giao thất bại", cls: "order-pill--cancelled" },
+  "Về kho": { label: "Về kho", cls: "order-pill--waiting" },
+  "Đã xác nhận": { label: "Đã xác nhận", cls: "order-pill--shipping" },
+  "Chờ xác nhận": { label: "Chờ xác nhận", cls: "order-pill--waiting" },
+  "Đã hủy": { label: "Đã hủy", cls: "order-pill--cancelled" },
+};
+
 export function getOrderStatusPill(o) {
-  const map = {
-    "Đã nhận hàng": {
-      label: "Hoàn thành",
-      cls: "bg-success text-white",
-    },
-    "Đã giao hàng thành công": {
-      label: "Hoàn thành",
-      cls: "bg-success text-white",
-    },
-    "Đang vận chuyển": {
-      label: "Đang giao",
-      cls: "bg-light text-dark border",
-    },
-    "Giao hàng thất bại": {
-      label: "Giao thất bại",
-      cls: "bg-danger-subtle text-danger-emphasis",
-    },
-    "Về kho": {
-      label: "Về kho",
-      cls: "bg-warning-subtle text-warning-emphasis",
-    },
-    "Đã xác nhận": {
-      label: "Đã xác nhận",
-      cls: "bg-light text-dark border",
-    },
-    "Chờ xác nhận": {
-      label: "Chờ xác nhận",
-      cls: "bg-light text-secondary border",
-    },
-    "Đã hủy": { label: "Đã hủy", cls: "bg-light text-danger border" },
-  };
-  if (map[o?.status]) return map[o.status];
-  return map[canonicalAdminOrderStatus(o?.status)] || {
-    label: o?.status || "—",
-    cls: "bg-light text-secondary border",
-  };
+  const status = canonicalAdminOrderStatus(o?.status);
+  const refund = completedRefundPill(o);
+  if (refund) return refund;
+  if (status !== "Đã hủy" && hasPendingRefund(o)) return pendingRefundPill;
+  return orderStatusPills[status] || { label: status, cls: "order-pill--neutral" };
 }
 
 export function getOrderResolutionReason(o) {
@@ -1381,8 +1199,7 @@ export function getOrderResolutionReason(o) {
 }
 
 export function getTrackingCode(o) {
-  if (o && o.tracking_code) return o.tracking_code;
-  return formatOrderCode(o && o.id, o && o.date);
+  return o?.order_code || o?.tracking_code || formatOrderCode(o?.id, o?.date);
 }
 export function getShipperCode(o) {
   return "SHIP-" + String(o.id);
@@ -1398,118 +1215,87 @@ export function closeOrderDetail() {
   orderDetail.order = null;
 }
 
-export function buildOrderHistory(o) {
-  if (!o) return [];
-  const hist = o._history || [];
-  const findDate = (statuses) => {
-    const h = hist.find((x) => statuses.includes(x.status));
-    return h ? h.date : null;
+export function buildOrderHistory(order) {
+  if (!order) return [];
+  const history = order._history || [];
+  const status = canonicalAdminOrderStatus(order.status);
+  const occurred = new Set(history.map(entry => canonicalAdminOrderStatus(entry.status)));
+  occurred.add(status);
+  const findDate = (value) => history.find(entry => canonicalAdminOrderStatus(entry.status) === value)?.date || null;
+  const cancelled = status === "Đã hủy";
+  const warehouseReturned = occurred.has("Về kho");
+  const deliveryFailed = occurred.has("Giao hàng thất bại")
+    || ["DELIVERY_FAILED", "RETURNED_TO_WAREHOUSE", "DELIVERY_ACCIDENT", "LOST_IN_TRANSIT"].includes(order.stock_issue_status);
+  const deliveredAt = order.delivered_at || findDate("Đã giao hàng thành công")
+    || order.received_confirmed_at || findDate("Đã nhận hàng");
+  const delivered = Boolean(deliveredAt) || ["Đã giao hàng thành công", "Đã nhận hàng", "Đã hoàn tất trả hàng"]
+    .some(value => occurred.has(value));
+  const shippingAt = findDate("Đang vận chuyển");
+  const confirmedAt = findDate("Đã xác nhận");
+  const shipped = occurred.has("Đang vận chuyển") || deliveryFailed || warehouseReturned || delivered;
+  const confirmed = occurred.has("Đã xác nhận") || shipped;
+
+  const method = getPaymentMethodPill(order.payment_method).code;
+  const isBank = method === "Chuyển khoản";
+  const isCod = method === "Thu hộ";
+  const atCounter = getOrderChannel(order) === "Offline";
+  const refund = completedRefundPill(order);
+  const paidAt = order.payment_confirmed_at || history.find(entry => {
+    const paymentStatus = normalizeStatusText(entry.status);
+    const note = normalizeStatusText(entry.note);
+    return ["da thanh toan", "thanh toan thanh cong"].includes(paymentStatus)
+      || (note.startsWith("[payment_status]") && note.endsWith("-> da thanh toan"));
+  })?.date || (isCod && delivered ? deliveredAt : null);
+  // Hoàn tiền thay đổi số dư, còn mốc thu tiền là một sự kiện đã xảy ra.
+  const paid = Boolean(paidAt || refund) || isPaymentSettled(order) || (isCod && delivered);
+  const paymentLabel = isCod ? (paid ? "Đã thu hộ" : "Thu hộ (COD)")
+    : isBank ? (paid ? "Đã chuyển khoản" : "Chuyển khoản")
+      : (paid ? "Đã thu tiền mặt" : method);
+  const paymentStep = {
+    key: "payment", label: paymentLabel, icon: isBank ? "icon-bank" : "icon-cash-coin",
+    done: paid, date: paidAt, tone: "payment",
   };
-  const currentKey = normalizeStatusText(o.status);
-  const hasStatus = (statuses) => {
-    const normalized = statuses.map(normalizeStatusText);
-    return normalized.includes(currentKey)
-      || hist.some((h) => normalized.includes(normalizeStatusText(h.status)));
-  };
-  const created = o.date;
-  const paid = effectivePaymentStatus(o) === "Đã thanh toán";
-  const deliveryFailed = hasStatus(["Giao hàng thất bại"])
-    || ["DELIVERY_FAILED", "RETURNED_TO_WAREHOUSE", "DELIVERY_ACCIDENT", "LOST_IN_TRANSIT"].includes(String(o.stock_issue_status || "").toUpperCase());
-  const warehouseReturned = hasStatus(["Về kho"]);
-  const delivered = hasStatus(["Đã giao hàng thành công", "Đã giao", "Đã nhận hàng", "Hoàn thành"]);
-  const shipping = hasStatus(["Đang vận chuyển", "Đang giao", "Đã giao hàng thành công", "Giao hàng thất bại", "Về kho"]);
-  const confirmed = hasStatus(["Đã xác nhận", "Đang vận chuyển", "Đang giao", "Đã giao hàng thành công", "Giao hàng thất bại", "Về kho"]);
-  const redelivering = warehouseReturned && ["dang van chuyen", "dang giao", "shipping", "shipped"].includes(currentKey);
-  const lostDelivery = currentKey === "da huy"
-    && (String(o.stock_issue_status || "").toUpperCase() === "LOST_IN_TRANSIT"
-      || /mất hàng|thất lạc|lost/i.test(`${o.stock_issue_reason || ""} ${o.cancel_reason || ""}`));
-  const isBank =
-    getPaymentMethodPill(o.payment_method).code === "Chuyển khoản";
+
   const steps = [
-    { label: "Tạo đơn hàng", icon: "icon-cart-plus", done: true, date: created },
+    { key: "created", label: "Tạo đơn hàng", icon: "icon-cart-plus", done: true, date: order.date },
   ];
-  if (isBank) {
-    steps.push({
-      label: "Chuyển khoản",
-      icon: "icon-bank",
-      done: paid,
-      date: paid ? findDate(["Đã thanh toán", "Thanh toán thành công"]) || o.payment_confirmed_at || created : null,
+  if (atCounter || isBank) steps.push(paymentStep);
+  if (!atCounter) {
+    if (!cancelled || confirmed) steps.push({
+      key: "confirmed", label: "Xác nhận đơn", icon: "icon-check2-circle", done: confirmed, date: confirmedAt,
     });
-    steps.push({
-      label: "Xác nhận đơn",
-      icon: "icon-check2-circle",
-      done: confirmed,
-      date: findDate(["Đã xác nhận"]),
-    });
-    steps.push({
-      label: redelivering ? "Đang giao lại" : "Đang giao hàng",
-      icon: "icon-truck",
-      done: shipping,
-      date: findDate(["Đang vận chuyển", "Đang giao"]),
+    if (!cancelled || shipped) steps.push({
+      key: "shipping", label: warehouseReturned && status === "Đang vận chuyển" ? "Đang giao lại" : "Đang giao hàng",
+      icon: "icon-truck", done: shipped, date: shippingAt,
     });
     if (deliveryFailed) steps.push({
-      label: "Giao hàng thất bại",
-      icon: "icon-exclamation-triangle",
-      done: true,
-      date: findDate(["Giao hàng thất bại"]),
+      key: "failed", label: "Giao hàng thất bại", icon: "icon-exclamation-triangle",
+      done: true, date: findDate("Giao hàng thất bại"), tone: "cancelled",
     });
     if (warehouseReturned) steps.push({
-      label: "Về kho",
-      icon: "icon-box-seam",
-      done: true,
-      date: findDate(["Về kho"]),
+      key: "warehouse", label: "Về kho", icon: "icon-box-seam", done: true, date: findDate("Về kho"),
     });
+    if (isCod && (!cancelled || paid)) steps.push(paymentStep);
+  }
+  if (!cancelled || delivered) steps.push({
+    key: "delivered", label: atCounter ? "Hoàn thành" : "Giao hàng thành công",
+    icon: "icon-box-seam", done: delivered, date: deliveredAt, tone: "delivery",
+  });
+  if (cancelled) steps.push({
+    key: "cancelled", label: "Đã hủy", icon: "icon-x-circle", done: true, date: findDate("Đã hủy"), tone: "cancelled",
+  });
+  if (refund) {
+    const refundDate = (order.completed_refunds || []).reduce((latest, item) => {
+      if (!item.completed_at) return latest;
+      return !latest || orderTimestamp({ date: item.completed_at }) > orderTimestamp({ date: latest })
+        ? item.completed_at : latest;
+    }, null);
     steps.push({
-      label: "Đã giao hàng",
-      icon: "icon-box-seam",
-      done: delivered,
-      date: findDate(["Đã giao hàng thành công"]),
-    });
-  } else {
-    steps.push({
-      label: "Xác nhận đơn",
-      icon: "icon-check2-circle",
-      done: confirmed,
-      date: findDate(["Đã xác nhận"]),
-    });
-    steps.push({
-      label: redelivering ? "Đang giao lại" : "Đang giao hàng",
-      icon: "icon-truck",
-      done: shipping,
-      date: findDate(["Đang vận chuyển", "Đang giao"]),
-    });
-    if (deliveryFailed) steps.push({
-      label: "Giao hàng thất bại",
-      icon: "icon-exclamation-triangle",
-      done: true,
-      date: findDate(["Giao hàng thất bại"]),
-    });
-    if (warehouseReturned) steps.push({
-      label: "Về kho",
-      icon: "icon-box-seam",
-      done: true,
-      date: findDate(["Về kho"]),
-    });
-    steps.push({
-      label: "Thanh toán (COD)",
-      icon: "icon-cash-coin",
-      done: paid,
-      date: paid
-        ? findDate(["Thanh toán thành công", "Đã giao hàng thành công"])
-        : null,
-    });
-    steps.push({
-      label: "Đã giao hàng",
-      icon: "icon-box-seam",
-      done: delivered,
-      date: findDate(["Đã giao hàng thành công"]),
+      key: "refunded", label: refund.label, icon: "icon-arrow-counterclockwise", done: true, date: refundDate, tone: "refund",
     });
   }
-  if (lostDelivery) steps.push({
-    label: "Đã hủy",
-    icon: "icon-x-circle",
-    done: true,
-    date: findDate(["Đã hủy"]),
+  if (hasPendingRefund(order)) steps.push({
+    key: "pending-refund", label: pendingRefundPill.label, icon: "icon-arrow-counterclockwise", done: false, date: null,
   });
   return steps;
 }
@@ -1533,11 +1319,14 @@ export function printInvoice(o) {
   const products = o.products || [];
   let subtotal = 0;
   const rows = products
-    .map((p, i) => {
+    .map((p) => {
       const qty = Number(p.quantity) || 0;
       const price = Number(p.price) || 0;
       const line = qty * price;
       subtotal += line;
+      const productCode = formatProductCode(p.product_id ?? p.ProductID);
+      const sku = p.sku || p.SKUSnapshot;
+      const references = [productCode && "Mã SP: " + productCode, sku && "SKU: " + sku].filter(Boolean);
       const sub =
         p.color || p.size
           ? "<div class='muted'>" +
@@ -1547,12 +1336,9 @@ export function printInvoice(o) {
           : "";
       return (
         "<tr>" +
-        "<td class='c'>" +
-        (i + 1) +
-        "</td>" +
         "<td>" +
         escHtml(p.name) +
-        "<div class='muted'>Mã SP: " + escHtml(p.product_id ?? p.ProductID ?? '—') + " / SKU: " + escHtml(p.sku || p.SKUSnapshot || '—') + "</div>" +
+        (references.length ? "<div class='muted'>" + escHtml(references.join(" · ")) + "</div>" : "") +
         sub +
         "</td>" +
         "<td class='c'>" +
@@ -1631,9 +1417,9 @@ export function printInvoice(o) {
     escHtml(o.payment_method || "—") +
     "<br><b>Nhân viên:</b> " + escHtml(o.handled_by || '—') +
     "</div></div>" +
-    "<table><thead><tr><th class='c'>STT</th><th>Tên sản phẩm</th><th class='c'>SL</th><th class='r'>Đơn giá</th><th class='r'>Thành tiền</th></tr></thead><tbody>" +
+    "<table><thead><tr><th>Sản phẩm</th><th class='c'>SL</th><th class='r'>Đơn giá</th><th class='r'>Thành tiền</th></tr></thead><tbody>" +
     (rows ||
-      "<tr><td colspan='5' class='c muted'>Không có sản phẩm</td></tr>") +
+      "<tr><td colspan='4' class='c muted'>Không có sản phẩm</td></tr>") +
     "</tbody></table>" +
     "<table class='sum'><tbody>" +
     "<tr><td>Tổng tiền hàng</td><td class='r'>" +
@@ -1749,7 +1535,9 @@ export function applyPosStockUpdates(updates = []) {
 function applyPosCart(data) {
   if(data.cart_id && String(data.cart_id)!==String(posCartId.value)) posOrder.value=restorePosDraft(data.cart_id);
   posCartId.value = data.cart_id ?? posCartId.value;
-  posPendingCarts.value = data.carts || posPendingCarts.value;
+  if (data.carts) {
+    posPendingCarts.value = data.carts.map(cart => ({ ...cart, code: cart.code || formatRecordCode("CQ", cart.id) }));
+  }
   if(data.carts) for(const id of posDrafts.keys()) if(!data.carts.some(c=>String(c.id)===id)) posDrafts.delete(id);
   posCartRevision.value = data.revision;
   activePosOrder.value.cart = data.items.map((item) => {
@@ -2398,6 +2186,7 @@ async function finalizePosOrder() {
   const completedAt = created.paymentConfirmedAt ?? null;
   db.orders.unshift({
     id: newId,
+    user_id: payload.customer_id ?? null,
     date: createdAt ?? completedAt,
     total: created.totalAmount,
     status: "Đã nhận hàng",
@@ -2431,7 +2220,7 @@ async function finalizePosOrder() {
   Object.assign(posInvoiceModal, {
     open: true,
     orderId: newId,
-    code: o.code,
+    code: created.orderCode || created.order_code || formatOrderCode(newId, createdAt || completedAt),
     customer_name: payload.customer_name,
     customer_phone: payload.customer_phone || "",
     payment_method: payload.payment_method,
@@ -2467,6 +2256,8 @@ async function finalizePosOrder() {
 /* ---------------- PRODUCTS ---------------- */
 export const productSearch = ref("");
 export const filterCategory = ref("");
+export const filterProductState = ref("");
+export const productNameLimit = 100;
 export const productFormOpen = ref(false);
 export const productSaving = ref(false);
 export const productDirty = ref(false);
@@ -2475,6 +2266,7 @@ export const productTouched = reactive({});
 export function productFieldError(key) {
   if(!productValidationAttempted.value && !productTouched[key]) return '';
   if(key==='name' && !productForm.name.trim()) return 'Vui lòng nhập tên sản phẩm.';
+  if(key==='name' && productForm.name.trim().length > productNameLimit) return `Tên sản phẩm tối đa ${productNameLimit} ký tự.`;
   if(key==='category_id' && !(Number(productForm.category_id)>0)) return 'Vui lòng chọn danh mục.';
   return '';
 }
@@ -2486,14 +2278,33 @@ export function variantFieldError(variant,key) {
   if(key==='stock' && (raw==='' || raw==null || !Number.isSafeInteger(n) || n<0 || n>1e6)) return 'Tồn kho phải là số nguyên từ 0 đến 1.000.000.';
   return '';
 }
+function formatRecordCode(prefix, id) {
+  const digits = String(id ?? "");
+  return /^[1-9]\d{0,9}$/.test(digits) ? prefix + digits.padStart(4, "0") : "";
+}
+export const formatProductCode = (id) => formatRecordCode("SP", id);
+const productStateOrder = { available: 0, low: 0, out: 1, inactive: 2 };
+
+function productState(product) {
+  if (product.active === false) return 'inactive';
+  const stock = productStockTotal(product.id);
+  if (stock <= 0) return 'out';
+  return stock <= LOW_STOCK_THRESHOLD ? 'low' : 'available';
+}
+
 export const filteredProducts = computed(() => {
-  const q = productSearch.value.trim().toLowerCase().replace(/^#/, '');
-  return db.products.slice().sort((a,b)=>Number(a.id)-Number(b.id)).filter(
-    (p) =>
-      (!q || (p.name || "").toLowerCase().includes(q) || String(p.id).includes(q)) &&
-      (!filterCategory.value ||
-        String(p.category_id) === String(filterCategory.value)),
-  );
+  const query = normalizeStatusText(productSearch.value);
+  const skuMatches = query ? new Set(db.inventory.filter(v => normalizeStatusText(v.sku).includes(query))
+    .map(v => String(v.product_id))) : null;
+  return db.products
+    .filter(p => (!query || normalizeStatusText(p.name).includes(query)
+      || normalizeStatusText(p.code || formatProductCode(p.id)).includes(query) || skuMatches?.has(String(p.id)))
+      && (!filterCategory.value || String(p.category_id) === String(filterCategory.value)))
+    .map(product => ({ product, state: productState(product) }))
+    .filter(({ state }) => !filterProductState.value || state === filterProductState.value)
+    .sort((a, b) => productStateOrder[a.state] - productStateOrder[b.state]
+      || Number(b.product.id) - Number(a.product.id))
+    .map(({ product }) => product);
 });
 function emptyProduct() {
   return {
@@ -2984,8 +2795,11 @@ export function productVariantCount(productId) {
 }
 export function productStockTotal(productId) {
   const rows = productVariants(productId);
-  if (rows.length) return rows.reduce((s, v) => s + (Number(v.stock) || 0), 0);
   const p = db.products.find((x) => String(x.id) === String(productId));
+  if (rows.length) {
+    const variants = p?.active === false ? rows : rows.filter(v => v.active !== false);
+    return variants.reduce((sum, variant) => sum + (Number(variant.stock) || 0), 0);
+  }
   return p ? Number(p.total_stock) || 0 : 0;
 }
 /* ---------------- CATALOG HELPERS ---------------- */
@@ -3011,9 +2825,9 @@ export function getProductCount(catId) {
 export const brandSearch = ref("");
 export const brandStatusFilter = ref("");
 export const filteredBrands = computed(() => {
-  const query = brandSearch.value.trim().toLowerCase().replace(/^#/, "");
+  const query = normalizeStatusText(brandSearch.value);
   return db.brands.filter(b =>
-    (!query || String(b.name || "").toLowerCase().includes(query) || String(b.id).includes(query)) &&
+    (!query || normalizeStatusText(b.name).includes(query) || normalizeStatusText(b.code).includes(query)) &&
     (!brandStatusFilter.value || b.active === (brandStatusFilter.value === "active"))
   ).slice().sort((a,b) => Number(a.id) - Number(b.id));
 });
@@ -3028,7 +2842,14 @@ export const filteredColors = computed(() => db.colors.slice().sort((a,b)=>Numbe
 export const sizeSearch = ref("");
 export const sizeStandardFilter = ref("");
 export const sizeStatusFilter = ref("");
-export const filteredSizes = computed(() => db.sizes.filter(s=>(!sizeSearch.value||String(s.name).includes(sizeSearch.value.trim()))&&(!sizeStandardFilter.value||s.standard===sizeStandardFilter.value)&&(!sizeStatusFilter.value||s.active===(sizeStatusFilter.value==='active'))).slice().sort((a,b)=>Number(a.id)-Number(b.id)));
+export const filteredSizes = computed(() => {
+  const query = normalizeStatusText(sizeSearch.value);
+  return db.sizes.filter(s =>
+    normalizeStatusText(`${s.standard || ""} ${s.name}`).includes(query)
+    && (!sizeStandardFilter.value || s.standard === sizeStandardFilter.value)
+    && (!sizeStatusFilter.value || s.active === (sizeStatusFilter.value === "active"))
+  ).sort((a, b) => Number(a.id) - Number(b.id));
+});
 export async function toggleCatalogStatus(type,item,event) {
   if(event) event.target.checked=item.active;
   const result=await apiWrite('/'+type+'/'+item.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...item,active:!item.active})});
@@ -3115,18 +2936,27 @@ export function getProductName(id) {
 
 /* ---- MÃ KHUYẾN MÃI ---- */
 export const discountTypes = ["Phần trăm", "Cố định"];
-export const discountStatuses = ["Tất cả", "Sắp diễn ra", "Đang diễn ra", "Ngừng hoạt động", "Hết mã", "Đã kết thúc"];
+export const discountStatuses = ["Tất cả", "Đang diễn ra", "Đã kết thúc", "Ngưng hoạt động"];
 export const discountSearch = ref("");
 export const discountStatusFilter = ref("Tất cả");
 
+const promotionPills = {
+  running: { label: "Đang diễn ra", cls: "order-pill--complete" },
+  ended: { label: "Đã kết thúc", cls: "order-pill--refund" },
+  inactive: { label: "Ngưng hoạt động", cls: "order-pill--neutral" },
+};
+
+function promotionPill(active, start, expired, exhausted = false) {
+  if (expired) return promotionPills.ended;
+  if (!active) return promotionPills.inactive;
+  if (exhausted) return promotionPills.ended;
+  const startsAt = String(start || '').length > 10 ? new Date(start) : localDateBoundary(start);
+  return startsAt && startsAt > new Date() ? promotionPills.inactive : promotionPills.running;
+}
+
 export function getDiscountStatus(d) {
-  if (couponFinished(d)) return {label:"Đã kết thúc",cls:"bg-light text-secondary border"};
-  if (d.quantity!=null && Number(d.used)>=Number(d.quantity)) return {label:"Hết mã",cls:"bg-light text-danger border"};
-  const start=String(d.start_date || '').length>10?new Date(d.start_date):localDateBoundary(d.start_date);
-  if (d.active && start>new Date()) return {label:"Sắp diễn ra",cls:"bg-light text-secondary border"};
-  return d.active
-    ? { label: "Đang diễn ra", cls: "bg-dark text-white" }
-    : { label: "Ngừng hoạt động", cls: "bg-light text-secondary border" };
+  const exhausted = d.quantity != null && Number(d.used) >= Number(d.quantity);
+  return promotionPill(d.active, d.start_date, couponFinished(d), exhausted);
 }
 export function couponFinished(d) {
   const expiry=localDateBoundary(d.expiry,true);
@@ -3261,16 +3091,8 @@ export const variantDiscountScopes = [
   { value: "variant", label: "Theo màu + size cụ thể" },
   { value: "color", label: "Theo màu (mọi size)" },
 ];
-export const variantReasons = [
-  "Bán chậm",
-  "Theo mùa",
-  "Thanh lý",
-  "Xả kho hàng tồn",
-  "Khác",
-];
 export const variantDiscountSearch = ref("");
 export const variantStatusFilter = ref("Tất cả");
-export const variantReasonFilter = ref("Tất cả");
 
 function productImage(pid) {
   const p = db.products.find((x) => String(x.id) === String(pid));
@@ -3352,16 +3174,7 @@ export function formatVariantDiscountValue(vd) {
   return (Number(vd.value) || 0) + "%";
 }
 export function getVariantDiscountStatus(vd) {
-  if (isExpired(vd.end_date))
-    return { label: "Hết hạn", cls: "bg-danger-subtle text-danger-emphasis" };
-  if (!vd.active)
-    return { label: "Ngừng hoạt động", cls: "bg-secondary-subtle text-secondary" };
-  if (Number(vd.quantity) > 0 && Number(vd.used || 0) >= Number(vd.quantity))
-    return { label: "Đã dùng hết", cls: "bg-warning-subtle text-warning-emphasis" };
-  const startsAt = localDateBoundary(vd.start_date);
-  if (startsAt && startsAt > new Date())
-    return { label: "Sắp diễn ra", cls: "bg-info-subtle text-info-emphasis" };
-  return { label: "Hoạt động", cls: "badge-active" };
+  return promotionPill(vd.active, vd.start_date, isExpired(vd.end_date));
 }
 export function variantAlreadyDiscounted(variantId, currentId = null, startDate = null, endDate = null, scope = "color") {
   if (!variantId) return false;
@@ -3374,7 +3187,6 @@ export function variantAlreadyDiscounted(variantId, currentId = null, startDate 
   return db.variantDiscounts.some(
     (v) => {
       if (String(v.id) === String(currentId) || !v.active) return false;
-      if (Number(v.quantity) > 0 && Number(v.used || 0) >= Number(v.quantity)) return false;
       if (String(v.product_id) !== String(option.product_id)) return false;
       const existingScope = v.apply_scope === "variant" ? "variant" : "color";
       const sameColor = String(v.color || "") === String(option.raw_color || "");
@@ -3390,26 +3202,22 @@ export function variantAlreadyDiscounted(variantId, currentId = null, startDate 
   );
 }
 export const filteredVariantDiscounts = computed(() => {
-  const q = variantDiscountSearch.value.trim().toLowerCase();
+  const q = normalizeStatusText(variantDiscountSearch.value);
   return db.variantDiscounts.filter((vd) => {
     const info = getVariantInfo(vd);
     const okQ =
       !q ||
-      (info.product_name || "").toLowerCase().includes(q) ||
-      (info.color || "").toLowerCase().includes(q) ||
-      (info.size || "").toLowerCase().includes(q);
+      [vd.code, info.product_name, info.color, info.size].some(value => normalizeStatusText(value).includes(q));
     const okS =
       variantStatusFilter.value === "Tất cả" ||
       getVariantDiscountStatus(vd).label === variantStatusFilter.value;
-    const okR =
-      variantReasonFilter.value === "Tất cả" ||
-      (vd.reason || "") === variantReasonFilter.value;
-    return okQ && okS && okR;
+    return okQ && okS;
   });
 });
 function emptyVariantDiscount() {
   return {
     id: null,
+    code: "",
     apply_scope: "color",
     variant_id: "",
     product_id: "",
@@ -3417,13 +3225,9 @@ function emptyVariantDiscount() {
     color_hex: "",
     discount_type: "Theo phần trăm",
     value: 0,
-    quantity: 0,
-    used: 0,
     start_date: "",
     end_date: "",
-    reason: "Bán chậm",
     active: true,
-    description: "",
   };
 }
 export const variantDiscountModal = reactive({
@@ -3468,13 +3272,12 @@ export async function saveVariantDiscount() {
   );
   const productId = Number(info ? info.product_id : d.product_id);
   const val = Number(d.value);
-  const quantity = Number(d.quantity || 0);
   if (!Number.isSafeInteger(variantId) || variantId <= 0 || !Number.isSafeInteger(productId) || productId <= 0) {
     promotionError(variantDiscountModal,scope === "variant" ? "Vui lòng chọn màu và size sản phẩm" : "Vui lòng chọn màu sản phẩm");
     return;
   }
-  if (!Number.isFinite(val) || val <= 0 || (d.discount_type === "Theo phần trăm" && (!Number.isSafeInteger(val) || val >= 100)) || !Number.isSafeInteger(quantity) || quantity < 0) {
-    promotionError(variantDiscountModal,"Giá trị giảm hoặc số lượng không hợp lệ");
+  if (!Number.isFinite(val) || val <= 0 || (d.discount_type === "Theo phần trăm" && (!Number.isSafeInteger(val) || val >= 100))) {
+    promotionError(variantDiscountModal,"Giá trị giảm không hợp lệ");
     return;
   }
   if (d.start_date && d.end_date && d.end_date < d.start_date) {
@@ -3497,10 +3300,8 @@ export async function saveVariantDiscount() {
     DiscountType: d.discount_type,
     DiscountValue: val,
     MaxDiscountAmount: 0,
-    Quantity: quantity,
     StartDate: d.start_date || null,
     EndDate: d.end_date || null,
-    Reason: d.reason || "",
     IsActive: !!d.active,
   };
   const isEdit = !!d.id;
@@ -3539,24 +3340,16 @@ export async function toggleVariantDiscount(vd,event) {
 }
 export const customerSearch = ref("");
 export const filteredCustomers = computed(() => {
-  const q = customerSearch.value.trim().toLowerCase();
+  const q = normalizeStatusText(customerSearch.value);
   return db.customers.filter(
     (c) =>
       !q ||
-      (c.name || "").toLowerCase().includes(q) ||
+      normalizeStatusText(c.code).includes(q) ||
+      normalizeStatusText(c.name).includes(q) ||
+      (c.email || "").toLowerCase().includes(q) ||
       (c.phone || "").includes(q),
   );
 });
-export function getRank(spent) {
-  const v = Number(spent) || 0;
-  if (v >= 20000000)
-    return { label: "Kim Cương", class: "bg-dark text-white" };
-  if (v >= 10000000)
-    return { label: "Vàng", class: "bg-secondary-subtle text-dark" };
-  if (v >= 3000000)
-    return { label: "Bạc", class: "bg-light text-secondary border" };
-  return { label: "Mới", class: "bg-light text-secondary border" };
-}
 export const customerModal = reactive({
   open: false,
   customer: null,
@@ -3564,14 +3357,14 @@ export const customerModal = reactive({
 });
 export async function viewCustomerDetails(cus) {
   customerModal.customer = cus;
-  customerModal.orders = db.orders.filter(
-    (o) =>
-      (o.customer_phone && o.customer_phone === cus.phone) ||
-      (o.customer_name && o.customer_name === cus.name),
-  );
+  const walkIn = cus.is_walkin || String(cus.id).startsWith("walkin:");
+  customerModal.orders = db.orders.filter(o => walkIn
+    ? o.user_id == null && !!cus.phone && o.customer_phone === cus.phone
+    : String(o.user_id) === String(cus.id));
   customerModal.open = true;
+  if (walkIn) return;
   const remote = await api("/customers/" + cus.id + "/orders");
-  if (Array.isArray(remote) && remote.length)
+  if (customerModal.open && customerModal.customer?.id === cus.id && Array.isArray(remote))
     customerModal.orders = remote.map(mapOrder);
 }
 export function closeCustomerDetails() {
@@ -4303,6 +4096,8 @@ export function mapOrder(o) {
     cash_given:o.CashGiven ?? o.cash_given ?? null,
     handled_by_user_id:o.HandledByUserID ?? o.handled_by_user_id ?? null,
     id: o.OrderID ?? o.id,
+    user_id: o.UserID ?? o.user_id ?? null,
+    order_code: o.OrderCode ?? o.order_code ?? "",
     date: o.created_at ?? o.CreatedAt ?? o.OrderDate ?? o.date,
     total: o.TotalAmount ?? o.total ?? 0,
     historical_refund_amount: o.HistoricalRefundAmount ?? o.historical_refund_amount ?? 0,
@@ -4492,6 +4287,7 @@ async function loadAllData(isBackground) {
     }
     db.products = (products || []).map((p) => ({
       id: p.ProductID ?? p.id,
+      code: p.ProductCode ?? p.product_code ?? formatProductCode(p.ProductID ?? p.id),
       name: p.ProductName ?? p.name,
       price: p.BasePrice ?? p.price ?? 0,
       min_price:p.min_price ?? p.price ?? 0,
@@ -4514,6 +4310,7 @@ async function loadAllData(isBackground) {
     }));
     db.categories = (categories || []).map((c) => ({
       id: c.CategoryID ?? c.id,
+      code: c.CategoryCode ?? c.code ?? formatRecordCode("BM", c.CategoryID ?? c.id),
       name: c.CategoryName ?? c.name,
       sport: c.Sport ?? c.sport ?? "",
       active: (c.IsActive ?? c.active) !== false,
@@ -4537,6 +4334,7 @@ async function loadAllData(isBackground) {
     }));
     db.customers = (customers || []).map((c) => ({
       id: c.UserID ?? c.id,
+      code: (c.IsWalkIn ?? c.is_walkin) ? "" : c.CustomerCode ?? c.customer_code ?? formatRecordCode("KH", c.UserID ?? c.id),
       name: c.FullName ?? c.name,
       phone: c.Phone ?? c.phone ?? "",
       email: c.Email ?? c.email ?? "",
@@ -4549,15 +4347,18 @@ async function loadAllData(isBackground) {
     }));
     db.accounts = (accounts || []).map((a) => ({
       id: a.UserID ?? a.id,
+      code: a.AccountCode ?? a.account_code ?? formatRecordCode("TK", a.UserID ?? a.id),
       username:
         a.Username ?? a.username ?? (a.Email ?? a.email ?? "").split("@")[0],
       name: a.FullName ?? a.name ?? "",
       email: a.Email ?? a.email ?? "",
+      avatar_url: a.AvatarURL ?? a.avatar_url ?? "",
       role_id: a.RoleID ?? a.role_id ?? 1,
       active: (a.IsActive ?? a.active) !== false,
     }));
     db.brands = (brands || []).map((b) => ({
       id: b.BrandID ?? b.id,
+      code: b.BrandCode ?? b.code ?? formatRecordCode("TH", b.BrandID ?? b.id),
       name: b.BrandName ?? b.name,
       logo_url: b.LogoURL ?? b.logo_url ?? "",
       sort_order: b.SortOrder ?? b.sort_order ?? 0,
@@ -4614,6 +4415,7 @@ async function loadAllData(isBackground) {
     }
     db.variantDiscounts = (variantDiscounts || []).map((v) => ({
       id: v.VariantDiscountID ?? v.id,
+      code: v.PromotionCode ?? v.promotion_code ?? formatRecordCode("KM", v.VariantDiscountID ?? v.id),
       apply_scope: (v.ApplyScope ?? v.apply_scope) === "variant" ? "variant" : "color",
       variant_id: v.ProductVariantID ?? v.variant_id ?? v.product_variant_id,
       product_id: v.ProductID ?? v.product_id,
@@ -4625,13 +4427,9 @@ async function loadAllData(isBackground) {
       value: v.DiscountValue ?? v.value ?? v.percent ?? v.DiscountPercent ?? 0,
       percent: v.DiscountPercent ?? v.percent ?? 0,
       max_discount: v.MaxDiscountAmount ?? v.max_discount ?? 0,
-      quantity: v.Quantity ?? v.quantity ?? 0,
-      used: v.UsedCount ?? v.used ?? 0,
       start_date: dateInputValue(v.StartDate ?? v.start_date),
       end_date: dateInputValue(v.EndDate ?? v.end_date),
-      reason: v.Reason ?? v.reason ?? "",
       active: (v.IsActive ?? v.active) !== false,
-      description: v.Description ?? v.description ?? "",
     }));
     db.colors = (colors || []).map((c) => ({
       id: c.ColorID ?? c.id,
@@ -4649,6 +4447,7 @@ async function loadAllData(isBackground) {
     }));
     db.materials = (materials || []).map((m) => ({
       id: m.MaterialID ?? m.id,
+      code: m.MaterialCode ?? m.code ?? formatRecordCode("CL", m.MaterialID ?? m.id),
       name: m.MaterialName ?? m.name,
       active: (m.IsActive ?? m.active) !== false,
     }));

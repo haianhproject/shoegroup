@@ -669,30 +669,29 @@ const copyCoupon = async (code) => {
 .account-home-link:hover { color: var(--sg-ink); }
 .account-home-link i { font-size: 12px; }
 .account-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 24px; }
-.account-page .sg-card { border: 1px solid var(--sg-line); border-radius: 16px; background: #fff; box-shadow: none; }
+.account-page .sg-card { border: 1px solid var(--sg-line); border-radius: var(--sg-r-lg); background: #fff; box-shadow: none; }
 .acc-side { min-width: 0; padding: 20px; }
 .acc-identity { display: flex; flex-direction: column; align-items: center; text-align: center; padding-bottom: 20px; border-bottom: 1px solid var(--sg-line); }
 .acc-identity-text { min-width: 0; overflow-wrap: anywhere; }
-.acc-avatar { width: 80px; height: 80px; margin: 0 0 12px; border-radius: 50%; overflow: hidden; background: var(--sg-ink); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 1.5rem; flex-shrink: 0; }
+.acc-avatar { width: 80px; height: 80px; margin: 0 0 12px; border-radius: 50%; overflow: hidden; background: var(--sg-primary-soft); color: var(--sg-primary-hover); display: flex; align-items: center; justify-content: center; font-weight: 650; font-size: 1.5rem; flex-shrink: 0; }
 .acc-avatar-img { width: 100%; height: 100%; display: block; object-fit: cover; }
-.acc-name { margin: 0; font-family: "Barlow Condensed", "Be Vietnam Pro", sans-serif; font-size: 18px; font-weight: 600; line-height: 1.5; }
+.acc-name { margin: 0; font-size: 16px; font-weight: 650; line-height: 1.5; }
 .acc-email { margin: 2px 0 0; font-size: 12px; color: var(--sg-muted); overflow-wrap: anywhere; }
 .acc-nav { display: flex; flex-direction: column; gap: 4px; margin-top: 16px; }
-.acc-nav button, .acc-nav a { width: 100%; border: 0; background: transparent; padding: 12px 16px; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 500; color: var(--sg-ink); text-decoration: none; display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer; transition: background-color .2s, color .2s; }
+.acc-nav button, .acc-nav a { width: 100%; border: 0; background: transparent; padding: 12px 16px; border-radius: var(--sg-r); font: inherit; font-size: 14px; font-weight: 500; color: var(--sg-ink); text-decoration: none; display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer; transition: background-color .2s, color .2s; }
 .acc-nav i { width: 17px; flex-shrink: 0; font-size: 17px; }
 .acc-nav button:hover, .acc-nav a:hover { background: var(--sg-soft); }
-.acc-nav button.active, .acc-nav button.active:hover { background: var(--sg-red); color: #fff; }
-.acc-nav .acc-logout { color: #C0392B; }
-.acc-nav .acc-logout:hover { background: #FBEDEC; }
+.acc-nav button.active, .acc-nav button.active:hover { background: var(--sg-primary-soft); color: var(--sg-primary-hover); font-weight: 650; }
+.acc-nav .acc-logout { color: var(--sg-muted); }
 .acc-content { min-width: 0; min-height: 520px; padding: 24px; }
-.account-title-bar { width: 40px; height: 4px; background: var(--sg-ink); border-radius: 999px; margin-bottom: 20px; }
-.account-heading { font-family: "Barlow Condensed", "Be Vietnam Pro", sans-serif; font-size: 24px; font-weight: 600; line-height: 1.3; letter-spacing: -.025em; margin: 0 0 24px; }
+.account-title-bar { width: 30px; height: 3px; background: var(--sg-primary-line); border-radius: var(--sg-r-xs); margin-bottom: 16px; }
+.account-heading { font-size: 22px; font-weight: 700; line-height: 1.3; letter-spacing: -.02em; margin: 0 0 24px; }
 .account-heading-compact { margin-bottom: 4px; }
 .account-description { color: var(--sg-muted); font-size: 14px; margin-bottom: 24px; line-height: 1.6; }
 .account-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
 .account-section-heading .account-heading { margin: 0; }
 .account-section-heading .btn-sg { flex-shrink: 0; }
-.profile-avatar-editor { display: flex; align-items: center; gap: 20px; margin-bottom: 24px; padding: 20px; border: 1px solid var(--sg-line); border-radius: 12px; background: #FAFAFA; }
+.profile-avatar-editor { display: flex; align-items: center; gap: 20px; margin-bottom: 24px; padding: 20px; border: 1px solid var(--sg-line); border-radius: var(--sg-r-lg); background: var(--sg-soft); }
 .profile-avatar-preview { margin: 0; }
 .profile-avatar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .profile-avatar-actions small { flex-basis: 100%; color: var(--sg-muted); font-size: 11px; line-height: 1.6; }
@@ -702,23 +701,23 @@ const copyCoupon = async (code) => {
 .account-field-full { grid-column: 1 / -1; }
 .co-label { display: block; font-size: 13px; font-weight: 500; color: var(--sg-ink); margin-bottom: 6px; }
 .account-page .sg-input { width: 100%; min-width: 0; border: 1px solid var(--sg-line); border-radius: 8px; padding: 12px 16px; font-size: 14px; font-weight: 400; line-height: 1.5; }
-.account-page .sg-input:focus { border-color: var(--sg-ink); }
+.account-page .sg-input:focus { border-color: var(--sg-primary); }
 .account-page .sg-input:disabled { background: #FAFAFA; color: var(--sg-muted); cursor: not-allowed; }
 .account-page .btn-sg, .account-page .btn-sg-outline { display: inline-flex; justify-content: center; align-items: center; gap: 4px; border-radius: 8px; padding: 12px 24px; font-size: 13px; line-height: 1.5; font-weight: 600; letter-spacing: 0; text-transform: none; cursor: pointer; }
 .account-page .btn-sg-compact { padding: 8px 16px; font-size: 12px; }
 .account-page .btn-sg-light { background: #fff; color: var(--sg-ink); border-color: var(--sg-line); }
 .account-page .btn-sg-light:hover { border-color: var(--sg-ink); }
 .account-page button:disabled { cursor: not-allowed; opacity: .55; }
-.account-page button:focus-visible, .account-page a:focus-visible { outline: 2px solid var(--sg-ink); outline-offset: 3px; }
+.account-page button:focus-visible, .account-page a:focus-visible { outline: 2px solid var(--sg-primary); outline-offset: 3px; }
 .check-row { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 13px; }
-.check-row input { width: 17px; height: 17px; flex-shrink: 0; accent-color: var(--sg-ink); cursor: pointer; }
+.check-row input { width: 17px; height: 17px; flex-shrink: 0; accent-color: var(--sg-primary); cursor: pointer; }
 .addr-list { display: flex; flex-direction: column; gap: 12px; }
 .addr-card { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; border: 1px solid var(--sg-line); border-radius: 12px; padding: 16px; background: #fff; }
 .addr-card > .grow { min-width: 0; }
 .recipient-name { font-size: 15px; color: var(--sg-ink); }
 .addr-card .text-gray-500 { color: var(--sg-muted); font-size: 14px; }
 .addr-detail-text { font-size: 14px; line-height: 1.6; color: var(--sg-muted); overflow-wrap: anywhere; }
-.sg-chip-default { background: var(--sg-ink); color: #fff; font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 4px; display: inline-flex; align-items: center; }
+.sg-chip-default { background: var(--sg-primary-soft); color: var(--sg-primary-hover); font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: var(--sg-r-xs); display: inline-flex; align-items: center; }
 .addr-actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; flex-shrink: 0; }
 .link-btn { border: 0; background: transparent; font-weight: 500; font-size: 13px; color: var(--sg-muted); padding: 0; cursor: pointer; }
 .link-btn:hover { color: var(--sg-ink); }
@@ -734,25 +733,25 @@ const copyCoupon = async (code) => {
   list-style: none;
 }
 .coupon-card {
-  --coupon-border: #e4dfda;
+  --coupon-border: var(--sg-line);
   display: flex;
   flex-direction: column;
   min-width: 0;
   border: 1px solid var(--coupon-border);
-  border-radius: 14px;
-  background: #f8f6f3;
-  color: #444953;
+  border-radius: var(--sg-r-lg);
+  background: var(--sg-soft);
+  color: var(--sg-muted);
 }
-.coupon-card.is-available { --coupon-border: #efcfc7; background: #fff5ef; color: var(--sg-ink); }
+.coupon-card.is-available { --coupon-border: var(--sg-primary-line); background: var(--sg-primary-soft); color: var(--sg-ink); }
 .coupon-body { flex: 1; padding: 16px 18px; }
 .coupon-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .coupon-top > svg { flex-shrink: 0; }
-.coupon-status { padding: 4px 9px; border-radius: 99px; background: #ede8e2; color: #57504a; font-size: 11px; font-weight: 600; }
-.is-available .coupon-status { background: #fce0d7; color: #9f231a; }
+.coupon-status { padding: 4px 9px; border-radius: var(--sg-r); background: #e7edf1; color: var(--sg-muted); font-size: 11px; font-weight: 600; }
+.is-available .coupon-status { background: #d7eaf4; color: var(--sg-primary-hover); }
 .account-page .coupon-discount { margin: 0; font-size: 28px; line-height: 1.15; font-weight: 650; color: inherit; }
-.is-available .coupon-discount { color: var(--sg-red); }
+.is-available .coupon-discount { color: var(--sg-primary); }
 .coupon-description { margin: 7px 0 0; font-size: 13px; overflow-wrap: anywhere; }
-.coupon-terms { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 0; color: #625853; font-size: 11px; line-height: 1.6; }
+.coupon-terms { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 0; color: var(--sg-muted); font-size: 11px; line-height: 1.6; }
 .coupon-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 58px; padding: 10px 18px; border-top: 1px dashed var(--coupon-border); }
 .coupon-footer code { font-size: 13px; font-weight: 650; letter-spacing: .04em; overflow-wrap: anywhere; }
 .coupon-copy {
@@ -763,15 +762,15 @@ const copyCoupon = async (code) => {
   min-height: 34px;
   min-width: 94px;
   border: 1px solid var(--coupon-border);
-  border-radius: 7px;
-  background: #fffaf7;
+  border-radius: var(--sg-r);
+  background: #fff;
   padding: 5px 9px;
-  color: #942127;
+  color: var(--sg-primary-hover);
   font-size: 11px;
   font-weight: 650;
   cursor: pointer;
 }
-.coupon-copy:hover { border-color: #b82c34; background: #ffebe4; }
+.coupon-copy:hover { border-color: var(--sg-primary); background: var(--sg-primary-soft); }
 .coupon-feedback { margin: 16px 0 0; color: var(--sg-muted); font-size: 13px; }
 .coupon-feedback button { text-decoration: underline; }
 .modal-overlay { position: fixed; inset: 0; z-index: 3000; background: rgba(14,14,14,.55); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 20px; overflow-y: auto; }

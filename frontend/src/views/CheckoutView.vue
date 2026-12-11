@@ -1,7 +1,6 @@
 <!-- Mục đích: Trang thanh toán, xác nhận giỏ hàng, địa chỉ, vận chuyển và phương thức trả tiền. -->
 <script setup>
 import StoreIllustration from '../components/StoreIllustration.vue'
-import BrandLogo from '../components/BrandLogo.vue'
 import { computed, reactive, ref, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Ticket, X } from 'lucide-vue-next'
@@ -496,8 +495,9 @@ const confirmPaid = async () => {
   payModal.confirming = true
   try {
     const result = await api.put(`/orders/${payModal.serverId}/payment`, { payment_status: 'Đã thanh toán' })
+    if (result?.payment_status !== 'Đã thanh toán') throw new Error('Máy chủ chưa ghi nhận chuyển khoản. Vui lòng thử lại.')
     const order = paymentOrder.value
-    if (order) { order.payment_status = result?.payment_status || 'Đã thanh toán'; saveOrders() }
+    if (order) { order.payment_status = result.payment_status; saveOrders() }
     notify({ type: 'success', title: 'Đã ghi nhận xác nhận chuyển khoản', message: 'Thông tin thanh toán đã được cập nhật cho đơn hàng.' })
     payModal.open = false
     router.push({ path: '/order-success', query: { orderId: payModal.orderId } })
@@ -683,15 +683,10 @@ const placeOrder = async () => {
     <div v-else class="min-h-screen flex flex-col lg:flex-row">
 
       <!-- ══ CỘT TRÁI: Form thông tin thanh toán (chiếm 52% màn hình, cân đối sang trái) ══ -->
-      <div class="w-full lg:w-[52%] xl:w-[52%] bg-white flex justify-end order-2 lg:order-1 lg:border-r border-[#E5E5E5]">
+      <div class="w-full lg:w-[52%] xl:w-[52%] bg-white flex justify-end order-2 lg:order-1 lg:border-r border-[var(--sg-line)]">
         <div class="w-full max-w-[580px] px-6 sm:px-8 lg:pl-6 lg:pr-10 xl:pl-4 xl:pr-14 py-8 lg:py-10">
 
-          <!-- Header thương hiệu -->
-          <div class="flex items-center pb-6 mb-6 border-b border-[#F0F0F0]">
-            <router-link to="/" class="inline-flex items-center gap-2 no-underline" aria-label="Trang chủ ShoeGroup">
-              <BrandLogo :size="33" />
-            </router-link>
-          </div>
+          <h1 class="mb-6 border-b border-[var(--sg-line)] pb-4 text-2xl font-bold text-[var(--sg-ink)]">Thanh toán</h1>
 
           <!-- ── 1. LIÊN HỆ ── -->
           <div class="mb-7">
@@ -705,7 +700,7 @@ const placeOrder = async () => {
                 v-model="form.email"
                 type="email"
                 placeholder="Email"
-                class="w-full border border-[#D9D9D9] rounded-lg px-3.5 py-3 text-sm outline-none focus:border-[#0E0E0E] transition-colors pr-10 bg-white"
+                class="w-full border border-[var(--sg-line)] rounded-lg px-3.5 py-3 text-sm outline-none focus:border-store-primary transition-colors pr-10 bg-white"
                 :class="{ 'border-red-400': formErrors.email }"
                 @blur="validateForm"
               />
@@ -748,22 +743,22 @@ const placeOrder = async () => {
                 tabindex="0"
                 @keydown.enter.prevent="selectedAddressId = a.id"
                 @keydown.space.prevent="selectedAddressId = a.id"
-                class="flex items-start gap-3 border rounded-xl p-3.5 transition-all cursor-pointer bg-white"
+                class="flex items-start gap-3 border rounded-xl p-3.5 transition-all cursor-pointer"
                 :class="selectedAddressId === a.id
-                  ? 'border-[#D4001A] bg-[#FFF1F2] shadow-xs'
-                  : 'border-[#E5E5E5] hover:border-[#B0B0B0]'"
+                  ? 'border-store-primary bg-store-primary-soft shadow-xs'
+                  : 'bg-white border-[var(--sg-line)] hover:border-store-primary-line'"
               >
                 <!-- Radio chọn địa chỉ -->
                 <span
                   class="mt-0.5 w-4 h-4 rounded-full border-2 flex-shrink-0 flex items-center justify-center transition-colors"
-                  :class="selectedAddressId === a.id ? 'border-[#D4001A]' : 'border-[#D4D4D4]'"
+                  :class="selectedAddressId === a.id ? 'border-store-primary' : 'border-[#D4D4D4]'"
                 >
-                  <span v-if="selectedAddressId === a.id" class="w-2 h-2 rounded-full bg-[#D4001A]"></span>
+                  <span v-if="selectedAddressId === a.id" class="w-2 h-2 rounded-full bg-store-primary"></span>
                 </span>
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center flex-wrap gap-x-2 gap-y-0.5">
                     <span class="text-sm font-semibold text-[#0E0E0E]">{{ a.recipient || a.fullName }} · {{ a.phone }}</span>
-                    <span v-if="a.isDefault" class="text-[10px] font-bold text-white bg-[#0E0E0E] px-1.5 py-0.5 rounded leading-none">Mặc định</span>
+                    <span v-if="a.isDefault" class="text-[10px] font-bold text-store-primary-hover bg-white border border-store-primary-line px-1.5 py-0.5 rounded leading-none">Mặc định</span>
                   </div>
                   <div class="text-xs text-[#737373] mt-1 leading-relaxed">{{ formatAddress(a) }}</div>
                 </div>
@@ -776,7 +771,7 @@ const placeOrder = async () => {
               <button
                 type="button"
                 @click="openAddAddress"
-                class="px-4 py-2 text-xs font-semibold bg-[#D4001A] text-white rounded-lg hover:bg-[#B80017] transition-colors cursor-pointer border-none"
+                class="px-4 py-2 text-xs font-semibold bg-store-primary text-white rounded-lg hover:bg-store-primary-hover transition-colors cursor-pointer border-none"
               >+ Thêm địa chỉ mới vào sổ</button>
             </div>
 
@@ -816,7 +811,7 @@ const placeOrder = async () => {
                 @keydown.space.prevent="shippingCode = m.code"
                 class="flex items-center justify-between border rounded-xl px-4 py-3.5 transition-all cursor-pointer"
                 :class="shippingCode === m.code
-                  ? 'border-[#D4001A] bg-[#FFF1F2] shadow-xs'
+                  ? 'border-store-primary bg-store-primary-soft shadow-xs'
                   : 'border-[#E5E5E5] bg-white hover:border-[#B0B0B0]'"
               >
                 <div>
@@ -849,15 +844,15 @@ const placeOrder = async () => {
                 @keydown.enter.prevent="paymentCode = p.code"
                 @keydown.space.prevent="paymentCode = p.code"
                 class="cursor-pointer transition-all"
-                :class="paymentCode === p.code ? 'bg-[#FFF1F2] ring-1 ring-inset ring-[#D4001A]' : 'bg-white hover:bg-[#FAFAFA]'"
+                :class="paymentCode === p.code ? 'bg-store-primary-soft ring-1 ring-inset ring-store-primary' : 'bg-white hover:bg-[#FAFAFA]'"
               >
                 <div class="flex items-center justify-between px-4 py-3.5">
                   <span class="flex items-center gap-3">
                     <span
                       class="w-4 h-4 rounded-full border-2 flex-shrink-0 flex items-center justify-center transition-colors"
-                      :class="paymentCode === p.code ? 'border-[#D4001A]' : 'border-[#D4D4D4]'"
+                      :class="paymentCode === p.code ? 'border-store-primary' : 'border-[#D4D4D4]'"
                     >
-                      <span v-if="paymentCode === p.code" class="w-2 h-2 rounded-full bg-[#D4001A]"></span>
+                      <span v-if="paymentCode === p.code" class="w-2 h-2 rounded-full bg-store-primary"></span>
                     </span>
                     <span class="text-sm font-semibold text-[#0E0E0E]">{{ p.name }}</span>
                   </span>
@@ -878,7 +873,7 @@ const placeOrder = async () => {
           <!-- ── Nút Đặt hàng ── -->
           <button
             type="button"
-            class="checkout-submit w-full bg-[#D4001A] text-white py-4 rounded-xl text-sm font-bold uppercase tracking-wider hover:bg-[#B80017] active:bg-[#B80017] transition-colors border-none cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+            class="checkout-submit w-full bg-store-primary text-white py-4 rounded-xl text-sm font-bold uppercase tracking-wider hover:bg-store-primary-hover active:bg-store-primary-hover transition-colors border-none cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
             :disabled="placing"
             @click="placeOrder"
           >
@@ -892,20 +887,20 @@ const placeOrder = async () => {
         </div>
       </div>
 
-      <!-- ══ CỘT PHẢI: Tóm tắt đơn hàng (chiếm 48% màn hình, nền xám #FAFAFA, sticky) ══ -->
-      <div class="w-full lg:w-[48%] xl:w-[48%] bg-[#FAFAFA] flex justify-start order-1 lg:order-2 flex-shrink-0">
+      <!-- Tóm tắt đơn hàng -->
+      <div class="w-full lg:w-[48%] xl:w-[48%] bg-[var(--sg-soft)] flex justify-start order-1 lg:order-2 flex-shrink-0">
         <div class="checkout-sidebar w-full max-w-[480px] px-6 sm:px-8 lg:pl-10 lg:pr-6 xl:pl-14 xl:pr-8 py-8 lg:py-10 lg:sticky lg:top-0 lg:max-h-screen lg:overflow-y-auto">
 
           <!-- Danh sách sản phẩm -->
           <div class="space-y-4 mb-5">
             <div v-for="item in cartItems" :key="item.id_product_detail" class="flex items-center gap-3">
-              <div class="relative flex-shrink-0 w-16 h-16 rounded-xl border border-[#E5E5E5] bg-white p-1 flex items-center justify-center shadow-xs">
+              <div class="relative flex-shrink-0 w-16 h-16 rounded-xl border border-[var(--sg-line)] bg-white p-1 flex items-center justify-center">
                 <img
                   :src="item.color?.image || item.product?.image_url || '/placeholder.png'"
                   :alt="item.product?.product_name || 'Product'"
                   class="w-full h-full object-contain"
                 />
-                <span class="absolute -top-2 -right-2 min-w-[20px] h-5 px-1 bg-[#0E0E0E] text-white text-[11px] font-bold rounded-full flex items-center justify-center ring-2 ring-white shadow-xs">
+                <span class="absolute -top-2 -right-2 min-w-[20px] h-5 px-1 bg-store-primary text-white text-[11px] font-bold rounded-full flex items-center justify-center ring-2 ring-white">
                   {{ item.quantity }}
                 </span>
               </div>
@@ -920,19 +915,19 @@ const placeOrder = async () => {
           </div>
 
           <!-- Mã giảm giá -->
-          <div class="border-t border-[#E5E5E5] pt-4 mb-4">
+          <div class="border-t border-[var(--sg-line)] pt-4 mb-4">
             <div class="flex gap-2 mb-2">
               <input
                 v-model="couponCode"
                 type="text"
                 placeholder="Nhập mã giảm giá"
                 aria-label="Mã giảm giá"
-                class="min-w-0 flex-1 border border-[#D9D9D9] rounded-lg px-3.5 py-2.5 text-sm outline-none focus:border-[#0E0E0E] transition-colors bg-white"
+                class="min-w-0 flex-1 border border-[var(--sg-line)] rounded-lg px-3.5 py-2.5 text-sm outline-none focus:border-store-primary transition-colors bg-white"
                 @keyup.enter="applyCoupon"
               />
               <button
                 type="button"
-                class="px-4 text-xs font-semibold rounded-lg border border-[#D9D9D9] text-[#737373] hover:border-[#0E0E0E] hover:text-[#0E0E0E] transition-colors bg-white cursor-pointer whitespace-nowrap disabled:opacity-50"
+                class="px-4 text-xs font-semibold rounded-lg border border-[var(--sg-line)] text-store-primary hover:border-store-primary-line hover:bg-store-primary-soft transition-colors bg-white cursor-pointer whitespace-nowrap disabled:opacity-50"
                 :disabled="couponsLoading"
                 @click="applyCoupon"
               >
@@ -943,13 +938,13 @@ const placeOrder = async () => {
             <div v-if="couponError" class="text-xs text-red-600 mb-2" role="alert">{{ couponError }}</div>
 
             <!-- Thẻ mã đã áp dụng -->
-            <div v-if="appliedCoupon" class="flex items-center gap-2 p-2.5 mb-2 bg-[#fff5ef] border border-[#efcfc7] rounded-lg">
+            <div v-if="appliedCoupon" class="flex items-center gap-2 p-2.5 mb-2 bg-store-primary-soft border border-store-primary-line rounded-lg">
               <Ticket :size="17" class="shrink-0" aria-hidden="true" />
               <div class="min-w-0 text-xs">
                 <span class="font-bold text-[#0E0E0E] tracking-wide uppercase">{{ appliedCoupon.code }}</span>
                 <span class="text-[#525252] ml-1.5">{{ appliedCoupon.name || couponValueLabel(appliedCoupon) }}</span>
               </div>
-              <button type="button" @click="removeCoupon" aria-label="Bỏ mã giảm giá" class="ml-auto text-[#625853] hover:text-[#942127] cursor-pointer p-1.5 border-none bg-transparent"><X :size="16" aria-hidden="true" /></button>
+              <button type="button" @click="removeCoupon" aria-label="Bỏ mã giảm giá" class="ml-auto text-[#625853] hover:text-store-primary-hover cursor-pointer p-1.5 border-none bg-transparent"><X :size="16" aria-hidden="true" /></button>
             </div>
 
             <!-- Gợi ý mã có sẵn -->
@@ -961,7 +956,7 @@ const placeOrder = async () => {
                   :key="c.id"
                   type="button"
                   @click="selectCoupon(c)"
-                  class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1.5 rounded-md border border-dashed border-[#efcfc7] text-[#942127] hover:border-[#942127] transition-colors cursor-pointer bg-[#fff5ef]"
+                  class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1.5 rounded-md border border-dashed border-store-primary-line text-store-primary-hover hover:border-store-primary-hover transition-colors cursor-pointer bg-store-primary-soft"
                   :title="c.name"
                 >
                   <Ticket :size="14" aria-hidden="true" />
@@ -1094,7 +1089,7 @@ const placeOrder = async () => {
 
           <div class="flex gap-2 mt-6 justify-end">
             <button class="px-5 py-2.5 text-sm font-semibold border border-[#D9D9D9] rounded-lg text-[#737373] hover:text-[#0E0E0E] hover:border-[#0E0E0E] transition-colors cursor-pointer bg-white" @click="addrModal.open = false">Hủy bỏ</button>
-            <button class="px-6 py-2.5 text-sm font-semibold bg-[#D4001A] text-white rounded-lg hover:bg-[#B80017] transition-colors cursor-pointer disabled:opacity-50 border-none" :disabled="addressSaving" @click="saveNewAddress">
+            <button class="px-6 py-2.5 text-sm font-semibold bg-store-primary text-white rounded-lg hover:bg-store-primary-hover transition-colors cursor-pointer disabled:opacity-50 border-none" :disabled="addressSaving" @click="saveNewAddress">
               {{ addressSaving ? 'Đang lưu…' : 'Lưu & Chọn' }}
             </button>
           </div>
@@ -1123,7 +1118,7 @@ const placeOrder = async () => {
           <h4 style="font-family:'Barlow Condensed',sans-serif" class="text-2xl font-bold text-[#0E0E0E] mb-3">{{ formatCurrency(payModal.total) }}</h4>
           <p class="text-xs text-[#737373] mb-5 leading-relaxed">Sau khi chuyển khoản đúng số tiền và nội dung đơn hàng, bấm xác nhận để cập nhật cho cửa hàng.</p>
           <div class="flex flex-col gap-2.5">
-            <button class="w-full py-3.5 bg-[#D4001A] text-white rounded-lg text-sm font-semibold hover:bg-[#B80017] transition-colors border-none cursor-pointer disabled:opacity-50" :disabled="payModal.confirming" @click="confirmPaid">{{ payModal.confirming ? 'ĐANG GỬI XÁC NHẬN…' : 'TÔI ĐÃ CHUYỂN KHOẢN' }}</button>
+            <button class="w-full py-3.5 bg-store-primary text-white rounded-lg text-sm font-semibold hover:bg-store-primary-hover transition-colors border-none cursor-pointer disabled:opacity-50" :disabled="payModal.confirming" @click="confirmPaid">{{ payModal.confirming ? 'ĐANG GỬI XÁC NHẬN…' : 'TÔI ĐÃ CHUYỂN KHOẢN' }}</button>
             <button class="w-full py-3 text-sm font-semibold text-slate-600 border border-slate-200 rounded-lg disabled:opacity-50" :disabled="payModal.confirming" @click="viewPlacedOrder">Xem đơn hàng</button>
           </div>
         </div>

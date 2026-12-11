@@ -24,7 +24,12 @@ public class AccountService {
         this.jdbc = jdbc; this.named = new NamedParameterJdbcTemplate(jdbc); this.passwords = passwords;
     }
     public List<Map<String, Object>> list() {
-        return jdbc.queryForList("SELECT UserID as id, Email as username, Email as email, FullName as name, RoleID as role_id, ISNULL(IsActive,1) as active, ISNULL(Phone,'') as phone, ISNULL(Address,'') as address FROM Users WHERE RoleID IN (1,2,3) ORDER BY RoleID, UserID DESC");
+        return jdbc.queryForList("""
+            SELECT UserID AS id, AccountCode AS account_code, Email AS username, Email AS email, FullName AS name,
+                   RoleID AS role_id, ISNULL(IsActive,1) AS active, ISNULL(Phone,'') AS phone,
+                   ISNULL(Address,'') AS address, AvatarURL AS avatar_url
+            FROM Users WHERE RoleID IN (1,2,3) ORDER BY RoleID, UserID DESC
+            """);
     }
     public Map<String, Object> create(Map<String, Object> body) {
         String email = Values.email(Values.first(body, null, "username", "email"));

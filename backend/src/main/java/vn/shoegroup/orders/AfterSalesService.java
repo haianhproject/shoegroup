@@ -100,7 +100,7 @@ public class AfterSalesService {
     var o=order(orderId,false); owner(user,o);
     var details=lines(orderId); var net=allocations(o,details);
     var caseRows=jdbc.queryForList("""
-        SELECT ReturnID AS id,Status AS status,Reason AS reason,ReviewNote AS review_note,
+        SELECT ReturnID AS id,ReturnCode AS return_code,Status AS status,Reason AS reason,ReviewNote AS review_note,
           ReceiptNote AS receipt_note,CreatedAt AS created_at,ReviewedAt AS reviewed_at,ReceivedAt AS received_at,
           RefundedAt AS refunded_at,RefundAmount AS refund_amount,ShippingRefundAmount AS shipping_refund_amount,
           RefundTransactionID AS refund_transaction_id,IsOpen AS is_open,Source AS source
@@ -189,14 +189,14 @@ public class AfterSalesService {
     String reference=Objects.toString(body.get("reference"),"").strip().toUpperCase(Locale.ROOT),refundNote=Objects.toString(body.get("refund_note"),"").strip();
     String fingerprint=hash("ZALO|"+reason+"|"+signature+"|"+legacyShippingChoice+"|"+paidNow+"|"+reference+"|"+refundNote+(simple?"|SIMPLE|"+method:""));
     var prior=jdbc.queryForList("""
-        SELECT r.ReturnID,r.RequestHash,r.RefundAmount,r.ShippingRefundAmount,r.Status,rc.RefundMethod
+        SELECT r.ReturnID,r.ReturnCode,r.RequestHash,r.RefundAmount,r.ShippingRefundAmount,r.Status,rc.RefundMethod
         FROM OrderReturns r LEFT JOIN RefundConfirmations rc ON rc.TransactionID=r.RefundTransactionID
         WHERE r.OrderID=:id AND r.RequestKey=CONVERT(uniqueidentifier,:key)
         """,params("id",orderId,"key",key));
     if(!prior.isEmpty()) {
       var row=prior.get(0);
       if(!fingerprint.equals(row.get("RequestHash")))throw conflict("Mã thao tác đã được dùng cho nội dung khác. Kiểm tra phiếu đã lưu.");
-      return params("success",true,"unchanged",true,"order_id",orderId,"return_id",row.get("ReturnID"),
+      return params("success",true,"unchanged",true,"order_id",orderId,"return_id",row.get("ReturnID"),"return_code",row.get("ReturnCode"),
           "refund_amount",row.get("RefundAmount"),"shipping_refund_amount",row.get("ShippingRefundAmount"),
           "goods_refund_amount",money(row.get("RefundAmount")).subtract(money(row.get("ShippingRefundAmount"))),
           "refund_method",row.get("RefundMethod"),"status",row.get("Status"));
@@ -208,10 +208,11 @@ public class AfterSalesService {
       var line=details.get(e.getKey()); int q=Values.integer(e.getValue().get("quantity"),1,1000000,null);
       if(line==null || q>quantity(line)-returned(line))throw conflict("Sản phẩm không thuộc đơn hoặc số lượng vượt phần còn được trả.");
     }
-    int id=jdbc.queryForObject("""
+    var created=jdbc.queryForMap("""
         INSERT OrderReturns(OrderID,RequestKey,RequestHash,Reason,RequestedByUserID,Source,Status,IsOpen,ReviewedAt,ReviewNote)
-        OUTPUT INSERTED.ReturnID VALUES(:oid,CONVERT(uniqueidentifier,:key),:hash,:reason,:uid,'ZALO','APPROVED',1,SYSDATETIME(),N'Tiếp nhận theo trao đổi qua Zalo')
-        """,params("oid",orderId,"key",key,"hash",fingerprint,"reason",reason,"uid",user.id()),Integer.class);
+        OUTPUT INSERTED.ReturnID,INSERTED.ReturnCode VALUES(:oid,CONVERT(uniqueidentifier,:key),:hash,:reason,:uid,'ZALO','APPROVED',1,SYSDATETIME(),N'Tiếp nhận theo trao đổi qua Zalo')
+        """,params("oid",orderId,"key",key,"hash",fingerprint,"reason",reason,"uid",user.id()));
+    int id=integer(created.get("ReturnID"));
     List<Map<String,Object>> received=new ArrayList<>();
     for(var e:selected.entrySet()) {
       int q=Values.integer(e.getValue().get("quantity"),1,1000000,null),bad=simple?0:Values.integer(e.getValue().get("damaged_quantity"),0,q,null);
@@ -226,7 +227,7 @@ public class AfterSalesService {
           simple?params("refund_method",method):params("reference",reference,"note",refundNote,"confirm_paid",true));
       confirmedMethod=refund.get("refund_method");
     }
-    return params("success",true,"order_id",orderId,"return_id",id,"refund_amount",result.get("refund_amount"),
+    return params("success",true,"order_id",orderId,"return_id",id,"return_code",created.get("ReturnCode"),"refund_amount",result.get("refund_amount"),
         "shipping_refund_amount",result.get("shipping_refund_amount"),"goods_refund_amount",result.get("goods_refund_amount"),
         "refund_method",confirmedMethod,"status",paidNow||result.get("refund_transaction_id")==null?"COMPLETED":"REFUND_PENDING");
   }
@@ -237,10 +238,10 @@ public class AfterSalesService {
     var selected=indexed(items(body.get("items")),"order_detail_id");
     String reason=note(body.get("reason"),true), key=requestKey(body.get("request_key"));
     String fingerprint=hash(reason+"|"+selected.entrySet().stream().map(e->e.getKey()+":"+Values.integer(e.getValue().get("quantity"),1,1000000,null)).toList());
-    var prior=jdbc.queryForList("SELECT ReturnID,RequestHash FROM OrderReturns WHERE OrderID=:id AND RequestKey=CONVERT(uniqueidentifier,:key)",params("id",orderId,"key",key));
+    var prior=jdbc.queryForList("SELECT ReturnID,ReturnCode,RequestHash FROM OrderReturns WHERE OrderID=:id AND RequestKey=CONVERT(uniqueidentifier,:key)",params("id",orderId,"key",key));
     if(!prior.isEmpty()) {
       if(!fingerprint.equals(prior.get(0).get("RequestHash")))throw conflict("Mã yêu cầu đã được dùng cho nội dung khác.");
-      return params("success",true,"id",prior.get(0).get("ReturnID"),"unchanged",true);
+      return params("success",true,"id",prior.get(0).get("ReturnID"),"return_code",prior.get(0).get("ReturnCode"),"unchanged",true);
     }
     if(!delivered(o)||!paid(o.get("PaymentStatus")))throw conflict("Chỉ yêu cầu trả hàng cho đơn đã giao và đã thanh toán.");
     if(!jdbc.queryForList("SELECT ReturnID FROM OrderReturns WHERE OrderID=:id AND IsOpen=1",params("id",orderId)).isEmpty())
@@ -251,11 +252,12 @@ public class AfterSalesService {
       int q=Values.integer(e.getValue().get("quantity"),1,1000000,null);
       if(line==null || q>quantity(line)-returned(line))throw conflict("Số lượng trả vượt quá phần hàng còn được trả của đơn.");
     }
-    int id=jdbc.queryForObject("INSERT OrderReturns(OrderID,RequestKey,RequestHash,Reason,RequestedByUserID) OUTPUT INSERTED.ReturnID VALUES(:id,CONVERT(uniqueidentifier,:key),:hash,:reason,:uid)",params("id",orderId,"key",key,"hash",fingerprint,"reason",reason,"uid",user.id()),Integer.class);
+    var created=jdbc.queryForMap("INSERT OrderReturns(OrderID,RequestKey,RequestHash,Reason,RequestedByUserID) OUTPUT INSERTED.ReturnID,INSERTED.ReturnCode VALUES(:id,CONVERT(uniqueidentifier,:key),:hash,:reason,:uid)",params("id",orderId,"key",key,"hash",fingerprint,"reason",reason,"uid",user.id()));
+    int id=integer(created.get("ReturnID"));
     for(var e:selected.entrySet())jdbc.update("INSERT OrderReturnItems(ReturnID,OrderDetailID,RequestedQuantity) VALUES(:id,:detail,:q)",params("id",id,"detail",e.getKey(),"q",Values.integer(e.getValue().get("quantity"),1,1000000,null)));
     event(id,"REQUESTED",reason,user);
-    changed(o,user,"[RETURN] Đã tạo yêu cầu trả hàng #"+id,"return_requested");
-    return params("success",true,"id",id);
+    changed(o,user,"[RETURN] Đã tạo yêu cầu trả hàng "+created.get("ReturnCode"),"return_requested");
+    return params("success",true,"id",id,"return_code",created.get("ReturnCode"));
   }
 
   @Transactional(readOnly=true)
@@ -266,7 +268,7 @@ public class AfterSalesService {
     var code=java.util.regex.Pattern.compile("(?i)^#?SGVN\\d{6}(\\d{5,10})[A-Z]\\d$").matcher(q);
     if(code.matches())try { q=String.valueOf(Integer.parseInt(code.group(1))); }catch(NumberFormatException ignored) {}
     var rows=jdbc.queryForList("""
-        SELECT TOP 200 r.ReturnID AS id,r.OrderID AS order_id,r.Status AS status,r.Reason AS reason,r.Source AS source,
+        SELECT TOP 200 r.ReturnID AS id,r.ReturnCode AS return_code,r.OrderID AS order_id,r.Status AS status,r.Reason AS reason,r.Source AS source,
           r.RefundAmount AS refund_amount,r.ShippingRefundAmount AS shipping_refund_amount,r.CreatedAt AS created_at,r.IsOpen AS is_open,
           o.OrderDate AS order_date,o.CustomerName AS customer_name,o.TrackingNumber AS tracking_code,
           pt.Status AS refund_status,rc.RefundMethod AS refund_method
@@ -274,7 +276,7 @@ public class AfterSalesService {
         LEFT JOIN PaymentTransactions pt ON pt.TransactionID=r.RefundTransactionID
         LEFT JOIN RefundConfirmations rc ON rc.TransactionID=pt.TransactionID
         WHERE (:scope='ALL' OR (:scope='OPEN' AND r.IsOpen=1) OR (:scope='CLOSED' AND r.IsOpen=0))
-          AND (:q='' OR o.CustomerName LIKE :like OR CONVERT(varchar(20),r.OrderID)=:q OR CONVERT(varchar(20),r.ReturnID)=:q OR o.TrackingNumber LIKE :like)
+          AND (:q='' OR r.ReturnCode LIKE :like OR o.CustomerName LIKE :like OR CONVERT(varchar(20),r.OrderID)=:q OR CONVERT(varchar(20),r.ReturnID)=:q OR o.TrackingNumber LIKE :like)
         ORDER BY CASE WHEN r.IsOpen=1 THEN 0 ELSE 1 END,r.CreatedAt DESC,r.ReturnID DESC
         """,params("scope",scope,"q",q,"like","%"+q+"%"));
     var items=jdbc.queryForList("""
@@ -283,7 +285,11 @@ public class AfterSalesService {
         FROM OrderReturnItems ri JOIN OrderDetails od ON od.OrderDetailID=ri.OrderDetailID
         WHERE ri.ReturnID IN (:ids) ORDER BY ri.ReturnItemID
         """,params("ids",rows.isEmpty()?List.of(0):rows.stream().map(r->r.get("id")).toList()));
-    for(var row:rows)row.put("items",items.stream().filter(i->Objects.equals(i.get("return_id"),row.get("id"))).toList());
+    for(var row:rows) {
+      row.put("items",items.stream().filter(i->Objects.equals(i.get("return_id"),row.get("id"))).toList());
+      if(row.get("order_date") instanceof java.sql.Timestamp date)
+        row.put("order_code",OrderCodes.format(integer(row.get("order_id")),date.toLocalDateTime().toLocalDate()));
+    }
     return rows;
   }
 

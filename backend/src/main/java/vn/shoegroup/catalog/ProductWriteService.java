@@ -68,7 +68,7 @@ public class ProductWriteService {
 
   @Transactional(isolation = Isolation.SERIALIZABLE)
   public Map<String, Object> save(String routeId, Map<String, Object> body) {
-    String name = bounded(body.get("name"), 255);
+    String name = bounded(body.get("name"), 100);
     if (name.isEmpty()) throw new ApiException(400, "Ten san pham khong duoc de trong.");
     Object category = id(body.get("category_id")),
         brand = id(body.get("brand_id")),

@@ -24,8 +24,8 @@ defineProps({
       <path d="M12 7.5V12l3 1.8" />
     </template>
     <template v-else-if="name === 'confirmed'">
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="m8.2 12 2.5 2.5 5.2-5.2" />
+      <rect x="8" y="3" width="8" height="4" rx="1" />
+      <path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2m.5 8 2.3 2.3 4.7-4.7" />
     </template>
     <template v-else-if="name === 'shipping'">
       <path d="M3.5 6.5h10v9h-10zM13.5 9h3.2l3 3.2v3.3h-6.2z" />

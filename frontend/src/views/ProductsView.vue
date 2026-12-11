@@ -2,10 +2,11 @@
 <script setup>
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ChevronDown, ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from 'lucide-vue-next'
+import { ChevronDown, ChevronLeft, ChevronRight, House, SlidersHorizontal, X } from '@lucide/vue'
 import FigmaProductCard from '../components/figma/product/FigmaProductCard.vue'
 import FigmaProductGrid from '../components/figma/product/FigmaProductGrid.vue'
 import { api } from '../services/apiClient'
+import { catalogSearchText, normalizeCatalogText as filterText } from '../utils/catalogSearch'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,9 +23,6 @@ const filterToggle = ref(null)
 
 const pageSize = 8
 const isActive = entry => ![false, 0, '0'].includes(entry.active)
-const filterText = value => String(value ?? '').normalize('NFD')
-  .replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/đ/g, 'd').trim()
-
 const sports = computed(() => [...new Set(categories.value.map(category => category.sport).filter(Boolean))])
 const collections = [
   { value: '', label: 'Tất cả' },
@@ -112,10 +110,7 @@ const selectedSports = computed(() => values('sport'))
 const selectedColors = computed(() => values('color'))
 const selectedSizes = computed(() => values('size'))
 const selectedMaterials = computed(() => values('material'))
-const search = computed({
-  get: () => first('search') || first('q'),
-  set: value => updateFilters({ search: value || undefined, q: undefined }, true),
-})
+const search = computed(() => first('search') || first('q'))
 const sortBy = computed({
   get: () => sortOptions.find(option => option.value === first('sort'))?.value || 'featured',
   set: value => updateFilters({ sort: value === 'featured' ? undefined : value }),
@@ -130,10 +125,34 @@ const selectedGroup = computed(() => {
 const sideFilterCount = computed(() => selectedSports.value.length + selectedColors.value.length +
   selectedSizes.value.length + selectedMaterials.value.length + Number(Boolean(selectedGroup.value)))
 const hasFilters = computed(() => Boolean(collection.value || selectedBrand.value || search.value || sideFilterCount.value))
+const collectionLabel = computed(() => collections.find(option => option.value === collection.value)?.label)
+const brandLabel = computed(() => selectedBrand.value
+  ? brands.value.find(isSelectedBrand)?.name ?? (isLoading.value ? '' : 'Thương hiệu đã chọn')
+  : '')
+const breadcrumbContext = computed(() => search.value ? 'Kết quả tìm kiếm'
+  : brandLabel.value || selectedGroup.value
+    || (selectedSports.value.length === 1 ? selectedSports.value[0] : '')
+    || (collection.value ? collectionLabel.value : ''))
 
-function updateFilters(changes, replace = false) {
-  const location = { path: route.path, query: { ...route.query, page: undefined, ...changes } }
-  return replace ? router.replace(location) : router.push(location)
+const activeFilters = computed(() => [
+  ...(search.value ? [{ key: 'search', label: 'Từ khóa: ' + search.value, clear: () => updateFilters({ search: undefined, q: undefined }) }] : []),
+  ...(collection.value ? [{ key: 'collection', label: collectionLabel.value, clear: () => updateFilters({ filter: undefined }) }] : []),
+  ...(brandLabel.value ? [{ key: 'brand', label: brandLabel.value, clear: () => updateFilters({ brand: undefined }) }] : []),
+  ...(selectedGroup.value ? [{ key: 'category', label: selectedGroup.value, clear: removeGroup }] : []),
+  ...[
+    ['sport', selectedSports.value, value => value],
+    ['color', selectedColors.value, value => value],
+    ['size', selectedSizes.value, value => 'Cỡ ' + value],
+    ['material', selectedMaterials.value, value => materials.value.find(row => String(row.id) === value)?.name || 'Chất liệu đã chọn'],
+  ].flatMap(([key, options, label]) => options.map(value => ({
+    key: key + ':' + value,
+    label: label(value),
+    clear: () => updateFilters({ [key]: options.filter(option => option !== value) }),
+  }))),
+])
+
+function updateFilters(changes) {
+  return router.push({ path: route.path, query: { ...route.query, page: undefined, ...changes } })
 }
 
 function clearFilters() {
@@ -186,10 +205,7 @@ async function closeFilters() {
 const filtered = computed(() => {
   let list = [...products.value]
   const keyword = filterText(search.value)
-  if (keyword) list = list.filter(product => filterText([
-    product.product_name, product.brand_name, product.category_name,
-    product.sport, product.material_name, ...product.f_colors,
-  ].join(' ')).includes(keyword))
+  if (keyword) list = list.filter(product => catalogSearchText(product).includes(keyword))
   if (category.value) list = list.filter(product => String(product.id_category) === category.value)
   if (legacyFilter.value) list = list.filter(product => {
     const content = filterText(`${product.category_name} ${product.sport} ${product.product_name}`)
@@ -233,57 +249,39 @@ onMounted(fetchAll)
 
 <template>
   <div class="catalog-page">
-    <div class="catalog-inner">
-      <div class="catalog-header">
-        <header class="catalog-heading">
-          <h1>Sản phẩm</h1>
-          <span v-if="!isLoading && !loadFailed" role="status">{{ filtered.length }} sản phẩm</span>
-        </header>
-        <div class="catalog-toolbar">
-          <button
-            ref="filterToggle"
-            type="button"
-            class="catalog-filter-toggle"
-            :aria-expanded="filtersOpen"
-            aria-controls="catalog-filters"
-            @click="filtersOpen = !filtersOpen"
-          ><SlidersHorizontal :size="16" aria-hidden="true" /> Bộ lọc <span v-if="sideFilterCount">({{ sideFilterCount }})</span></button>
-          <div class="catalog-search">
-            <Search :size="17" aria-hidden="true" />
-            <input v-model="search" type="search" aria-label="Tìm sản phẩm" placeholder="Tìm theo tên, màu, chất liệu…">
-          </div>
-          <div class="catalog-sort">
-            <label class="sr-only" for="product-sort">Sắp xếp</label>
-            <select id="product-sort" v-model="sortBy">
-              <option v-for="option in sortOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-            </select>
-            <ChevronDown :size="15" aria-hidden="true" />
-          </div>
-        </div>
-      </div>
-
-      <div class="catalog-quick-filters">
-        <div class="catalog-collections" role="group" aria-label="Bộ sưu tập">
-          <button
-            v-for="option in collections"
-            :key="option.value"
-            type="button"
-            :aria-pressed="option.value ? collection === option.value : !hasFilters"
-            @click="setCollection(option.value)"
-          >{{ option.label }}</button>
-        </div>
-        <div v-if="brands.length" class="catalog-brands" role="group" aria-label="Thương hiệu">
-          <button
-            v-for="brand in brands"
-            :key="brand.id"
-            type="button"
-            :aria-pressed="isSelectedBrand(brand)"
-            @click="updateFilters({ brand: isSelectedBrand(brand) ? undefined : brand.id })"
-          >{{ brand.name }}</button>
-        </div>
-      </div>
-
+    <div class="store-breadcrumb-bar">
+      <nav class="store-container store-breadcrumb" aria-label="Đường dẫn">
+        <router-link to="/"><House :size="15" aria-hidden="true" /> Trang chủ</router-link>
+        <ChevronRight :size="13" aria-hidden="true" />
+        <template v-if="breadcrumbContext">
+          <router-link to="/products">Sản phẩm</router-link>
+          <ChevronRight :size="13" aria-hidden="true" />
+          <span aria-current="page">{{ breadcrumbContext }}</span>
+        </template>
+        <span v-else aria-current="page">Sản phẩm</span>
+      </nav>
+    </div>
+    <div class="store-container catalog-inner">
       <div class="catalog-layout" :class="{ 'filters-open': filtersOpen }">
+        <header class="catalog-header">
+          <h1>Sản phẩm</h1>
+          <div class="catalog-toolbar">
+            <button
+              ref="filterToggle" type="button" class="catalog-filter-toggle"
+              :aria-expanded="filtersOpen" aria-controls="catalog-filters"
+              @click="filtersOpen = !filtersOpen"
+            ><SlidersHorizontal :size="16" aria-hidden="true" /> Bộ lọc <span v-if="sideFilterCount">({{ sideFilterCount }})</span></button>
+            <div class="catalog-sort">
+              <label for="product-sort">Sắp xếp</label>
+              <div>
+                <select id="product-sort" v-model="sortBy">
+                  <option v-for="option in sortOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+                </select>
+                <ChevronDown :size="15" aria-hidden="true" />
+              </div>
+            </div>
+          </div>
+        </header>
         <aside id="catalog-filters" class="catalog-filters" aria-label="Bộ lọc sản phẩm" @keydown.esc="filtersOpen && closeFilters()">
           <div class="catalog-filter-heading">
             <h2>Bộ lọc</h2>
@@ -326,6 +324,33 @@ onMounted(fetchAll)
         </aside>
 
         <section class="catalog-results" aria-label="Kết quả sản phẩm" :aria-busy="isLoading">
+          <div class="catalog-quick-filters">
+            <div class="catalog-collections" role="group" aria-label="Bộ sưu tập">
+              <button
+                v-for="option in collections" :key="option.value" type="button"
+                :aria-pressed="option.value ? collection === option.value : !hasFilters"
+                @click="setCollection(option.value)"
+              >{{ option.label }}</button>
+            </div>
+            <div v-if="brands.length" class="catalog-brands" role="group" aria-label="Thương hiệu">
+              <button
+                v-for="brand in brands" :key="brand.id" type="button" :aria-pressed="isSelectedBrand(brand)"
+                @click="updateFilters({ brand: isSelectedBrand(brand) ? undefined : brand.id })"
+              >{{ brand.name }}</button>
+            </div>
+          </div>
+
+          <div v-if="activeFilters.length || (!isLoading && !loadFailed)" class="catalog-selection">
+            <div v-if="activeFilters.length" class="catalog-selection-items">
+              <span>Đã lọc</span>
+              <button
+                v-for="filter in activeFilters" :key="filter.key" type="button"
+                :aria-label="'Bỏ lọc ' + filter.label" @click="filter.clear"
+              ><span>{{ filter.label }}</span><X :size="13" aria-hidden="true" /></button>
+            </div>
+            <p v-if="!isLoading && !loadFailed" class="catalog-result-count" role="status"><strong>{{ filtered.length }}</strong> sản phẩm</p>
+          </div>
+
           <p v-if="isLoading" class="catalog-message" role="status">Đang tải sản phẩm…</p>
           <div v-else-if="loadFailed" class="catalog-message" role="alert">
             <p>Chưa tải được sản phẩm.</p>
@@ -357,113 +382,4 @@ onMounted(fetchAll)
   </div>
 </template>
 
-<style scoped>
-.catalog-page { background: var(--sg-surface); }
-.catalog-inner { width: min(1360px, 100% - 2 * clamp(14px, 3vw, 40px)); margin-inline: auto; padding: 23px 0 70px; }
-.catalog-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
-.catalog-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
-.catalog-heading h1 { margin: 0; font-size: clamp(34px, 4vw, 52px); line-height: 1; text-transform: uppercase; }
-.catalog-heading > span { color: var(--sg-muted); font-size: 12px; }
-.catalog-quick-filters { display: flex; align-items: center; gap: 13px; margin-bottom: 16px; }
-.catalog-collections, .catalog-brands { display: flex; align-items: center; gap: 6px; }
-.catalog-collections { flex-shrink: 0; padding-right: 13px; border-right: 1px solid var(--sg-line); }
-.catalog-brands { min-width: 0; overflow-x: auto; padding-block: 4px; scrollbar-width: thin; scrollbar-color: #d9dce0 transparent; }
-.catalog-quick-filters button, .catalog-size-list button, .catalog-pagination button {
-  flex-shrink: 0;
-  border: 1px solid var(--sg-line);
-  background: #fff;
-  color: var(--sg-ink);
-  cursor: pointer;
-}
-.catalog-quick-filters button { padding: 7px 12px; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; }
-.catalog-quick-filters button:hover, .catalog-size-list button:hover, .catalog-pagination button:not(:disabled):hover { border-color: var(--sg-ink); }
-.catalog-quick-filters button[aria-pressed="true"], .catalog-size-list button[aria-pressed="true"] {
-  background: var(--sg-red-light);
-  border-color: #ebadb5;
-  color: #b40019;
-}
-.catalog-collections button[aria-pressed="true"], .catalog-pagination button[aria-current="page"] {
-  border-color: var(--sg-red);
-  background: var(--sg-red);
-  color: #fff;
-}
-.catalog-toolbar { display: flex; align-items: center; justify-content: space-between; flex: 0 1 540px; min-width: 0; gap: 10px; }
-.catalog-search, .catalog-sort select, .catalog-filter-toggle {
-  min-height: 40px;
-  border: 1px solid var(--sg-line);
-  border-radius: 9px;
-  background: #fff;
-  font-size: 12px;
-}
-.catalog-search { display: flex; align-items: center; flex: 1; min-width: 0; max-width: 390px; padding-inline: 11px; gap: 8px; }
-.catalog-search svg { color: var(--sg-muted); flex-shrink: 0; }
-.catalog-search input { min-width: 0; width: 100%; padding-block: 8px; border: 0; background: transparent; outline: 0; }
-.catalog-search:focus-within { border-color: var(--sg-ink); }
-.catalog-sort { position: relative; flex-shrink: 0; }
-.catalog-sort select { appearance: none; min-width: 148px; padding: 6px 30px 6px 11px; font-weight: 600; cursor: pointer; }
-.catalog-sort svg { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; }
-.catalog-filter-toggle { display: none; align-items: center; gap: 5px; padding-inline: 10px; white-space: nowrap; cursor: pointer; }
-.catalog-filter-toggle[aria-expanded="true"] { background: var(--sg-red-light); color: #b40019; border-color: #ebadb5; }
-.catalog-layout { display: grid; grid-template-columns: minmax(182px, 218px) minmax(0, 1fr); gap: clamp(18px, 2.2vw, 30px); align-items: start; }
-.catalog-filters {
-  align-self: start;
-  position: sticky;
-  top: calc(var(--sg-header-height) + 12px);
-  max-height: calc(100dvh - var(--sg-header-height) - 24px);
-  overflow-y: auto;
-  scrollbar-width: thin;
-  overscroll-behavior-y: contain;
-  border: 1px solid var(--sg-line);
-  border-radius: 12px;
-  padding: 0 13px;
-  font-size: 12px;
-}
-.catalog-filter-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; padding-block: 12px; }
-.catalog-filter-heading h2 { margin: 0; font: inherit; font-size: 15px; font-weight: 700; }
-.catalog-filter-heading button, .catalog-message button { color: #b40019; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-.catalog-group-filter { display: flex; align-items: center; gap: 6px; border-radius: 6px; background: var(--sg-red-light); padding: 6px 7px; color: #b40019; text-align: left; cursor: pointer; margin-bottom: 8px; }
-.catalog-group-filter svg { flex-shrink: 0; }
-.catalog-filters details { border-top: 1px solid var(--sg-line); }
-.catalog-filters summary { display: flex; align-items: center; gap: 4px; list-style: none; padding-block: 11px; cursor: pointer; font-weight: 650; }
-.catalog-filters summary::-webkit-details-marker { display: none; }
-.catalog-filters summary > svg { margin-left: auto; flex-shrink: 0; color: var(--sg-muted); }
-.catalog-filters details[open] summary > svg { rotate: 180deg; }
-.catalog-filters details[open] { padding-bottom: 9px; }
-.catalog-option { display: flex; align-items: center; gap: 6px; min-height: 32px; overflow-wrap: anywhere; cursor: pointer; }
-.catalog-option input { accent-color: var(--sg-red); flex-shrink: 0; }
-.catalog-color { width: 13px; height: 13px; flex-shrink: 0; border: 1px solid #0003; border-radius: 50%; }
-.catalog-size-list { display: flex; flex-wrap: wrap; gap: 5px; }
-.catalog-size-list button { min-height: 31px; min-width: 36px; padding-inline: 5px; border-radius: 6px; }
-.catalog-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-.catalog-results { min-width: 0; }
-.catalog-message { padding: 35px 6px; text-align: center; color: var(--sg-muted); font-size: 13px; }
-.catalog-message button { margin-top: 7px; }
-.catalog-pagination { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 28px; }
-.catalog-pagination button { display: grid; place-items: center; min-width: 36px; height: 36px; padding-inline: 7px; border-radius: 8px; font-size: 12px; font-weight: 650; }
-.catalog-pagination button:disabled { opacity: .38; cursor: default; }
-
-@media (min-width: 1280px) {
-  .catalog-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-@media (max-width: 899px) {
-  .catalog-header { display: grid; gap: 12px; }
-  .catalog-layout { display: block; }
-  .catalog-layout.filters-open { display: grid; grid-template-columns: clamp(120px, 37%, 202px) minmax(0, 1fr); gap: 10px; }
-  .catalog-filters { display: none; padding-inline: 9px; }
-  .filters-open > .catalog-filters { display: block; }
-  .catalog-filter-toggle { display: inline-flex; }
-  .catalog-toolbar { flex-wrap: wrap; }
-  .catalog-search { max-width: none; }
-  .filters-open .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 609px) {
-  .catalog-inner { padding-top: 17px; }
-  .catalog-quick-filters { flex-direction: column; align-items: stretch; gap: 4px; }
-  .catalog-collections { border-right: 0; padding-right: 0; }
-  .catalog-search { flex-basis: 100%; order: -1; }
-  .catalog-sort { margin-left: auto; }
-  .catalog-quick-filters { margin-bottom: 12px; }
-  .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
-  .filters-open .catalog-grid { grid-template-columns: minmax(0, 1fr); }
-}
-</style>
+<style scoped src="../assets/catalog.css"></style>

@@ -119,6 +119,7 @@ CREATE TABLE [dbo].[Products](
 	[ViewCount] [int] NULL,
 	[CreatedAt] [datetime] NULL,
 	[MaterialID] [int] NULL,
+	[ProductCode] AS (CONVERT(varchar(12),'SP'+REPLICATE('0',CASE WHEN ProductID<10000 THEN 4-LEN(CONVERT(varchar(10),ProductID)) ELSE 0 END)+CONVERT(varchar(10),ProductID))) PERSISTED,
  CONSTRAINT [PK__Products__B40CC6ED49350BE0] PRIMARY KEY CLUSTERED
 (
 	[ProductID] ASC
@@ -171,17 +172,16 @@ SET QUOTED_IDENTIFIER ON
 GO
 
 CREATE TABLE [dbo].[VariantDiscounts](
+	[PromotionCode] AS (CONVERT(varchar(12),'KM'+REPLICATE('0',CASE WHEN [VariantDiscountID]<10000 THEN 4-LEN(CONVERT(varchar(10),[VariantDiscountID])) ELSE 0 END)+CONVERT(varchar(10),[VariantDiscountID]))),
 	[VariantDiscountID] [int] IDENTITY(1,1) NOT NULL,
 	[ProductVariantID] [int] NULL,
 	[ProductID] [int] NULL,
 	[DiscountType] [nvarchar](20) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
 	[DiscountValue] [decimal](18, 2) NOT NULL,
 	[MaxDiscountAmount] [decimal](18, 2) NOT NULL,
-	[Quantity] [int] NOT NULL,
 	[UsedCount] [int] NOT NULL,
 	[StartDate] [datetime] NULL,
 	[EndDate] [datetime] NULL,
-	[Reason] [nvarchar](100) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
 	[IsActive] [bit] NOT NULL,
 	[CreatedAt] [datetime] NOT NULL,
 	[ApplyScope] [varchar](20) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
@@ -209,6 +209,7 @@ SET QUOTED_IDENTIFIER ON
 GO
 
 CREATE TABLE [dbo].[Brands](
+	[BrandCode] AS (CONVERT(varchar(12),'TH'+REPLICATE('0',CASE WHEN [BrandID]<10000 THEN 4-LEN(CONVERT(varchar(10),[BrandID])) ELSE 0 END)+CONVERT(varchar(10),[BrandID]))),
 	[BrandID] [int] IDENTITY(1,1) NOT NULL,
 	[BrandName] [nvarchar](100) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
 	[IsActive] [bit] NULL,
@@ -229,6 +230,7 @@ SET QUOTED_IDENTIFIER ON
 GO
 
 CREATE TABLE [dbo].[Categories](
+	[CategoryCode] AS (CONVERT(varchar(12),'BM'+REPLICATE('0',CASE WHEN [CategoryID]<10000 THEN 4-LEN(CONVERT(varchar(10),[CategoryID])) ELSE 0 END)+CONVERT(varchar(10),[CategoryID]))),
 	[CategoryID] [int] IDENTITY(1,1) NOT NULL,
 	[CategoryName] [nvarchar](100) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
 	[IsActive] [bit] NULL,
@@ -248,6 +250,7 @@ SET QUOTED_IDENTIFIER ON
 GO
 
 CREATE TABLE [dbo].[Materials](
+	[MaterialCode] AS (CONVERT(varchar(12),'CL'+REPLICATE('0',CASE WHEN [MaterialID]<10000 THEN 4-LEN(CONVERT(varchar(10),[MaterialID])) ELSE 0 END)+CONVERT(varchar(10),[MaterialID]))),
 	[MaterialID] [int] IDENTITY(1,1) NOT NULL,
 	[MaterialName] [nvarchar](100) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
 	[IsActive] [bit] NOT NULL,
@@ -506,6 +509,7 @@ SET QUOTED_IDENTIFIER ON
 GO
 
 CREATE TABLE [dbo].[OrderReturns](
+	[ReturnCode] AS (CONVERT(varchar(12),'PT'+REPLICATE('0',CASE WHEN [ReturnID]<10000 THEN 4-LEN(CONVERT(varchar(10),[ReturnID])) ELSE 0 END)+CONVERT(varchar(10),[ReturnID]))),
 	[ReturnID] [int] IDENTITY(1,1) NOT NULL,
 	[OrderID] [int] NOT NULL,
 	[RequestKey] [uniqueidentifier] NOT NULL,
@@ -652,6 +656,7 @@ SET QUOTED_IDENTIFIER ON
 GO
 
 CREATE TABLE [dbo].[PosCarts](
+	[CartCode] AS (CONVERT(varchar(12),'CQ'+REPLICATE('0',CASE WHEN [PosCartID]<10000 THEN 4-LEN(CONVERT(varchar(10),[PosCartID])) ELSE 0 END)+CONVERT(varchar(10),[PosCartID]))),
 	[UserID] [int] NOT NULL,
 	[Revision] [int] NOT NULL,
 	[UpdatedAt] [datetime2](7) NOT NULL,
@@ -754,6 +759,8 @@ SET QUOTED_IDENTIFIER ON
 GO
 
 CREATE TABLE [dbo].[Users](
+	[CustomerCode] AS (CONVERT(varchar(12),'KH'+REPLICATE('0',CASE WHEN [UserID]<10000 THEN 4-LEN(CONVERT(varchar(10),[UserID])) ELSE 0 END)+CONVERT(varchar(10),[UserID]))),
+	[AccountCode] AS (CONVERT(varchar(12),'TK'+REPLICATE('0',CASE WHEN [UserID]<10000 THEN 4-LEN(CONVERT(varchar(10),[UserID])) ELSE 0 END)+CONVERT(varchar(10),[UserID]))),
 	[UserID] [int] IDENTITY(1,1) NOT NULL,
 	[RoleID] [int] NULL,
 	[Email] [varchar](100) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
@@ -1318,9 +1325,6 @@ ALTER TABLE [dbo].[VariantDiscounts] ADD  CONSTRAINT [DF__VariantDi__Disco__625A
 GO
 
 ALTER TABLE [dbo].[VariantDiscounts] ADD  CONSTRAINT [DF__VariantDi__MaxDi__634EBE90]  DEFAULT ((0)) FOR [MaxDiscountAmount]
-GO
-
-ALTER TABLE [dbo].[VariantDiscounts] ADD  CONSTRAINT [DF__VariantDi__Quant__6442E2C9]  DEFAULT ((0)) FOR [Quantity]
 GO
 
 ALTER TABLE [dbo].[VariantDiscounts] ADD  CONSTRAINT [DF__VariantDi__UsedC__65370702]  DEFAULT ((0)) FOR [UsedCount]
@@ -1926,6 +1930,11 @@ END;
 GO
 
 ALTER TABLE [dbo].[Orders] ENABLE TRIGGER [trg_Orders_StatusChange_Notify]
+GO
+
+CREATE UNIQUE INDEX UX_Products_ProductCode ON dbo.Products(ProductCode);
+ALTER TABLE dbo.Products WITH CHECK ADD CONSTRAINT CK_Products_NameLength
+    CHECK (LEN(LTRIM(RTRIM(ProductName)))>0 AND DATALENGTH(ProductName)<=200);
 GO
 
 -- Các migration này đã được tích hợp trong cấu trúc ở trên.

@@ -2,6 +2,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ChevronRight, House } from '@lucide/vue'
 import FigmaProductCard from '../components/figma/product/FigmaProductCard.vue'
 import FigmaProductGrid from '../components/figma/product/FigmaProductGrid.vue'
 import { api } from '../services/apiClient'
@@ -277,20 +278,20 @@ onMounted(fetchData)
 
     <div v-else-if="product" class="mx-auto w-full max-w-[1360px] px-4 pb-24 pt-6 sm:px-6 lg:px-10 lg:pt-8">
       <!-- Breadcrumbs -->
-      <nav class="mb-6 flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-400" aria-label="Đường dẫn">
-        <router-link to="/" class="shrink-0 transition-colors hover:text-slate-900">Trang chủ</router-link>
-        <span aria-hidden="true">/</span>
-        <router-link to="/products" class="shrink-0 transition-colors hover:text-slate-900">Sản phẩm</router-link>
-        <span aria-hidden="true">/</span>
-        <span class="truncate text-slate-900">{{ product.product_name }}</span>
+      <nav class="store-breadcrumb mb-6 rounded-[var(--sg-r)] border border-[var(--sg-line)] bg-[var(--sg-soft)] px-3" aria-label="Đường dẫn">
+        <router-link to="/"><House :size="14" aria-hidden="true" /> Trang chủ</router-link>
+        <ChevronRight :size="13" aria-hidden="true" />
+        <router-link to="/products">Sản phẩm</router-link>
+        <ChevronRight :size="13" aria-hidden="true" />
+        <span aria-current="page">{{ product.product_name }}</span>
       </nav>
 
       <div class="grid grid-cols-1 items-start gap-10 lg:grid-cols-2 lg:gap-14">
         <!-- Image Section (Sticky on desktop) -->
         <section class="lg:sticky lg:top-[96px]" aria-label="Hình ảnh sản phẩm">
-          <div class="relative aspect-square overflow-hidden rounded-3xl bg-[#F8FAFC] border border-slate-200/80 shadow-xs">
-            <span v-if="product.sport" class="absolute left-4 top-4 z-10 rounded-full bg-slate-900/90 text-white px-3 py-1 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md shadow-xs">{{ product.sport }}</span>
-            <span v-if="hasDiscount" class="absolute right-4 top-4 z-10 rounded-full bg-[#D4001A] text-white px-3 py-1 text-[10px] font-black uppercase tracking-wider shadow-xs">Sale Ưu Đãi</span>
+          <div class="relative aspect-square overflow-hidden rounded-[var(--sg-r-lg)] border border-[var(--sg-line)] bg-[var(--sg-soft)]">
+            <span v-if="product.sport" class="absolute left-4 top-4 z-10 rounded-md border border-[var(--sg-line)] bg-white/95 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-store-primary">{{ product.sport }}</span>
+            <span v-if="hasDiscount" class="absolute right-4 top-4 z-10 rounded-full bg-store-primary text-white px-3 py-1 text-[10px] font-black uppercase tracking-wider shadow-xs">Sale Ưu Đãi</span>
             <img :src="activeImage || product.image_url" :alt="product.product_name" class="h-full w-full object-cover transition-transform duration-500 hover:scale-105" @error="onImageError" />
           </div>
           <!-- Thumbnails -->
@@ -320,7 +321,7 @@ onMounted(fetchData)
 
           <!-- Price -->
           <div class="mb-5 flex flex-wrap items-baseline gap-3 pb-5 border-b border-slate-100">
-            <span class="figma-display text-3xl font-bold text-[#D4001A]">{{ formatCurrency(displayPrice) }}</span>
+            <span class="figma-display text-3xl font-bold text-store-primary">{{ formatCurrency(displayPrice) }}</span>
             <span v-if="hasDiscount" class="text-base text-slate-400 line-through font-medium">{{ formatCurrency(regularPrice) }}</span>
           </div>
 
@@ -435,13 +436,13 @@ onMounted(fetchData)
 
           <div v-else class="mb-8 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-5 text-center">
             <p class="text-sm font-bold text-slate-800">Sản phẩm này hiện đã hết hàng.</p>
-            <router-link to="/products" class="mt-2 inline-block text-xs font-bold text-[#D4001A] hover:underline">Khám phá các mẫu tương tự</router-link>
+            <router-link to="/products" class="mt-2 inline-block text-xs font-bold text-store-primary hover:underline">Khám phá các mẫu tương tự</router-link>
           </div>
 
           <!-- Trust Items with Lucide Icons -->
           <div class="space-y-3.5 border-t border-slate-200/80 pt-6">
             <div v-for="item in trustItems" :key="item.title" class="flex items-center gap-3">
-              <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-red-50 text-[#D4001A]">
+              <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-red-50 text-store-primary">
                 <svg v-if="item.icon === 'shield'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 5v6c0 5 3.4 9 8 11 4.6-2 8-6 8-11V5z" /><path d="m9 12 2 2 4-4" /></svg>
                 <svg v-else-if="item.icon === 'truck'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 3h15v13H1z" /><path d="M16 8h4l3 3v5h-7z" /><circle cx="5.5" cy="18.5" r="2.5" /><circle cx="18.5" cy="18.5" r="2.5" /></svg>
                 <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6" /><path d="M3 13a9 9 0 1 0 3-7.7L3 8" /></svg>
@@ -455,7 +456,7 @@ onMounted(fetchData)
       <!-- Related Products Section -->
       <section v-if="relatedProducts.length" class="mt-20 border-t border-slate-200 pt-14">
         <div class="mb-8">
-          <span class="text-[11px] font-bold uppercase tracking-[0.2em] text-[#D4001A]">Gợi ý cho bạn</span>
+          <span class="text-[11px] font-bold uppercase tracking-[0.2em] text-store-primary">Gợi ý cho bạn</span>
           <h2 class="figma-display text-2xl font-bold text-slate-900 md:text-3xl mt-1">Sản phẩm liên quan</h2>
         </div>
         <FigmaProductGrid :columns="5">
@@ -466,7 +467,7 @@ onMounted(fetchData)
 
     <!-- 404 Not Found State with Vector SVG -->
     <div v-else class="mx-auto flex min-h-[520px] max-w-md flex-col items-center justify-center px-6 text-center">
-      <div class="mb-6 flex h-24 w-24 items-center justify-center rounded-full bg-red-50 text-[#D4001A]">
+      <div class="mb-6 flex h-24 w-24 items-center justify-center rounded-full bg-red-50 text-store-primary">
         <svg class="h-12 w-12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="10" />
           <line x1="12" y1="8" x2="12" y2="12" />

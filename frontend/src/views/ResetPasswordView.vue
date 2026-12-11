@@ -37,7 +37,7 @@ const submit = async () => {
       <AuthVisual />
       <div class="fp-card sg-card auth-form">
         <router-link to="/" class="auth-logo">
-          <BrandLogo :size="38" />
+          <BrandLogo :size="38" monochrome />
         </router-link>
 
         <!-- Liên kết không có token -->
@@ -326,7 +326,7 @@ const submit = async () => {
   margin: 20px auto 0;
   border-radius: 20px;
   background: #FEE2E2;
-  color: #D4001A;
+  color: var(--sg-primary);
   display: flex;
   align-items: center;
   justify-content: center;

@@ -15,8 +15,8 @@ import {
 
 const search = ref('')
 const rows = computed(() => {
-  const query = search.value.trim().toLowerCase().replace(/^#/, '')
-  return filteredMaterials.value.filter(material => [material.name, material.id]
+  const query = search.value.trim().toLowerCase()
+  return filteredMaterials.value.filter(material => [material.code, material.name]
     .some(value => String(value ?? '').toLowerCase().includes(query)))
 })
 </script>
@@ -32,18 +32,21 @@ const rows = computed(() => {
 
     <div class="admin-list">
       <div class="admin-list-toolbar">
-        <AdminSearch v-model="search" label="Tìm chất liệu" placeholder="Tìm chất liệu…" />
+        <AdminSearch v-model="search" label="Tìm chất liệu" placeholder="Tìm theo mã hoặc tên chất liệu…" />
         <p class="admin-list-counts" role="status"><span><strong>{{ rows.length }}</strong> chất liệu</span></p>
       </div>
-      <div class="table-responsive">
-        <table class="table align-middle mb-0 materials-table admin-catalog-table">
+      <div class="table-responsive" tabindex="0" role="region" aria-label="Bảng chất liệu">
+        <table class="table materials-table admin-data-table admin-catalog-table">
+          <colgroup>
+            <col class="admin-col-code"><col><col><col class="admin-col-status"><col class="admin-col-actions-compact">
+          </colgroup>
           <thead>
             <tr>
-              <th class="pl-3">ID</th>
-              <th>Tên chất liệu</th>
-              <th class="text-center">Số sản phẩm</th>
-              <th class="text-center">Trạng thái</th>
-              <th class="text-end pr-3">Thao tác</th>
+              <th scope="col">Mã chất liệu</th>
+              <th scope="col">Tên chất liệu</th>
+              <th scope="col">Số sản phẩm</th>
+              <th scope="col">Trạng thái</th>
+              <th scope="col">Thao tác</th>
             </tr>
           </thead>
 
@@ -52,10 +55,7 @@ const rows = computed(() => {
               v-for="m in rows"
               :key="m.id"
             >
-              <!-- STT -->
-              <td class="pl-3 text-gray-600">
-                #{{ m.id }}
-              </td>
+              <td><span class="admin-record-code">{{ m.code }}</span></td>
 
               <!-- Tên chất liệu -->
               <td>
@@ -65,20 +65,20 @@ const rows = computed(() => {
               </td>
 
               <!-- Số lượng sản phẩm -->
-              <td class="text-center">
+              <td>
                 <span class="product-count">
                   {{ getMaterialProductCount(m.id) }}
                 </span>
               </td>
 
               <!-- Trạng thái -->
-              <td class="text-center">
+              <td>
                 <ActivityStatus :active="m.active" />
               </td>
 
               <!-- Hành động -->
-              <td class="text-end pr-3">
-                <div class="action-buttons">
+              <td>
+                <div class="admin-row-actions">
                   <!-- Chỉnh sửa chất liệu -->
                   <button
                     type="button"
@@ -103,3 +103,7 @@ const rows = computed(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.materials-table { --admin-table-min: 640px; }
+</style>

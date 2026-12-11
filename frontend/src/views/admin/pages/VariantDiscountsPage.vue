@@ -4,8 +4,8 @@ import { computed } from 'vue'
 import AdminSearch from '../components/AdminSearch.vue'
 import AdminDrawer from '../components/AdminDrawer.vue'
 import {
-  db, filteredVariantDiscounts, variantDiscountSearch, variantStatusFilter, variantReasonFilter,
-  variantColorOptions, variantDiscountTypes, variantReasons,
+  db, filteredVariantDiscounts, variantDiscountSearch, variantStatusFilter, discountStatuses,
+  variantColorOptions, variantDiscountTypes,
   variantDiscountModal, openVariantDiscountForm, openVariantDiscountDetail, closeVariantDiscountForm, saveVariantDiscount,
   getVariantInfo, formatVariantDiscountValue, getVariantDiscountStatus, variantAlreadyDiscounted,
   formatPromotionDate, toggleVariantDiscount, isExpired,
@@ -37,31 +37,48 @@ function imageError(event) {
     </header>
     <section class="admin-list" aria-label="Danh sách khuyến mại sản phẩm">
       <div class="admin-list-toolbar">
-        <AdminSearch v-model="variantDiscountSearch" label="Tìm khuyến mại sản phẩm" placeholder="Tìm sản phẩm hoặc màu" />
-        <select v-model="variantReasonFilter" class="sg-input admin-list-filter" aria-label="Lọc lý do khuyến mại"><option value="Tất cả">Tất cả lý do</option><option v-for="r in variantReasons" :key="r" :value="r">{{ r }}</option></select>
-        <select v-model="variantStatusFilter" class="sg-input admin-list-filter" aria-label="Lọc trạng thái khuyến mại"><option value="Tất cả">Tất cả trạng thái</option><option v-for="s in ['Hoạt động','Sắp diễn ra','Đã dùng hết','Hết hạn','Ngừng hoạt động']" :key="s" :value="s">{{ s }}</option></select>
+        <AdminSearch v-model="variantDiscountSearch" label="Tìm khuyến mại sản phẩm" placeholder="Tìm mã KM, sản phẩm hoặc màu" />
+        <select v-model="variantStatusFilter" class="sg-input admin-list-filter" aria-label="Lọc trạng thái khuyến mại"><option v-for="s in discountStatuses" :key="s" :value="s">{{ s === 'Tất cả' ? 'Tất cả trạng thái' : s }}</option></select>
         <p class="admin-list-counts" role="status"><span><strong>{{ filteredVariantDiscounts.length }}</strong> khuyến mại</span></p>
       </div>
       <div class="table-responsive" tabindex="0" role="region" aria-label="Danh sách khuyến mại sản phẩm">
-        <table class="table align-middle mb-0 promotion-table">
+        <table class="table admin-data-table promotion-table product-promotion-table">
           <colgroup>
-            <col class="promotion-col-image"><col><col class="promotion-col-color"><col class="promotion-col-value">
-            <col class="promotion-col-time"><col class="promotion-col-status"><col class="promotion-col-actions">
+            <col class="admin-col-code">
+            <col class="admin-col-image">
+            <col>
+            <col class="promotion-col-color">
+            <col class="promotion-col-value">
+            <col class="promotion-col-time">
+            <col class="admin-col-status">
+            <col class="admin-col-actions">
           </colgroup>
-          <thead><tr><th scope="col">Hình ảnh</th><th scope="col">Sản phẩm</th><th scope="col">Màu áp dụng</th><th scope="col">Giá trị</th><th scope="col" class="promotion-time">Thời gian</th><th scope="col">Trạng thái</th><th scope="col" class="text-end">Thao tác</th></tr></thead>
+          <thead>
+            <tr>
+              <th scope="col">Mã khuyến mại</th>
+              <th scope="col">Hình ảnh</th>
+              <th scope="col">Tên sản phẩm</th>
+              <th scope="col">Màu áp dụng</th>
+              <th scope="col">Giá trị</th>
+              <th scope="col" class="promotion-time">Thời gian</th>
+              <th scope="col">Trạng thái</th>
+              <th scope="col">Thao tác</th>
+            </tr>
+          </thead>
           <tbody>
-            <tr v-if="!filteredVariantDiscounts.length"><td colspan="7" class="text-center text-gray-600 py-5">Không có khuyến mại sản phẩm phù hợp.</td></tr>
+            <tr v-if="!filteredVariantDiscounts.length"><td colspan="8" class="text-center text-gray-600 py-5">Không có khuyến mại sản phẩm phù hợp.</td></tr>
             <tr v-for="vd in filteredVariantDiscounts" :key="vd.id">
+              <td data-label="Mã khuyến mại"><span class="admin-record-code">{{ vd.code }}</span></td>
               <td data-label="Hình ảnh"><img :src="getVariantInfo(vd).image || fallbackProductImage" :alt="getVariantInfo(vd).product_name" width="44" height="44" class="promotion-image" @error="imageError"></td>
-              <td data-label="Sản phẩm"><strong>{{ getVariantInfo(vd).product_name }}</strong><div v-if="vd.reason" class="text-gray-600 text-xs">{{ vd.reason }}</div></td>
-              <td data-label="Màu áp dụng"><div class="flex items-center gap-2"><span class="promotion-swatch" :style="{backgroundColor:getVariantInfo(vd).color_hex}"></span>{{ getVariantInfo(vd).color }}</div><small class="text-gray-600">{{ vd.apply_scope==='variant' ? 'Chương trình cũ: '+getVariantInfo(vd).size : 'Mọi kích cỡ' }}</small></td>
+              <td class="promotion-product-name" data-label="Tên sản phẩm"><strong>{{ getVariantInfo(vd).product_name }}</strong></td>
+              <td data-label="Màu áp dụng"><div class="promotion-color"><span class="promotion-swatch" :style="{backgroundColor:getVariantInfo(vd).color_hex}"></span>{{ getVariantInfo(vd).color }}</div><small class="text-gray-600">{{ vd.apply_scope==='variant' ? 'Chương trình cũ: '+getVariantInfo(vd).size : 'Mọi kích cỡ' }}</small></td>
               <td data-label="Giá trị">{{ formatVariantDiscountValue(vd) }}</td>
               <td class="promotion-time" data-label="Thời gian"><div class="promotion-period"><span>Từ {{ formatPromotionDate(vd.start_date) }}</span><span>Đến {{ formatPromotionDate(vd.end_date,true) }}</span></div></td>
-              <td data-label="Trạng thái"><span class="badge" :class="getVariantDiscountStatus(vd).cls">{{ getVariantDiscountStatus(vd).label }}</span></td>
-              <td data-label="Thao tác"><div class="promotion-actions">
+              <td data-label="Trạng thái"><span class="order-pill" :class="getVariantDiscountStatus(vd).cls">{{ getVariantDiscountStatus(vd).label }}</span></td>
+              <td data-label="Thao tác"><div class="admin-row-actions">
                 <button type="button" class="btn btn-sm btn-light border" @click="openVariantDiscountDetail(vd)" :aria-label="'Xem khuyến mại '+getVariantInfo(vd).product_name" title="Xem chi tiết"><i class="icon icon-eye" aria-hidden="true"></i></button>
                 <button type="button" class="btn btn-sm btn-light border" @click="openVariantDiscountForm(vd)" :disabled="isExpired(vd.end_date)" :aria-label="'Sửa khuyến mại '+getVariantInfo(vd).product_name" title="Chỉnh sửa"><i class="icon icon-pencil" aria-hidden="true"></i></button>
-                <input type="checkbox" role="switch" :checked="vd.active" :disabled="isExpired(vd.end_date)" @change="toggleVariantDiscount(vd,$event)" aria-label="Trạng thái khuyến mại" :title="vd.active?'Ngừng hoạt động':'Bật hoạt động'">
+                <input type="checkbox" role="switch" :checked="vd.active && !isExpired(vd.end_date)" :disabled="isExpired(vd.end_date)" @change="toggleVariantDiscount(vd,$event)" aria-label="Trạng thái khuyến mại" :title="vd.active?'Ngưng hoạt động':'Bật hoạt động'">
               </div></td>
             </tr>
           </tbody>
@@ -82,16 +99,17 @@ function imageError(event) {
           </div>
           <div><label for="promotion-type">Loại giảm giá <span class="form-required" aria-hidden="true">*</span></label><select id="promotion-type" v-model="variantDiscountModal.data.discount_type" class="sg-input" required><option v-for="t in variantDiscountTypes" :key="t" :value="t">{{ t }}</option></select></div>
           <div><label for="promotion-value">{{ variantDiscountModal.data.discount_type==='Cố định' ? 'Giá bán mới (VNĐ)' : 'Phần trăm giảm (%)' }} <span class="form-required" aria-hidden="true">*</span></label><input id="promotion-value" v-model.number="variantDiscountModal.data.value" type="number" min="1" :max="variantDiscountModal.data.discount_type==='Theo phần trăm'?99:1000000000000" step="1" required class="sg-input"></div>
-          <div class="promotion-field-wide"><label for="promotion-quantity">Số lượng được giảm</label><input id="promotion-quantity" v-model.number="variantDiscountModal.data.quantity" type="number" min="0" max="2147483647" step="1" class="sg-input"><small class="text-gray-600">0 = không giới hạn số lượng.</small></div>
           <div><label for="promotion-start">Ngày bắt đầu</label><input id="promotion-start" v-model="variantDiscountModal.data.start_date" type="date" :max="variantDiscountModal.data.end_date || undefined" class="sg-input"></div>
           <div><label for="promotion-end">Ngày kết thúc</label><input id="promotion-end" v-model="variantDiscountModal.data.end_date" type="date" :min="variantDiscountModal.data.start_date || undefined" class="sg-input"></div>
-          <div><label for="promotion-reason">Lý do khuyến mại</label><select id="promotion-reason" v-model="variantDiscountModal.data.reason" class="sg-input"><option v-for="r in variantReasons" :key="r" :value="r">{{ r }}</option></select></div>
-          <label class="promotion-check"><input v-model="variantDiscountModal.data.active" type="checkbox" role="switch">{{ variantDiscountModal.data.active?'Hoạt động':'Ngừng hoạt động' }}</label>
+          <label v-if="!readOnly" class="promotion-check promotion-field-wide"><input v-model="variantDiscountModal.data.active" type="checkbox" role="switch">{{ variantDiscountModal.data.active?'Bật áp dụng':'Ngưng hoạt động' }}</label>
         </fieldset>
         <p v-if="variantDiscountModal.error" class="text-sm text-red-600 mt-3" role="alert">{{ variantDiscountModal.error }}</p>
         <p v-if="!readOnly && variantDiscountModal.data.active && variantAlreadyDiscounted(variantDiscountModal.data.variant_id,variantDiscountModal.data.id,variantDiscountModal.data.start_date,variantDiscountModal.data.end_date,variantDiscountModal.data.apply_scope)" class="text-sm text-red-600 mt-3" role="alert">Màu/phạm vi này đã có ưu đãi trùng thời gian. Chọn thời gian khác hoặc tạm dừng chương trình cũ.</p>
       </form>
-      <dl v-if="readOnly" class="promotion-detail mt-4"><div><dt>Đã dùng / Tổng số lượng</dt><dd>{{ variantDiscountModal.data.used || 0 }} / {{ Number(variantDiscountModal.data.quantity)>0 ? variantDiscountModal.data.quantity : 'Không giới hạn' }}</dd></div><div><dt>Trạng thái</dt><dd>{{ getVariantDiscountStatus(variantDiscountModal.data).label }}</dd></div></dl>
+      <dl v-if="variantDiscountModal.data.code" class="promotion-detail mt-4">
+        <div><dt>Mã khuyến mại</dt><dd class="admin-record-code">{{ variantDiscountModal.data.code }}</dd></div>
+        <div v-if="readOnly"><dt>Trạng thái</dt><dd><span class="order-pill" :class="getVariantDiscountStatus(variantDiscountModal.data).cls">{{ getVariantDiscountStatus(variantDiscountModal.data).label }}</span></dd></div>
+      </dl>
       <template #footer>
         <button type="button" class="btn btn-light border" :disabled="variantDiscountModal.saving" @click="closeVariantDiscountForm">{{ readOnly?'Đóng':'Hủy' }}</button>
         <button v-if="readOnly && !isExpired(variantDiscountModal.data.end_date)" type="button" class="btn btn-dark" @click="openVariantDiscountForm({...variantDiscountModal.data})">Chỉnh sửa</button>

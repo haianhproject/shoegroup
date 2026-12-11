@@ -18,11 +18,10 @@ onMounted(() => {
       />
       <div class="hero-overlay"></div>
       <div class="w-full px-4 hero-content">
-        <span class="badge-premium">SINCE 2010 • ARCHIVE & INNOVATION</span>
-        <h1 class="display-title">ĐỊNH HÌNH LẠI VĂN HOÁ<br>SÁT MẶT ĐẤT</h1>
-        <p class="hero-sub">ShoeGroup không chỉ bán giày. Chúng tôi kiến tạo những di sản vượt thời gian, nơi công nghệ tiên tiến hòa quyện cùng nghệ thuật thiết kế đỉnh cao.</p>
+        <h1 class="display-title">Giới thiệu ShoeGroup</h1>
+        <p class="hero-sub">Cửa hàng giày thể thao và sneaker cho tập luyện, thi đấu và đi lại hằng ngày.</p>
         <button class="btn-about-cta mt-6 inline-flex items-center gap-2" @click="$router.push('/products')">
-          <span>KHÁM PHÁ BỘ SƯU TẬP</span>
+          <span>Khám phá bộ sưu tập</span>
           <svg class="w-4 h-4 transition-transform group-hover:translate-x-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M5 12h14" />
             <path d="m12 5 7 7-7 7" />
@@ -72,8 +71,8 @@ onMounted(() => {
 
         <div class="lg:col-span-6">
           <div class="flex items-center gap-2 mb-2">
-            <span class="w-6 h-0.5 bg-[#D4001A]"></span>
-            <span class="text-xs font-bold uppercase tracking-wider text-[#D4001A]">CÔNG NGHỆ TIÊN PHONG</span>
+            <span class="w-6 h-0.5 bg-store-primary"></span>
+            <span class="text-xs font-bold uppercase tracking-wider text-store-primary">CÔNG NGHỆ TIÊN PHONG</span>
           </div>
           <h2 class="section-title mb-4">CÔNG NGHỆ ĐỘC QUYỀN<br>VƯƠN TẦM THẾ GIỚI</h2>
           <p class="text-slate-600 mb-6 leading-relaxed">
@@ -125,7 +124,7 @@ onMounted(() => {
     <section class="bg-slate-50 py-16 border-y border-slate-200">
       <div class="max-w-[1200px] mx-auto px-4">
         <div class="text-center max-w-2xl mx-auto mb-12">
-          <span class="text-xs font-bold tracking-widest text-[#D4001A] uppercase">GIÁ TRỊ CỐT LÕI</span>
+          <span class="text-xs font-bold tracking-widest text-store-primary uppercase">GIÁ TRỊ CỐT LÕI</span>
           <h2 class="font-serif font-bold text-3xl text-slate-900 mt-2">TRIẾT LÝ SÁNG TẠO</h2>
         </div>
 
@@ -204,25 +203,12 @@ onMounted(() => {
   margin: 0 auto;
   text-align: center;
 }
-.badge-premium {
-  display: inline-block;
-  background: rgba(255, 255, 255, 0.12);
-  color: #FFFFFF;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  backdrop-filter: blur(8px);
-  padding: 6px 16px;
-  border-radius: 9999px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  margin-bottom: 20px;
-  font-size: 0.75rem;
-}
 .display-title {
-  font-family: 'Barlow Condensed', sans-serif;
-  font-size: clamp(2.4rem, 5vw, 4rem);
-  font-weight: 800;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+  font-family: var(--sg-body);
+  font-size: clamp(2rem, 4vw, 3.25rem);
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: -.025em;
   margin-bottom: 18px;
   color: #FFFFFF;
 }
@@ -247,10 +233,10 @@ onMounted(() => {
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
 }
 .btn-about-cta:hover {
-  background: #D4001A;
+  background: var(--sg-primary);
   color: #FFFFFF;
   transform: translateY(-2px);
-  box-shadow: 0 15px 30px -5px rgba(212, 0, 26, 0.4);
+  box-shadow: 0 15px 30px -5px rgb(27 94 132 / 0.4);
 }
 
 /* Stats */
@@ -279,7 +265,7 @@ onMounted(() => {
   letter-spacing: -0.03em;
 }
 .stat-card:hover .stat-num {
-  color: #D4001A;
+  color: var(--sg-primary);
 }
 .stat-text {
   font-weight: 600;
@@ -345,7 +331,7 @@ onMounted(() => {
   height: 36px;
   border-radius: 10px;
   background: #FEE2E2;
-  color: #D4001A;
+  color: var(--sg-primary);
   display: flex;
   align-items: center;
   justify-content: center;

@@ -12,7 +12,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import AdminIcon from "./components/AdminIcon.vue";
 import AdminLogoutModal from "./components/AdminLogoutModal.vue";
-import BrandLogo from "../../components/BrandLogo.vue";
+import AdminToolbar from "./components/AdminToolbar.vue";
 import { vDialogFocus } from '../../directives/dialogFocus';
 import { isEmployee } from '../../stores/authStore';
 import { genericBrandLogo, resolveBrandLogo } from "../../utils/brandLogos";
@@ -28,7 +28,6 @@ import {
   handleLogout,
   incompleteOrdersCount,
   activeProductCount,
-  formatPrice,
   formatDate,
   cancelModal,
   cancelReasons,
@@ -39,10 +38,8 @@ import {
   saveForm,
   formFieldError, touchFormField, requestCloseForm,
   onFormImageFile, handleColorHexChange,
-  customerModal,
   confirmModal,
   executeConfirm,
-  getStatusBadgeClass,
   toasts,
   toastIcon,
   dismissToast,
@@ -54,11 +51,11 @@ const router = useRouter();
 const logoutModalOpen = ref(false);
 const logoutBusy = ref(false);
 
-const navSearch = ref('');
-const menuToggle = ref(null);
+const toolbar = ref(null);
 const sidebar = ref(null);
 const contentArea = ref(null);
 const isMobile = ref(window.innerWidth < 1024);
+const expandedSections = ref(new Set(['catalog']));
 isNavOpen.value = !isMobile.value;
 const initials = computed(() => {
   const name = String(getDisplayName.value || '')
@@ -71,12 +68,12 @@ const initials = computed(() => {
 const todayLabel = computed(() => new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: 'long', year: 'numeric' }).format(new Date()));
 
 const sections = [
-  { title: 'Không gian làm việc', items: [
-    { to: '/admin/panel/dashboard', icon: 'chart', label: 'Tổng quan' },
-    { to: '/admin/panel/payments', icon: 'payment', label: 'Đơn hàng & thanh toán', badge: () => incompleteOrdersCount.value, attention: true },
+  { id: 'workspace', title: 'Không gian làm việc', items: [
+    { to: '/admin/panel/dashboard', icon: 'home', label: 'Tổng quan' },
+    { to: '/admin/panel/payments', icon: 'receipt', label: 'Đơn hàng & thanh toán', badge: () => incompleteOrdersCount.value, attention: true },
     { to: '/admin/panel/pos', icon: 'shop', label: 'Bán hàng tại quầy' },
   ] },
-  { title: 'Sản phẩm', items: [
+  { id: 'catalog', title: 'Sản phẩm', icon: 'box', items: [
     { to: '/admin/panel/products', icon: 'box', label: 'Tất cả sản phẩm', badge: () => activeProductCount.value },
     { to: '/admin/panel/categories', icon: 'category', label: 'Bộ môn' },
     { to: '/admin/panel/brands', icon: 'award', label: 'Thương hiệu' },
@@ -84,40 +81,45 @@ const sections = [
     { to: '/admin/panel/colors', icon: 'color', label: 'Màu sắc' },
     { to: '/admin/panel/sizes', icon: 'ruler', label: 'Kích cỡ' },
   ] },
-  { title: 'Kinh doanh', items: [
+  { id: 'business', title: 'Kinh doanh', icon: 'briefcase', items: [
     { to: '/admin/panel/discounts', icon: 'ticket', label: 'Mã giảm giá' },
     { to: '/admin/panel/variant-discounts', icon: 'tag', label: 'Khuyến mại sản phẩm' },
     { to: '/admin/panel/customers', icon: 'people', label: 'Khách hàng' },
     { to: '/admin/panel/returns', icon: 'return', label: 'Trả hàng & tiền hoàn' },
   ] },
-  { title: 'Hệ thống', items: [
+  { id: 'system', title: 'Hệ thống', icon: 'shield', items: [
     { to: '/admin/panel/accounts', icon: 'shield', label: 'Tài khoản & phân quyền' },
   ] },
 ];
-const normalizeSearch = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase();
+const employeePages = new Set(['payments', 'pos', 'products']);
 const visibleSections = computed(() => sections.map(section => ({
   ...section,
-  items: section.items.filter(item => (!isEmployee.value || ['payments','pos','products'].includes(item.to.split('/').pop())) && normalizeSearch(item.label).includes(normalizeSearch(navSearch.value.trim()))),
+  items: section.items.filter(item => !isEmployee.value || employeePages.has(item.to.split('/').pop())),
 })).filter(section => section.items.length));
+const searchItems = computed(() => visibleSections.value.flatMap(section =>
+  section.items.map(item => ({ ...item, section: section.title }))));
+const homePath = computed(() => isEmployee.value ? '/admin/panel/pos' : '/admin/panel/dashboard');
 const activeTabTitle = computed(() => sections.flatMap(section => section.items).find(item => item.to === route.path)?.label || route.meta.title || 'Tổng quan');
 const hasOwnPageHeading = computed(() => ['admin-dashboard', 'admin-products','admin-accounts','admin-brands','admin-colors','admin-materials','admin-categories','admin-sizes','admin-discounts','admin-variant-discounts','admin-returns'].includes(route.name));
 
+function sectionOpen(section) {
+  return !section.icon || expandedSections.value.has(section.id);
+}
+function toggleSection(section) {
+  if (sectionOpen(section)) expandedSections.value.delete(section.id);
+  else expandedSections.value.add(section.id);
+}
 function closeNavigation(restoreFocus = false) {
   isNavOpen.value = false;
-  if (restoreFocus) nextTick(() => menuToggle.value?.focus());
-}
-function go(event, navigate) {
-  navigate(event);
-  if (isMobile.value) closeNavigation(true);
+  if (restoreFocus) nextTick(() => toolbar.value?.focusNavigation());
 }
 function onLogout() {
-  if (isMobile.value) closeNavigation();
   logoutModalOpen.value = true;
 }
 function cancelLogout() {
   if (logoutBusy.value) return;
   logoutModalOpen.value = false;
-  if (isMobile.value) nextTick(() => menuToggle.value?.focus());
+  nextTick(() => toolbar.value?.focusAccount());
 }
 async function confirmLogout() {
   if (logoutBusy.value) return;
@@ -140,8 +142,9 @@ function onKeydown(event) {
   if (!isMobile.value || !isNavOpen.value) return;
   if (event.key === 'Escape') { event.preventDefault(); closeNavigation(true); }
   if (event.key === 'Tab') {
-    const items = sidebar.value?.querySelectorAll('a[href], button:not([disabled]), input');
-    if (!items?.length) return;
+    const items = [...(sidebar.value?.querySelectorAll('a[href], button:not([disabled])') || [])]
+      .filter(item => item.getClientRects().length && !item.closest('[inert]'));
+    if (!items.length) return;
     const first = items[0], last = items[items.length - 1];
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
@@ -154,9 +157,11 @@ watch(isNavOpen, async (open) => {
   }
 });
 watch(() => route.fullPath, () => {
+  const group = visibleSections.value.find(section => section.items.some(item => item.to === route.path));
+  if (group?.icon) expandedSections.value.add(group.id);
   if (isMobile.value && isNavOpen.value) closeNavigation(true);
   if (contentArea.value) contentArea.value.scrollTop = 0;
-});
+}, { immediate: true });
 
 // Interval 30s refresh dữ liệu realtime (đơn hàng mới, trạng thái, tồn kho...)
 // để không tạo tải SQL dồn dập khi mở khu quản trị trong thời gian dài.
@@ -278,48 +283,71 @@ onUnmounted(() => {
 <template>
   <div class="admin-shell" :class="{ 'admin-nav-open': isNavOpen }" :inert="logoutModalOpen">
     <a class="admin-skip-link" href="#admin-content">Đi đến nội dung</a>
+    <AdminToolbar
+      ref="toolbar"
+      :compact-navigation="isMobile"
+      :navigation-open="isNavOpen"
+      :disabled="logoutModalOpen || (isMobile && isNavOpen)"
+      :home-path="homePath"
+      :display-name="getDisplayName"
+      :initials="initials"
+      :items="searchItems"
+      @open-navigation="isNavOpen = true"
+      @logout="onLogout"
+    />
     <Transition name="admin-backdrop">
       <div v-if="isMobile && isNavOpen" class="admin-nav-backdrop" aria-hidden="true" @click="closeNavigation(true)"></div>
     </Transition>
     <aside ref="sidebar" id="admin-navigation" class="admin-sidebar" :inert="!isNavOpen" :aria-hidden="!isNavOpen" :role="isMobile ? 'dialog' : undefined" :aria-modal="isMobile && isNavOpen ? true : undefined" aria-label="Điều hướng quản lý">
-      <div class="admin-brand-row">
-        <router-link to="/admin/panel/dashboard" class="admin-brand" aria-label="ShoeGroup — Tổng quan quản lý">
-          <span><BrandLogo :size="29" /><small>QUẢN LÝ CỬA HÀNG</small></span>
-        </router-link>
-        <button v-if="isMobile" type="button" class="admin-icon-button" aria-label="Đóng menu" @click="closeNavigation(true)"><AdminIcon name="close" /></button>
-      </div>
-      <div class="admin-nav-search">
-        <AdminIcon name="search" />
-        <input v-model="navSearch" aria-label="Tìm mục quản lý" placeholder="Tìm mục quản lý…" type="search" />
+      <div v-if="isMobile" class="admin-sidebar-heading">
+        <span>Quản lý cửa hàng</span>
+        <button type="button" class="admin-sidebar-close" aria-label="Đóng menu" @click="closeNavigation(true)">
+          <AdminIcon name="close" />
+        </button>
       </div>
       <nav class="admin-nav-list" aria-label="Các mục quản lý">
-        <section v-for="section in visibleSections" :key="section.title" class="admin-nav-section">
-          <h2>{{ section.title }}</h2>
-          <router-link v-for="item in section.items" :key="item.to" :to="item.to" custom v-slot="{ isActive, navigate, href }">
-            <a :href="href" class="admin-nav-link" :class="{ 'is-active': isActive }" :aria-current="isActive ? 'page' : undefined" @click="go($event, navigate)">
-              <AdminIcon :name="item.icon" />
-              <span>{{ item.label }}</span>
-              <span v-if="item.badge && item.badge() > 0" class="admin-nav-count" :class="{ 'is-attention': item.attention }">{{ item.badge() }}</span>
-            </a>
-          </router-link>
+        <section v-for="section in visibleSections" :key="section.id" class="admin-nav-section">
+          <button
+            v-if="section.icon" type="button" class="admin-nav-group"
+            :class="{ 'contains-current': section.items.some(item => item.to === route.path) }"
+            :aria-expanded="sectionOpen(section)" :aria-controls="'admin-nav-' + section.id"
+            @click="toggleSection(section)"
+          >
+            <AdminIcon :name="section.icon" />
+            <span>{{ section.title }}</span>
+            <AdminIcon name="chevron-down" class="admin-nav-chevron" />
+          </button>
+          <Transition name="admin-subnav">
+            <div
+              v-show="sectionOpen(section)" :id="'admin-nav-' + section.id"
+              :inert="!sectionOpen(section)" :class="{ 'admin-subnav': section.icon }"
+            >
+              <div :class="{ 'admin-subnav-clip': section.icon }">
+                <ul class="admin-nav-items" :class="{ 'admin-nav-children': section.icon }">
+                  <li v-for="item in section.items" :key="item.to">
+                    <router-link
+                      :to="item.to" class="admin-nav-link"
+                      @click="isMobile && closeNavigation(true)"
+                    >
+                      <AdminIcon :name="item.icon" />
+                      <span>{{ item.label }}</span>
+                      <span v-if="item.badge && item.badge() > 0" class="admin-nav-count" :class="{ 'is-attention': item.attention }">{{ item.badge() }}</span>
+                    </router-link>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </Transition>
         </section>
-        <p v-if="!visibleSections.length" class="admin-nav-empty">Không tìm thấy mục phù hợp.</p>
       </nav>
-      <div class="admin-sidebar-footer">
-        <div class="admin-profile"><span class="admin-avatar">{{ initials }}</span><span class="admin-profile-info"><strong>{{ getDisplayName }}</strong><small>{{ isEmployee ? 'Nhân viên' : 'Quản trị viên' }}</small></span></div>
-        <button type="button" class="admin-icon-button admin-logout" aria-label="Đăng xuất" title="Đăng xuất" @click="onLogout"><AdminIcon name="logout" /></button>
-      </div>
     </aside>
 
     <main class="admin-workspace" :inert="isMobile && isNavOpen">
-      <header class="admin-topbar">
-        <div class="admin-topbar-start">
-          <button ref="menuToggle" type="button" class="admin-icon-button" :aria-label="isNavOpen ? 'Thu gọn menu' : 'Mở menu quản lý'" :aria-expanded="isNavOpen" aria-controls="admin-navigation" @click="isNavOpen = !isNavOpen"><AdminIcon name="menu" /></button>
-          <div class="admin-breadcrumb"><span>Quản lý</span><AdminIcon name="chevron" /><strong>{{ activeTabTitle }}</strong></div>
-        </div>
-        <span class="admin-date"><AdminIcon name="calendar" />{{ todayLabel }}</span>
-      </header>
       <div ref="contentArea" id="admin-content" class="admin-content" tabindex="-1" :aria-busy="isLoading">
+        <div class="admin-route-bar">
+          <div class="admin-breadcrumb"><span>Quản lý</span><AdminIcon name="chevron" /><strong>{{ activeTabTitle }}</strong></div>
+          <span class="admin-date"><AdminIcon name="calendar" />{{ todayLabel }}</span>
+        </div>
         <header v-if="!hasOwnPageHeading" class="admin-route-heading admin-page-head"><h1>{{ activeTabTitle }}</h1></header>
         <div v-if="apiErrors.length && !isLoading" class="admin-data-warning" role="alert">
           <span><strong>Một số dữ liệu chưa được cập nhật.</strong> Vui lòng thử đồng bộ lại để xem thông tin mới nhất.</span>
@@ -332,7 +360,6 @@ onUnmounted(() => {
             </Transition>
           </div>
         </router-view>
-        <footer class="admin-content-footer"><span>SHOEGROUP<span class="admin-brand-dot">.</span></span><span>Không gian quản lý cửa hàng</span></footer>
       </div>
       <div v-if="isLoading" class="admin-loading" role="status"><span class="sg-spinner"></span><strong>Đang tải dữ liệu cửa hàng</strong><p>Vui lòng chờ trong giây lát…</p></div>
     </main>
@@ -505,7 +532,7 @@ onUnmounted(() => {
             </select>
             <div
               v-else-if="f.type === 'checkbox'"
-              class="flex items-center gap-2 flex items-center"
+              class="flex items-center gap-2"
             >
               <input
                 v-model="formModal.data[f.key]" :id="'admin-field-' + f.key"
@@ -595,73 +622,6 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- Customer detail: đã chuyển sang trang Khách Hàng để tránh trùng modal -->
-    <div
-      v-if="false"
-      class="custom-modal-overlay"
-      @click.self="customerModal.open = false"
-    >
-      <div class="custom-modal-box fade-in-scale" role="dialog" aria-modal="true" aria-label="Thông tin khách hàng">
-        <div
-          class="p-4 border-b flex justify-between items-center"
-        >
-          <h6
-            class="font-bold mb-0 text-gray-900"
-            v-text="customerModal.customer && customerModal.customer.name"
-          ></h6>
-          <button
-            @click="customerModal.open = false"
-            class="btn btn-sm btn-light border-0" type="button" aria-label="Đóng hộp thoại"
-          >
-            <i class="icon icon-x-lg"></i>
-          </button>
-        </div>
-        <div class="p-4" style="max-height: 60vh; overflow: auto">
-          <div class="grid grid-cols-12 gap-2 mb-3 text-sm">
-            <div class="col-span-6">
-              <span class="text-gray-600">SĐT:</span>
-              <span
-                class="font-medium"
-                v-text="customerModal.customer && customerModal.customer.phone"
-              ></span>
-            </div>
-            <div class="col-span-6">
-              <span class="text-gray-600">Tổng chi:</span>
-              <span
-                class="font-medium"
-                v-text="
-                  formatPrice(
-                    customerModal.customer && customerModal.customer.spent,
-                  )
-                "
-              ></span>
-            </div>
-          </div>
-          <h6 class="font-bold text-sm text-gray-900 mb-2">Lịch sử đơn hàng</h6>
-          <div
-            v-if="customerModal.orders.length === 0"
-            class="text-gray-600 text-sm"
-          >
-            Chưa có đơn hàng.
-          </div>
-          <div
-            v-for="o in customerModal.orders"
-            :key="o.id"
-            class="flex justify-between items-center border-b py-2 text-sm"
-          >
-            <span class="font-medium" v-text="'#' + o.id"></span
-            ><span class="text-gray-600" v-text="formatDate(o.date)"></span
-            ><span
-              class="badge rounded-1"
-              :class="getStatusBadgeClass(o.status)"
-              v-text="o.status"
-            ></span
-            ><span class="font-medium" v-text="formatPrice(o.total)"></span>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <!-- Confirm -->
     <div
       v-if="confirmModal.open"
@@ -670,7 +630,7 @@ onUnmounted(() => {
     >
       <div v-dialog-focus="() => { confirmModal.open = false }" class="custom-modal-box fade-in-scale" role="alertdialog" aria-modal="true" :aria-label="confirmModal.title" style="max-width: 440px">
         <div class="p-4 text-center">
-          <div class="confirm-icon mx-auto mb-3">
+          <div class="confirm-icon mx-auto mb-3" :class="{ 'is-danger': confirmModal.danger }">
             <i class="icon icon-exclamation-triangle-fill"></i>
           </div>
           <h6 class="font-bold text-gray-900" v-text="confirmModal.title"></h6>
@@ -709,7 +669,7 @@ onUnmounted(() => {
 
     <!-- Toasts: teleport ra <body> để không bị modal / overflow của khung admin che mất -->
     <Teleport to="body">
-      <div class="toast-container" aria-live="polite" aria-atomic="false">
+      <div class="admin-overlay toast-container" aria-live="polite" aria-atomic="false">
         <div
           v-for="t in toasts"
           :key="t.id"

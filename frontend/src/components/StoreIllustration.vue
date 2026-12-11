@@ -13,10 +13,10 @@ defineProps({ kind: { type: String, default: 'bag' } })
   >
     <ellipse cx="131" cy="151" rx="91" ry="11" fill="#E9EDF1" />
     <circle cx="136" cy="87" r="65" fill="#F3F5F7" />
-    <circle cx="207" cy="44" r="8" fill="#D4001A" opacity=".09" />
+    <circle cx="207" cy="44" r="8" fill="var(--sg-primary)" opacity=".09" />
     <path
       d="M43 70h12m-6-6v12M208 117h10m-5-5v10"
-      stroke="#D4001A"
+      stroke="var(--sg-primary)"
       stroke-width="2"
       stroke-linecap="round"
     />
@@ -54,13 +54,13 @@ defineProps({ kind: { type: String, default: 'bag' } })
       />
       <path
         d="m170 124 22 22"
-        stroke="#D4001A"
+        stroke="var(--sg-primary)"
         stroke-width="9"
         stroke-linecap="round"
       />
       <path
         d="M140 103h18"
-        stroke="#D4001A"
+        stroke="var(--sg-primary)"
         stroke-width="3"
         stroke-linecap="round"
       />
@@ -77,11 +77,11 @@ defineProps({ kind: { type: String, default: 'bag' } })
         stroke-width="1.5"
       />
       <path d="M72 61h116" stroke="#E9EDF1" stroke-width="1.5" />
-      <circle cx="84" cy="51" r="2" fill="#D4001A" />
+      <circle cx="84" cy="51" r="2" fill="var(--sg-primary)" />
       <circle cx="92" cy="51" r="2" fill="#DDE2E8" />
       <circle cx="100" cy="51" r="2" fill="#DDE2E8" />
       <circle cx="130" cy="88" r="15" fill="#FCE9EC" />
-      <path d="M103 128c0-15 12-25 27-25s27 10 27 25" fill="#D4001A" />
+      <path d="M103 128c0-15 12-25 27-25s27 10 27 25" fill="var(--sg-primary)" />
       <circle cx="181" cy="137" r="18" fill="#0F172A" />
       <path
         d="m173 137 5 5 10-11"
@@ -107,18 +107,18 @@ defineProps({ kind: { type: String, default: 'bag' } })
       <path
         d="m100 115 7-11 10 7 12-17 12 15 18 5c6 2 8 10 3 13h-61c-4-3-4-8-1-12Z"
         fill="#FCE9EC"
-        stroke="#D4001A"
+        stroke="var(--sg-primary)"
         stroke-width="1.7"
         stroke-linejoin="round"
       />
       <path
         d="M101 126h62m-39-22 5 4m1-10 6 5"
-        stroke="#D4001A"
+        stroke="var(--sg-primary)"
         stroke-width="1.7"
         stroke-linecap="round"
       />
     </g>
-    <circle cx="56" cy="107" r="3" fill="#D4001A" opacity=".5" />
+    <circle cx="56" cy="107" r="3" fill="var(--sg-primary)" opacity=".5" />
   </svg>
 </template>
 

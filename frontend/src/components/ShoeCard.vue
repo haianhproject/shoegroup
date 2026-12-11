@@ -3,7 +3,7 @@
 import { vDialogFocus } from '../directives/dialogFocus'
 import { computed, nextTick, ref, watch } from "vue"
 import { useRouter } from "vue-router"
-import { PackageX } from "lucide-vue-next"
+import { PackageX, ShoppingCart } from "lucide-vue-next"
 import { api } from "../services/apiClient"
 import { variantSizeLabel } from "../services/variantSize"
 import { addToCart, cartState, formatCurrency, showDrawer } from "../stores/cartStore"
@@ -410,22 +410,25 @@ const handleBuyNow = () => addSelection({ buyNow: true })
       <div v-if="isOutOfStock" class="shoe-oos-overlay">
         <span class="shoe-oos-badge"><PackageX :size="15" :stroke-width="1.9" aria-hidden="true" /> Hết hàng</span>
       </div>
-      <!-- Figma hover action: thêm vào giỏ -->
-      <div v-if="!isOutOfStock" class="hover-actions">
-        <button class="hover-add-btn" type="button" @click.prevent.stop="openVariantModal">Thêm vào giỏ</button>
-      </div>
-      <span class="shoe-shine"></span>
     </div>
     <div class="shoe-body">
       <span v-if="brandName" class="shoe-brand">{{ brandName }}</span>
       <router-link :to="productLink" class="shoe-name">{{ displayName }}</router-link>
       <span v-if="colorText" class="shoe-color">{{ colorText }}</span>
-      <div class="shoe-price">
-        <span v-if="hasDiscount" class="price-sale">{{ formatCurrency(displayPrice) }}</span>
-        <span v-else class="price-regular">{{ formatCurrency(displayPrice) }}</span>
-        <span v-if="hasDiscount" class="price-original">{{ formatCurrency(originalPrice) }}</span>
+      <div class="shoe-card-footer">
+        <div class="shoe-price">
+          <span v-if="hasDiscount" class="price-sale">{{ formatCurrency(displayPrice) }}</span>
+          <span v-else class="price-regular">{{ formatCurrency(displayPrice) }}</span>
+          <span v-if="hasDiscount" class="price-original">{{ formatCurrency(originalPrice) }}</span>
+        </div>
+        <button
+          v-if="!isOutOfStock" class="shoe-add-to-cart" type="button"
+          :aria-label="`Thêm ${baseName} vào giỏ hàng`" title="Thêm vào giỏ hàng"
+          @click="openVariantModal"
+        >
+          <ShoppingCart :size="18" :stroke-width="1.75" aria-hidden="true" />
+        </button>
       </div>
-      <button v-if="!isOutOfStock" class="mobile-add-btn" type="button" @click.prevent.stop="openVariantModal">Thêm vào giỏ</button>
     </div>
   </div>
 
@@ -547,220 +550,102 @@ const handleBuyNow = () => addSelection({ buyNow: true })
   flex-direction: column;
   height: 100%;
   min-width: 0;
-  background: #FFFFFF;
-  border: 1px solid rgba(226, 232, 240, 0.8);
-  border-radius: 20px;
-  padding: 10px;
-  overflow: visible;
-  transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  border: 1px solid var(--sg-line);
+  border-radius: var(--sg-r-lg);
+  background: var(--sg-surface);
+  transition: border-color .18s ease, box-shadow .18s ease;
 }
-.shoe-card:hover {
-  transform: translateY(-5px);
-  border-color: rgba(203, 213, 225, 0.9);
-  box-shadow: 0 16px 36px -10px rgba(15, 23, 42, 0.12);
-}
-.shoe-card-oos { opacity: 0.75; }
-
+.shoe-card:focus-within, .shoe-card:hover { border-color: var(--sg-primary-line); box-shadow: var(--sg-shadow-sm); }
 .shoe-media {
   position: relative;
-  display: block;
-  aspect-ratio: 1 / 1;
-  margin-bottom: 12px;
-  background: #F8FAFC;
+  aspect-ratio: 1.24;
   overflow: hidden;
-  border-radius: 14px;
-  border: 0;
-  padding: 0;
+  border-radius: calc(var(--sg-r-lg) - 1px) calc(var(--sg-r-lg) - 1px) 0 0;
+  background: var(--sg-soft);
 }
 .shoe-image-link { position: absolute; inset: 0; display: block; }
-.shoe-media img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.shoe-card:hover .shoe-media img { transform: scale(1.08); }
-
+.shoe-media img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .shoe-tag {
   position: absolute;
-  top: 10px;
-  left: 10px;
+  inset: 7px auto auto 7px;
   z-index: 2;
-  font-size: 10px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: .06em;
-  padding: 4px 10px;
-  border-radius: 8px;
-  line-height: 1.2;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-}
-.shoe-tag-light { background: #FFFFFF; color: #0F172A; }
-.shoe-tag-dark { background: #0F172A; color: #FFFFFF; }
-.shoe-tag-sale { background: #D4001A; color: #FFFFFF; }
-
-.hover-actions {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  pointer-events: none;
-  visibility: hidden;
-  transition: opacity 0.22s ease;
-  z-index: 3;
-}
-.shoe-card:hover .hover-actions, .shoe-card:focus-within .hover-actions { opacity: 1; visibility: visible; }
-
-.hover-add-btn {
-  position: absolute;
-  bottom: 8px;
-  left: 8px;
-  right: 8px;
-  transform: translateY(20px);
-  pointer-events: auto;
-  background: #D4001A;
-  color: #FFFFFF;
-  border: 0;
-  padding: 11px 16px;
-  font-size: 12px;
+  max-width: calc(100% - 14px);
+  overflow: hidden;
+  padding: 4px 6px;
+  border: 1px solid var(--sg-line);
+  border-radius: var(--sg-r-xs);
+  font-size: 9px;
   font-weight: 700;
-  letter-spacing: .04em;
+  line-height: 1.25;
+  text-overflow: ellipsis;
   text-transform: uppercase;
-  border-radius: 8px;
-  cursor: pointer;
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25);
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease;
+  white-space: nowrap;
 }
-.shoe-card:hover .hover-add-btn, .shoe-card:focus-within .hover-add-btn { transform: translateY(0); }
-.hover-add-btn:hover { background: #B80017; }
-
-.price-sale { font-weight: 800; font-size: 1.05rem; color: #D4001A; }
-.price-original { font-size: .78rem; color: #94A3B8; text-decoration: line-through; font-weight: 500; }
-.price-regular { font-weight: 800; font-size: 1.05rem; color: #0F172A; }
-
+.shoe-tag-light { background: var(--sg-surface); color: var(--sg-ink); }
+.shoe-tag-dark { border-color: var(--sg-primary); background: var(--sg-primary); color: #fff; }
 .shoe-oos-overlay {
   position: absolute;
   inset: 0;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(15, 23, 42, 0.55);
-  backdrop-filter: blur(2px);
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: 5px;
+  pointer-events: none;
+  background: #e2ebf068;
 }
 .shoe-oos-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  background: #972137;
-  color: #FFFFFF;
-  font-size: .78rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: .08em;
-  padding: .4rem .75rem;
-  border-radius: 999px;
+  gap: 5px;
+  padding: 5px 7px;
+  border: 1px solid #c1d0db;
+  border-radius: var(--sg-r-sm);
+  background: #f7fafc;
+  color: #425567;
+  font-size: 10px;
+  font-weight: 650;
 }
 .shoe-oos-badge svg { flex-shrink: 0; }
-.shoe-shine { display: none; }
-
-.shoe-body {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 2px 4px 4px;
-  flex: 1;
-  min-height: 0;
-}
-.shoe-brand {
-  font-size: 10px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: .12em;
-  color: #94A3B8;
-  margin-bottom: 1px;
-}
+.shoe-body { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; padding: 10px 12px; }
+.shoe-brand { color: var(--sg-muted); font-size: 10px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
 .shoe-name {
-  font-family: "Be Vietnam Pro", system-ui, sans-serif;
-  font-weight: 600;
-  color: #0F172A;
-  text-decoration: none;
-  font-size: 15px;
-  line-height: 1.35;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
   min-height: 2.7em;
-  transition: color .2s;
-}
-.shoe-name:hover { color: #D4001A; }
-.shoe-color {
-  font-size: 11px;
-  line-height: 1.3;
-  color: #64748B;
-  white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
-}
-.shoe-meta { display: flex; flex-wrap: wrap; gap: 6px; }
-.shoe-meta .sg-chip {
-  font-size: .68rem;
-  padding: .16rem .55rem;
-  border-radius: 999px;
-  background: #f9f9f9;
-  color: #000;
-  border: 1px solid var(--sg-line);
-}
-.shoe-foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; }
-.shoe-price {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 9px;
-  line-height: 1.2;
-}
-.mobile-add-btn {
-  display: none;
-  width: 100%;
-  margin-top: 10px;
-  padding: 10px 16px;
-  border: 0;
-  border-radius: 8px;
-  background: #D4001A;
-  color: #FFFFFF;
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  cursor: pointer;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.15);
-}
-.shoe-add {
-  width: 38px;
-  height: 38px;
-  border-radius: 999px;
-  border: 1px solid #0F172A;
-  background: #0F172A;
-  color: #fff;
-  font-size: 1rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all .25s ease;
+  color: var(--sg-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
   text-decoration: none;
-  cursor: pointer;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
-.shoe-add:hover { background: #fff; color: #0F172A; }
-.shoe-add-oos { background: #6b7280 !important; border-color: #6b7280 !important; }
-.shoe-add-oos:hover { background: #4b5563 !important; color: #fff !important; border-color: #4b5563 !important; }
-
-@media (max-width: 1023px) { .mobile-add-btn { display: block; } .hover-actions { display: none; } }
-@media (max-width: 768px) { .shoe-name { font-size: 14px; } .shoe-price { font-size: 1rem; } }
-@media (max-width: 576px) { .shoe-brand { font-size: 9px; } .shoe-name { font-size: 13px; } .shoe-color { font-size: 10px; } .shoe-price { font-size: 0.95rem; gap: 5px; } }
-@media (max-width: 576px) { .mobile-add-btn { padding: 10px 6px; font-size: 10px; letter-spacing: .01em; } }
+.shoe-name:hover { color: var(--sg-primary); }
+.shoe-color { overflow: hidden; color: var(--sg-muted); font-size: 11px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.shoe-card-footer { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 5px; margin-top: auto; padding-top: 4px; }
+.shoe-price { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: 3px 7px; line-height: 1.25; }
+.price-sale, .price-regular { color: var(--sg-primary); font-size: 15px; font-weight: 750; }
+.price-original { color: var(--sg-muted); font-size: 11px; text-decoration: line-through; }
+.shoe-add-to-cart {
+  display: grid;
+  flex: 0 0 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid var(--sg-primary-line);
+  border-radius: var(--sg-r);
+  background: var(--sg-primary-soft);
+  color: var(--sg-primary-hover);
+  cursor: pointer;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease;
+}
+.shoe-add-to-cart:hover, .shoe-add-to-cart:active { border-color: var(--sg-primary); background: var(--sg-primary); color: #fff; }
+@media (pointer: coarse) { .shoe-add-to-cart { flex-basis: 44px; height: 44px; } }
+@media (max-width: 609px) {
+  .shoe-body { padding: 8px; }
+  .shoe-name { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .shoe-card, .shoe-add-to-cart { transition: none; } }
 
 /* VARIANT MODAL */
 .vm-overlay {
@@ -777,64 +662,37 @@ const handleBuyNow = () => addSelection({ buyNow: true })
   padding: 16px;
 }
 @media (min-width: 600px) { .vm-overlay { align-items: center; } }
-.vm-box {
-  background: #fff;
-  border-radius: 20px 20px 0 0;
-  width: 100%;
-  max-width: 520px;
-  max-height: 92vh;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  box-shadow: 0 -8px 40px rgba(0,0,0,.18);
-}
-@media (min-width: 600px) { .vm-box { border-radius: 20px; max-height: 85vh; } }
-.vm-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px 14px; border-bottom: 1px solid #f0f0f0; flex-shrink: 0; }
-.vm-title { font-weight: 700; font-size: 1rem; color: #111; }
-.vm-close { width: 32px; height: 32px; border: none; background: #f5f5f5; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 0.85rem; color: #555; transition: background .2s; }
-.vm-close:hover { background: #e0e0e0; }
-.vm-preview { display: flex; gap: 14px; padding: 16px 20px; border-bottom: 1px solid #f0f0f0; flex-shrink: 0; }
-.vm-img { width: 80px; height: 80px; object-fit: cover; border-radius: 8px; border: 1px solid #e5e5e5; flex-shrink: 0; transition: all 0.3s; }
-.vm-pinfo { flex: 1; min-width: 0; }
-.vm-pname { font-weight: 700; font-size: 0.9rem; color: #111; line-height: 1.3; margin-bottom: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.vm-pprice { font-weight: 900; font-size: 1.1rem; color: #0A0A0A; margin-bottom: 6px; }
-.vm-pattr { font-size: 0.8rem; color: #666; }
-.vm-body { flex: 1; overflow-y: auto; }
 .vm-section { padding: 14px 20px; border-bottom: 1px solid #f5f5f5; }
 .vm-label { font-weight: 700; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: #888; margin-bottom: 10px; }
 .vm-color-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .vm-color-btn { display: flex; align-items: center; gap: 7px; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 6px 12px 6px 6px; cursor: pointer; background: #fff; transition: all 0.18s; position: relative; }
-.vm-color-btn:hover:not(:disabled) { border-color: #0F172A; }
-.vm-color-btn.active { border-color: #D4001A; border-width: 2px; background: #F8FAFC; }
+.vm-color-btn:hover:not(:disabled), .vm-color-btn.active { border-color: var(--sg-primary); background: var(--sg-primary-soft); }
 .vm-color-btn.oos { color: #aaa; background: #f7f7f7; opacity: .62; cursor: pointer; }
 .vm-color-btn.oos .vm-color-name { color: #aaa; }
 .vm-color-img { width: 32px; height: 32px; object-fit: cover; border-radius: 6px; border: 1px solid #e2e8f0; }
 .vm-color-swatch { width: 24px; height: 24px; border-radius: 50%; border: 1px solid rgba(0,0,0,.12); }
 .vm-color-name { font-size: 0.82rem; font-weight: 600; color: #0F172A; }
-.vm-color-check { display: none; width: 14px; height: 14px; flex: 0 0 14px; margin-left: 2px; color: #0F172A; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.vm-color-check { display: none; width: 14px; height: 14px; flex: 0 0 14px; margin-left: 2px; color: var(--sg-primary); fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .vm-color-btn.active .vm-color-check { display: block; }
 .vm-size-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .vm-size-btn { min-width: 52px; height: 42px; padding: 0 14px; border: 1.5px solid #e2e8f0; border-radius: 10px; background: #fff; cursor: pointer; font-weight: 700; font-size: 0.88rem; color: #0F172A; transition: all 0.18s; display: flex; align-items: center; justify-content: center; gap: 4px; }
-.vm-size-btn:hover:not(.oos) { border-color: #0F172A; }
-.vm-size-btn.active { border-color: #D4001A; border-width: 2px; background: #D4001A; color: #fff; }
+.vm-size-btn:hover:not(:disabled) { border-color: var(--sg-primary); }
+.vm-size-btn.active { border-color: var(--sg-primary); background: var(--sg-primary); color: #fff; }
 .vm-size-btn.oos { color: #CBD5E1; border-color: #F1F5F9; cursor: not-allowed; background: #F8FAFC; }
-.vm-oos-tag { font-size: 0.6rem; color: #ef4444; font-weight: 700; }
 .vm-qty-row { display: flex; align-items: center; gap: 12px; }
 .vm-qty-btn { width: 36px; height: 36px; border-radius: 50%; border: 1.5px solid #e2e8f0; background: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 1rem; color: #0F172A; transition: all 0.15s; }
-.vm-qty-btn:hover:not(:disabled) { border-color: #0F172A; background: #F8FAFC; }
+.vm-qty-btn:hover:not(:disabled) { border-color: var(--sg-primary); background: var(--sg-primary-soft); color: var(--sg-primary-hover); }
 .vm-qty-btn:disabled { color: #CBD5E1; background: #F8FAFC; cursor: not-allowed; }
 .vm-qty-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .vm-qty-val { font-size: 1.1rem; font-weight: 700; min-width: 28px; text-align: center; }
-.vm-stock-hint { font-size: 0.78rem; color: #999; }
-.vm-footer { padding: 16px 20px; border-top: 1px solid #f0f0f0; flex-shrink: 0; }
-.vm-btn-add { width: 100%; height: 50px; background: #0F172A; color: #fff; border: none; border-radius: 999px; font-weight: 700; font-size: 0.95rem; letter-spacing: 0.06em; cursor: pointer; transition: background 0.2s; }
-.vm-btn-add:hover { background: #1E293B; }
 .vm-fade-enter-active, .vm-fade-leave-active { transition: opacity 0.25s; }
 .vm-fade-enter-from, .vm-fade-leave-to { opacity: 0; }
-.vm-fade-enter-active .vm-box, .vm-fade-leave-active .vm-box,
 .vm-fade-enter-active .vm-box-quick, .vm-fade-leave-active .vm-box-quick { transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
-.vm-fade-enter-from .vm-box, .vm-fade-leave-to .vm-box,
-.vm-fade-enter-from .vm-box-quick, .vm-fade-leave-to .vm-box-quick { transform: translateY(30px) scale(0.97); }
+.vm-fade-enter-from .vm-box-quick, .vm-fade-leave-to .vm-box-quick { transform: translateY(12px); }
+@media (prefers-reduced-motion: reduce) {
+  .vm-fade-enter-active, .vm-fade-leave-active,
+  .vm-fade-enter-active .vm-box-quick, .vm-fade-leave-active .vm-box-quick { transition: none; }
+}
 
 /* Quick View Modal */
 .vm-box-quick {
@@ -868,18 +726,18 @@ const handleBuyNow = () => addSelection({ buyNow: true })
   transition: all 0.2s;
   box-shadow: 0 2px 6px rgba(0,0,0,0.06);
 }
-.vm-close-quick:hover { background: #F1F5F9; transform: rotate(90deg); }
+.vm-close-quick:hover { background: var(--sg-primary-soft); color: var(--sg-primary); }
 .vm-close-quick svg, .vm-nav svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .vm-quick-grid { display: grid; grid-template-columns: 0.98fr 1.02fr; max-height: 75vh; overflow: hidden; }
 .vm-gallery { background: #F8FAFC; padding: 14px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; border-right: 1px solid #F1F5F9; }
 .vm-main-wrap { position: relative; background: #FFFFFF; border-radius: 16px; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; max-height: 340px; flex-shrink: 0; border: 1px solid #F1F5F9; }
-.vm-main-img { width: 88%; height: 88%; object-fit: contain; }
+.vm-main-img { width: 100%; height: 100%; object-fit: cover; }
 .vm-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border-radius: 50%; border: 1px solid #e2e8f0; background: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,.08); color: #0F172A; }
 .vm-nav-prev { left: 8px; }
 .vm-nav-next { right: 8px; }
 .vm-thumbs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
 .vm-thumb { width: 54px; height: 54px; border-radius: 10px; border: 1.5px solid #e2e8f0; overflow: hidden; background: #fff; flex-shrink: 0; cursor: pointer; padding: 2px; transition: border-color 0.15s; }
-.vm-thumb.active { border-color: #D4001A; }
+.vm-thumb.active { border-color: var(--sg-primary); }
 .vm-thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; }
 .vm-details { padding: 18px 22px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; max-height: 75vh; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .vm-details > * { flex-shrink: 0; }
@@ -888,13 +746,13 @@ const handleBuyNow = () => addSelection({ buyNow: true })
 .vm-brand-line { font-size: .82rem; color: #64748B; line-height: 1.4; }
 .vm-stock-line { font-size: .82rem; color: #64748B; line-height: 1.4; }
 .vm-price-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid #F1F5F9; }
-.vm-price-now { font-weight: 800; font-size: 1.32rem; color: #D4001A; }
+.vm-price-now { font-weight: 800; font-size: 1.32rem; color: var(--sg-primary); }
 .vm-price-old { font-size: .92rem; color: #94A3B8; text-decoration: line-through; }
-.vm-discount-tag { background: #D4001A; color: #fff; font-size: .72rem; font-weight: 800; padding: 3px 8px; border-radius: 999px; }
+.vm-discount-tag { background: var(--sg-primary); color: #fff; font-size: .72rem; font-weight: 800; padding: 3px 8px; border-radius: 999px; }
 .vm-qty-box { display: inline-flex; align-items: center; border: 1.5px solid #e2e8f0; border-radius: 999px; overflow: hidden; background: #fff; }
 .vm-stock-status { font-size: .85rem; font-weight: 700; margin-left: 12px; }
 .vm-stock-status.low { color: #d97706; }
-.vm-stock-status.in { color: #0F172A; }
+.vm-stock-status.in { color: #21643e; }
 .vm-stock-status.oos { color: #ef4444; }
 .vm-stock-status.neutral { color: #64748B; }
 .vm-cart-stock-note { margin: 7px 0 0; color: #64748B; font-size: .75rem; line-height: 1.4; }
@@ -904,10 +762,10 @@ const handleBuyNow = () => addSelection({ buyNow: true })
 .vm-spinner { width: 16px; height: 16px; flex: 0 0 auto; border: 2px solid #CBD5E1; border-top-color: #0F172A; border-radius: 50%; animation: vm-spin .7s linear infinite; }
 .vm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
 .vm-btn-buy, .vm-btn-add { height: 48px; border-radius: 8px; font-weight: 700; font-size: .86rem; letter-spacing: 0.04em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
-.vm-btn-buy { border: 1.5px solid #0F172A; background: #fff; color: #0F172A; }
-.vm-btn-buy:hover:not(:disabled) { background: #0F172A; color: #fff; }
-.vm-btn-add { border: 1.5px solid #D4001A; background: #D4001A; color: #fff; box-shadow: 0 4px 14px rgba(212,0,26,0.25); }
-.vm-btn-add:hover:not(:disabled) { background: #B80017; border-color: #B80017; box-shadow: 0 8px 20px rgba(212,0,26,0.35); }
+.vm-btn-buy { border: 1px solid var(--sg-primary-line); background: #fff; color: var(--sg-primary); }
+.vm-btn-buy:hover:not(:disabled) { border-color: var(--sg-primary); background: var(--sg-primary-soft); color: var(--sg-primary-hover); }
+.vm-btn-add { border: 1.5px solid var(--sg-primary); background: var(--sg-primary); color: #fff; box-shadow: 0 4px 14px rgb(27 94 132 / 0.25); }
+.vm-btn-add:hover:not(:disabled) { background: var(--sg-primary-hover); border-color: var(--sg-primary-hover); box-shadow: 0 8px 20px rgb(27 94 132 / 0.35); }
 .vm-btn-buy:disabled, .vm-btn-add:disabled { border-color: #e2e8f0; background: #F1F5F9; color: #94A3B8; cursor: not-allowed; opacity: 1; box-shadow: none; }
 .vm-btn-buy svg, .vm-btn-add svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes vm-spin { to { transform: rotate(360deg); } }
