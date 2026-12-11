@@ -2,8 +2,8 @@
 import {
   Archive, ArrowRight, BadgeCheck, BriefcaseBusiness, CalendarDays,
   ChartNoAxesColumnIncreasing, ChevronDown, ChevronRight, Coins, CreditCard,
-  Download, Globe, House, Layers, LayoutGrid, LogOut, Package, Palette,
-  PanelLeft, PanelLeftClose, ReceiptText, RefreshCw, RotateCcw, Ruler, Search,
+  Download, Globe, House, Layers, LayoutGrid, LogOut, Menu, Package, Palette,
+  ReceiptText, RefreshCw, RotateCcw, Ruler, Search,
   ShieldCheck, Store, Tag, Ticket, Trophy, UserRound, UsersRound, Warehouse, X,
 } from '@lucide/vue'
 
@@ -29,8 +29,7 @@ const icons = {
   home: House,
   layers: Layers,
   logout: LogOut,
-  menu: PanelLeft,
-  'menu-close': PanelLeftClose,
+  menu: Menu,
   payment: CreditCard,
   people: UsersRound,
   receipt: ReceiptText,

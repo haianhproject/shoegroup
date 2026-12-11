@@ -5,6 +5,7 @@ import BrandLogo from '../../../components/BrandLogo.vue'
 import AdminIcon from './AdminIcon.vue'
 
 const props = defineProps({
+  compactNavigation: Boolean,
   navigationOpen: Boolean,
   disabled: Boolean,
   homePath: { type: String, required: true },
@@ -12,7 +13,7 @@ const props = defineProps({
   initials: { type: String, required: true },
   items: { type: Array, required: true },
 })
-const emit = defineEmits(['toggle-navigation', 'logout'])
+const emit = defineEmits(['open-navigation', 'logout'])
 const route = useRoute()
 const router = useRouter()
 
@@ -123,12 +124,12 @@ defineExpose({ focusAccount, focusNavigation })
   <header class="admin-topbar" :inert="disabled">
     <div class="admin-toolbar-start">
       <button
-        ref="navigationToggle" type="button" class="admin-toolbar-button"
-        :aria-label="navigationOpen ? 'Thu gọn menu' : 'Mở menu quản lý'"
+        v-if="compactNavigation" ref="navigationToggle" type="button" class="admin-toolbar-button"
+        aria-label="Mở menu quản lý"
         :aria-expanded="navigationOpen" aria-controls="admin-navigation"
-        @click="emit('toggle-navigation')"
+        @click="emit('open-navigation')"
       >
-        <AdminIcon :name="navigationOpen ? 'menu-close' : 'menu'" />
+        <AdminIcon name="menu" />
       </button>
       <router-link :to="homePath" class="admin-toolbar-logo" aria-label="ShoeGroup — Quản lý cửa hàng">
         <BrandLogo :size="23" inverse />

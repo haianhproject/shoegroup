@@ -285,13 +285,14 @@ onUnmounted(() => {
     <a class="admin-skip-link" href="#admin-content">Đi đến nội dung</a>
     <AdminToolbar
       ref="toolbar"
+      :compact-navigation="isMobile"
       :navigation-open="isNavOpen"
       :disabled="logoutModalOpen || (isMobile && isNavOpen)"
       :home-path="homePath"
       :display-name="getDisplayName"
       :initials="initials"
       :items="searchItems"
-      @toggle-navigation="isNavOpen = !isNavOpen"
+      @open-navigation="isNavOpen = true"
       @logout="onLogout"
     />
     <Transition name="admin-backdrop">
