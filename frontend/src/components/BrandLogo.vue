@@ -37,6 +37,10 @@ defineProps({
   vertical-align: middle;
 }
 
+.brand-logo-monochrome {
+  color: var(--sg-primary);
+}
+
 .brand-logo-inverse {
   color: #fff;
 }

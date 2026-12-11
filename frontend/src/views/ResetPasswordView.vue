@@ -37,7 +37,7 @@ const submit = async () => {
       <AuthVisual />
       <div class="fp-card sg-card auth-form">
         <router-link to="/" class="auth-logo">
-          <BrandLogo :size="38" />
+          <BrandLogo :size="38" monochrome />
         </router-link>
 
         <!-- Liên kết không có token -->

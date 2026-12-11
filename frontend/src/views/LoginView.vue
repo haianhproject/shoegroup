@@ -34,7 +34,7 @@ const submit = async () => {
       <AuthVisual />
       <div class="auth-form">
         <router-link to="/" class="auth-logo">
-          <BrandLogo :size="38" />
+          <BrandLogo :size="38" monochrome />
         </router-link>
         <h2 class="auth-title">ĐĂNG NHẬP</h2>
         <p class="auth-sub">Chào mừng bạn quay lại cửa hàng giày thể thao nam hàng đầu.</p>

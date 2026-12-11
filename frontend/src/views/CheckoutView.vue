@@ -1,7 +1,6 @@
 <!-- Mục đích: Trang thanh toán, xác nhận giỏ hàng, địa chỉ, vận chuyển và phương thức trả tiền. -->
 <script setup>
 import StoreIllustration from '../components/StoreIllustration.vue'
-import BrandLogo from '../components/BrandLogo.vue'
 import { computed, reactive, ref, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Ticket, X } from 'lucide-vue-next'
@@ -684,15 +683,10 @@ const placeOrder = async () => {
     <div v-else class="min-h-screen flex flex-col lg:flex-row">
 
       <!-- ══ CỘT TRÁI: Form thông tin thanh toán (chiếm 52% màn hình, cân đối sang trái) ══ -->
-      <div class="w-full lg:w-[52%] xl:w-[52%] bg-white flex justify-end order-2 lg:order-1 lg:border-r border-[#E5E5E5]">
+      <div class="w-full lg:w-[52%] xl:w-[52%] bg-white flex justify-end order-2 lg:order-1 lg:border-r border-[var(--sg-line)]">
         <div class="w-full max-w-[580px] px-6 sm:px-8 lg:pl-6 lg:pr-10 xl:pl-4 xl:pr-14 py-8 lg:py-10">
 
-          <!-- Header thương hiệu -->
-          <div class="flex items-center pb-6 mb-6 border-b border-[#F0F0F0]">
-            <router-link to="/" class="inline-flex items-center gap-2 no-underline" aria-label="Trang chủ ShoeGroup">
-              <BrandLogo :size="33" />
-            </router-link>
-          </div>
+          <h1 class="mb-6 border-b border-[var(--sg-line)] pb-4 text-2xl font-bold text-[var(--sg-ink)]">Thanh toán</h1>
 
           <!-- ── 1. LIÊN HỆ ── -->
           <div class="mb-7">
@@ -706,7 +700,7 @@ const placeOrder = async () => {
                 v-model="form.email"
                 type="email"
                 placeholder="Email"
-                class="w-full border border-[#D9D9D9] rounded-lg px-3.5 py-3 text-sm outline-none focus:border-[#0E0E0E] transition-colors pr-10 bg-white"
+                class="w-full border border-[var(--sg-line)] rounded-lg px-3.5 py-3 text-sm outline-none focus:border-store-primary transition-colors pr-10 bg-white"
                 :class="{ 'border-red-400': formErrors.email }"
                 @blur="validateForm"
               />
@@ -749,10 +743,10 @@ const placeOrder = async () => {
                 tabindex="0"
                 @keydown.enter.prevent="selectedAddressId = a.id"
                 @keydown.space.prevent="selectedAddressId = a.id"
-                class="flex items-start gap-3 border rounded-xl p-3.5 transition-all cursor-pointer bg-white"
+                class="flex items-start gap-3 border rounded-xl p-3.5 transition-all cursor-pointer"
                 :class="selectedAddressId === a.id
                   ? 'border-store-primary bg-store-primary-soft shadow-xs'
-                  : 'border-[#E5E5E5] hover:border-[#B0B0B0]'"
+                  : 'bg-white border-[var(--sg-line)] hover:border-store-primary-line'"
               >
                 <!-- Radio chọn địa chỉ -->
                 <span
@@ -764,7 +758,7 @@ const placeOrder = async () => {
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center flex-wrap gap-x-2 gap-y-0.5">
                     <span class="text-sm font-semibold text-[#0E0E0E]">{{ a.recipient || a.fullName }} · {{ a.phone }}</span>
-                    <span v-if="a.isDefault" class="text-[10px] font-bold text-white bg-[#0E0E0E] px-1.5 py-0.5 rounded leading-none">Mặc định</span>
+                    <span v-if="a.isDefault" class="text-[10px] font-bold text-store-primary-hover bg-white border border-store-primary-line px-1.5 py-0.5 rounded leading-none">Mặc định</span>
                   </div>
                   <div class="text-xs text-[#737373] mt-1 leading-relaxed">{{ formatAddress(a) }}</div>
                 </div>
@@ -893,20 +887,20 @@ const placeOrder = async () => {
         </div>
       </div>
 
-      <!-- ══ CỘT PHẢI: Tóm tắt đơn hàng (chiếm 48% màn hình, nền xám #FAFAFA, sticky) ══ -->
-      <div class="w-full lg:w-[48%] xl:w-[48%] bg-[#FAFAFA] flex justify-start order-1 lg:order-2 flex-shrink-0">
+      <!-- Tóm tắt đơn hàng -->
+      <div class="w-full lg:w-[48%] xl:w-[48%] bg-[var(--sg-soft)] flex justify-start order-1 lg:order-2 flex-shrink-0">
         <div class="checkout-sidebar w-full max-w-[480px] px-6 sm:px-8 lg:pl-10 lg:pr-6 xl:pl-14 xl:pr-8 py-8 lg:py-10 lg:sticky lg:top-0 lg:max-h-screen lg:overflow-y-auto">
 
           <!-- Danh sách sản phẩm -->
           <div class="space-y-4 mb-5">
             <div v-for="item in cartItems" :key="item.id_product_detail" class="flex items-center gap-3">
-              <div class="relative flex-shrink-0 w-16 h-16 rounded-xl border border-[#E5E5E5] bg-white p-1 flex items-center justify-center shadow-xs">
+              <div class="relative flex-shrink-0 w-16 h-16 rounded-xl border border-[var(--sg-line)] bg-white p-1 flex items-center justify-center">
                 <img
                   :src="item.color?.image || item.product?.image_url || '/placeholder.png'"
                   :alt="item.product?.product_name || 'Product'"
                   class="w-full h-full object-contain"
                 />
-                <span class="absolute -top-2 -right-2 min-w-[20px] h-5 px-1 bg-[#0E0E0E] text-white text-[11px] font-bold rounded-full flex items-center justify-center ring-2 ring-white shadow-xs">
+                <span class="absolute -top-2 -right-2 min-w-[20px] h-5 px-1 bg-store-primary text-white text-[11px] font-bold rounded-full flex items-center justify-center ring-2 ring-white">
                   {{ item.quantity }}
                 </span>
               </div>
@@ -921,19 +915,19 @@ const placeOrder = async () => {
           </div>
 
           <!-- Mã giảm giá -->
-          <div class="border-t border-[#E5E5E5] pt-4 mb-4">
+          <div class="border-t border-[var(--sg-line)] pt-4 mb-4">
             <div class="flex gap-2 mb-2">
               <input
                 v-model="couponCode"
                 type="text"
                 placeholder="Nhập mã giảm giá"
                 aria-label="Mã giảm giá"
-                class="min-w-0 flex-1 border border-[#D9D9D9] rounded-lg px-3.5 py-2.5 text-sm outline-none focus:border-[#0E0E0E] transition-colors bg-white"
+                class="min-w-0 flex-1 border border-[var(--sg-line)] rounded-lg px-3.5 py-2.5 text-sm outline-none focus:border-store-primary transition-colors bg-white"
                 @keyup.enter="applyCoupon"
               />
               <button
                 type="button"
-                class="px-4 text-xs font-semibold rounded-lg border border-[#D9D9D9] text-[#737373] hover:border-[#0E0E0E] hover:text-[#0E0E0E] transition-colors bg-white cursor-pointer whitespace-nowrap disabled:opacity-50"
+                class="px-4 text-xs font-semibold rounded-lg border border-[var(--sg-line)] text-store-primary hover:border-store-primary-line hover:bg-store-primary-soft transition-colors bg-white cursor-pointer whitespace-nowrap disabled:opacity-50"
                 :disabled="couponsLoading"
                 @click="applyCoupon"
               >
