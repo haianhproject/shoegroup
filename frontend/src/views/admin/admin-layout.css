@@ -1,6 +1,6 @@
 /* Khung quản trị và thanh điều hướng. */
 .admin-shell {
-  --admin-sidebar-width: clamp(228px, 18vw, 260px);
+  --admin-sidebar-width: clamp(260px, 19.5vw, 284px);
   --admin-topbar-height: 64px;
   --admin-gutter: clamp(16px, 1.9vw, 28px);
   position: fixed;
