@@ -81,7 +81,7 @@ onMounted(() => {
       <div class="suc-card">
         <div class="suc-card-header">
           <div class="flex items-center gap-2">
-            <svg class="w-5 h-5 text-[#D4001A]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="w-5 h-5 text-store-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="m7.5 4.27 9 5.15" />
               <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
               <path d="m3.3 7 8.7 5 8.7-5" />
@@ -101,7 +101,7 @@ onMounted(() => {
           </div>
           <div class="info-item">
             <span class="label">Tổng thanh toán</span>
-            <span class="val font-bold text-[#D4001A] text-lg">{{ formatCurrency(order.total) }}</span>
+            <span class="val font-bold text-store-primary text-lg">{{ formatCurrency(order.total) }}</span>
           </div>
           <div class="info-item">
             <span class="label">Hình thức giao hàng</span>
@@ -138,8 +138,8 @@ onMounted(() => {
         <div class="sec-head">
           <div>
             <div class="flex items-center gap-2 mb-1.5">
-              <span class="w-6 h-0.5 bg-[#D4001A]"></span>
-              <span class="text-xs font-bold uppercase tracking-wider text-[#D4001A]">DÀNH CHO BẠN</span>
+              <span class="w-6 h-0.5 bg-store-primary"></span>
+              <span class="text-xs font-bold uppercase tracking-wider text-store-primary">DÀNH CHO BẠN</span>
             </div>
             <h2 class="sec-title">Có thể bạn cũng thích</h2>
             <p class="text-sm text-slate-500 mt-1 mb-0">Khám phá thêm các mẫu sneaker ấn tượng đang được săn đón.</p>

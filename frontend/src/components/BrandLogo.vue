@@ -6,13 +6,14 @@ defineProps({
   size: { type: [Number, String], default: 32 },
   inverse: { type: Boolean, default: false },
   tagline: { type: Boolean, default: false },
+  monochrome: { type: Boolean, default: false },
 })
 </script>
 
 <template>
   <span
     class="brand-logo"
-    :class="{ 'brand-logo-inverse': inverse }"
+    :class="{ 'brand-logo-inverse': inverse, 'brand-logo-monochrome': monochrome }"
     :style="{ '--brand-logo-height': Number(size) + 'px' }"
     role="img"
     aria-label="ShoeGroup"
@@ -51,6 +52,10 @@ defineProps({
   width: 100%;
   height: auto;
   color: inherit;
+}
+
+.brand-logo-monochrome .brand-logo-art :deep(path[fill]) {
+  fill: currentColor;
 }
 
 .brand-logo-tagline {

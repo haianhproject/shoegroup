@@ -547,220 +547,122 @@ const handleBuyNow = () => addSelection({ buyNow: true })
   flex-direction: column;
   height: 100%;
   min-width: 0;
-  background: #FFFFFF;
-  border: 1px solid rgba(226, 232, 240, 0.8);
-  border-radius: 20px;
-  padding: 10px;
-  overflow: visible;
-  transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  padding: 8px;
+  border: 1px solid var(--sg-line);
+  border-radius: var(--sg-r-lg);
+  background: var(--sg-surface);
+  transition: border-color .18s ease, box-shadow .18s ease;
 }
-.shoe-card:hover {
-  transform: translateY(-5px);
-  border-color: rgba(203, 213, 225, 0.9);
-  box-shadow: 0 16px 36px -10px rgba(15, 23, 42, 0.12);
-}
-.shoe-card-oos { opacity: 0.75; }
-
+.shoe-card:focus-within, .shoe-card:hover { border-color: var(--sg-primary-line); box-shadow: var(--sg-shadow-sm); }
 .shoe-media {
   position: relative;
-  display: block;
-  aspect-ratio: 1 / 1;
-  margin-bottom: 12px;
-  background: #F8FAFC;
+  aspect-ratio: 1.24;
+  margin-bottom: 9px;
   overflow: hidden;
-  border-radius: 14px;
-  border: 0;
-  padding: 0;
+  border-radius: var(--sg-r);
+  background: #f3f6f8;
 }
 .shoe-image-link { position: absolute; inset: 0; display: block; }
-.shoe-media img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.shoe-card:hover .shoe-media img { transform: scale(1.08); }
-
+.shoe-media img { width: 100%; height: 100%; object-fit: contain; transition: transform .3s ease; }
+.shoe-card:hover .shoe-media img { transform: scale(1.025); }
 .shoe-tag {
   position: absolute;
-  top: 10px;
-  left: 10px;
+  inset: 7px auto auto 7px;
   z-index: 2;
-  font-size: 10px;
-  font-weight: 800;
+  max-width: calc(100% - 14px);
+  overflow: hidden;
+  padding: 4px 6px;
+  border: 1px solid var(--sg-line);
+  border-radius: var(--sg-r-xs);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-overflow: ellipsis;
   text-transform: uppercase;
-  letter-spacing: .06em;
-  padding: 4px 10px;
-  border-radius: 8px;
-  line-height: 1.2;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  white-space: nowrap;
 }
-.shoe-tag-light { background: #FFFFFF; color: #0F172A; }
-.shoe-tag-dark { background: #0F172A; color: #FFFFFF; }
-.shoe-tag-sale { background: #D4001A; color: #FFFFFF; }
-
+.shoe-tag-light { background: var(--sg-surface); color: var(--sg-ink); }
+.shoe-tag-dark { border-color: var(--sg-primary); background: var(--sg-primary); color: #fff; }
 .hover-actions {
   position: absolute;
-  inset: 0;
-  opacity: 0;
-  pointer-events: none;
-  visibility: hidden;
-  transition: opacity 0.22s ease;
+  inset: auto 6px 6px;
   z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .16s ease;
 }
-.shoe-card:hover .hover-actions, .shoe-card:focus-within .hover-actions { opacity: 1; visibility: visible; }
-
-.hover-add-btn {
-  position: absolute;
-  bottom: 8px;
-  left: 8px;
-  right: 8px;
-  transform: translateY(20px);
-  pointer-events: auto;
-  background: #D4001A;
-  color: #FFFFFF;
-  border: 0;
-  padding: 11px 16px;
+.shoe-card:hover .hover-actions, .shoe-card:focus-within .hover-actions { pointer-events: auto; opacity: 1; }
+.hover-add-btn, .mobile-add-btn {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid var(--sg-primary-line);
+  border-radius: var(--sg-r-sm);
+  background: var(--sg-primary);
+  color: #fff;
   font-size: 12px;
-  font-weight: 700;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-  border-radius: 8px;
+  font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25);
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease;
 }
-.shoe-card:hover .hover-add-btn, .shoe-card:focus-within .hover-add-btn { transform: translateY(0); }
-.hover-add-btn:hover { background: #B80017; }
-
-.price-sale { font-weight: 800; font-size: 1.05rem; color: #D4001A; }
-.price-original { font-size: .78rem; color: #94A3B8; text-decoration: line-through; font-weight: 500; }
-.price-regular { font-weight: 800; font-size: 1.05rem; color: #0F172A; }
-
+.hover-add-btn:hover, .mobile-add-btn:hover { background: var(--sg-primary-hover); }
+.hover-add-btn:focus-visible { outline-offset: -4px; outline-color: #c4e5f6; }
 .shoe-oos-overlay {
   position: absolute;
   inset: 0;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(15, 23, 42, 0.55);
-  backdrop-filter: blur(2px);
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: 5px;
+  pointer-events: none;
+  background: #e2ebf068;
 }
 .shoe-oos-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  background: #972137;
-  color: #FFFFFF;
-  font-size: .78rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: .08em;
-  padding: .4rem .75rem;
-  border-radius: 999px;
+  gap: 5px;
+  padding: 5px 7px;
+  border: 1px solid #c1d0db;
+  border-radius: var(--sg-r-sm);
+  background: #f7fafc;
+  color: #425567;
+  font-size: 10px;
+  font-weight: 650;
 }
 .shoe-oos-badge svg { flex-shrink: 0; }
 .shoe-shine { display: none; }
 
-.shoe-body {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 2px 4px 4px;
-  flex: 1;
-  min-height: 0;
-}
-.shoe-brand {
-  font-size: 10px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: .12em;
-  color: #94A3B8;
-  margin-bottom: 1px;
-}
+.shoe-body { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; padding: 0 3px 4px; }
+.shoe-brand { color: var(--sg-muted); font-size: 10px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
 .shoe-name {
-  font-family: "Be Vietnam Pro", system-ui, sans-serif;
-  font-weight: 600;
-  color: #0F172A;
-  text-decoration: none;
-  font-size: 15px;
-  line-height: 1.35;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
   min-height: 2.7em;
-  transition: color .2s;
-}
-.shoe-name:hover { color: #D4001A; }
-.shoe-color {
-  font-size: 11px;
-  line-height: 1.3;
-  color: #64748B;
-  white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
-}
-.shoe-meta { display: flex; flex-wrap: wrap; gap: 6px; }
-.shoe-meta .sg-chip {
-  font-size: .68rem;
-  padding: .16rem .55rem;
-  border-radius: 999px;
-  background: #f9f9f9;
-  color: #000;
-  border: 1px solid var(--sg-line);
-}
-.shoe-foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; }
-.shoe-price {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 9px;
-  line-height: 1.2;
-}
-.mobile-add-btn {
-  display: none;
-  width: 100%;
-  margin-top: 10px;
-  padding: 10px 16px;
-  border: 0;
-  border-radius: 8px;
-  background: #D4001A;
-  color: #FFFFFF;
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  cursor: pointer;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.15);
-}
-.shoe-add {
-  width: 38px;
-  height: 38px;
-  border-radius: 999px;
-  border: 1px solid #0F172A;
-  background: #0F172A;
-  color: #fff;
-  font-size: 1rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all .25s ease;
+  color: var(--sg-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
   text-decoration: none;
-  cursor: pointer;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
-.shoe-add:hover { background: #fff; color: #0F172A; }
-.shoe-add-oos { background: #6b7280 !important; border-color: #6b7280 !important; }
-.shoe-add-oos:hover { background: #4b5563 !important; color: #fff !important; border-color: #4b5563 !important; }
-
-@media (max-width: 1023px) { .mobile-add-btn { display: block; } .hover-actions { display: none; } }
-@media (max-width: 768px) { .shoe-name { font-size: 14px; } .shoe-price { font-size: 1rem; } }
-@media (max-width: 576px) { .shoe-brand { font-size: 9px; } .shoe-name { font-size: 13px; } .shoe-color { font-size: 10px; } .shoe-price { font-size: 0.95rem; gap: 5px; } }
-@media (max-width: 576px) { .mobile-add-btn { padding: 10px 6px; font-size: 10px; letter-spacing: .01em; } }
+.shoe-name:hover { color: var(--sg-primary); }
+.shoe-color { overflow: hidden; color: var(--sg-muted); font-size: 11px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.shoe-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 7px; margin-top: auto; padding-top: 5px; line-height: 1.25; }
+.price-sale, .price-regular { color: var(--sg-primary); font-size: 15px; font-weight: 750; }
+.price-original { color: var(--sg-muted); font-size: 11px; text-decoration: line-through; }
+.mobile-add-btn { display: none; margin-top: 5px; background: var(--sg-primary-soft); color: var(--sg-primary-hover); }
+.mobile-add-btn:hover { color: #fff; }
+@media (hover: none), (pointer: coarse), (max-width: 899px) {
+  .mobile-add-btn { display: block; }
+  .hover-actions { display: none; }
+}
+@media (max-width: 609px) {
+  .shoe-card { padding: 6px; }
+  .shoe-body { padding-inline: 2px; }
+  .shoe-name { font-size: 13px; }
+  .mobile-add-btn { min-height: 36px; padding-inline: 3px; font-size: 11px; }
+}
 
 /* VARIANT MODAL */
 .vm-overlay {
@@ -805,7 +707,7 @@ const handleBuyNow = () => addSelection({ buyNow: true })
 .vm-color-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .vm-color-btn { display: flex; align-items: center; gap: 7px; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 6px 12px 6px 6px; cursor: pointer; background: #fff; transition: all 0.18s; position: relative; }
 .vm-color-btn:hover:not(:disabled) { border-color: #0F172A; }
-.vm-color-btn.active { border-color: #D4001A; border-width: 2px; background: #F8FAFC; }
+.vm-color-btn.active { border-color: var(--sg-primary); border-width: 2px; background: #F8FAFC; }
 .vm-color-btn.oos { color: #aaa; background: #f7f7f7; opacity: .62; cursor: pointer; }
 .vm-color-btn.oos .vm-color-name { color: #aaa; }
 .vm-color-img { width: 32px; height: 32px; object-fit: cover; border-radius: 6px; border: 1px solid #e2e8f0; }
@@ -816,7 +718,7 @@ const handleBuyNow = () => addSelection({ buyNow: true })
 .vm-size-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .vm-size-btn { min-width: 52px; height: 42px; padding: 0 14px; border: 1.5px solid #e2e8f0; border-radius: 10px; background: #fff; cursor: pointer; font-weight: 700; font-size: 0.88rem; color: #0F172A; transition: all 0.18s; display: flex; align-items: center; justify-content: center; gap: 4px; }
 .vm-size-btn:hover:not(.oos) { border-color: #0F172A; }
-.vm-size-btn.active { border-color: #D4001A; border-width: 2px; background: #D4001A; color: #fff; }
+.vm-size-btn.active { border-color: var(--sg-primary); border-width: 2px; background: var(--sg-primary); color: #fff; }
 .vm-size-btn.oos { color: #CBD5E1; border-color: #F1F5F9; cursor: not-allowed; background: #F8FAFC; }
 .vm-oos-tag { font-size: 0.6rem; color: #ef4444; font-weight: 700; }
 .vm-qty-row { display: flex; align-items: center; gap: 12px; }
@@ -879,7 +781,7 @@ const handleBuyNow = () => addSelection({ buyNow: true })
 .vm-nav-next { right: 8px; }
 .vm-thumbs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
 .vm-thumb { width: 54px; height: 54px; border-radius: 10px; border: 1.5px solid #e2e8f0; overflow: hidden; background: #fff; flex-shrink: 0; cursor: pointer; padding: 2px; transition: border-color 0.15s; }
-.vm-thumb.active { border-color: #D4001A; }
+.vm-thumb.active { border-color: var(--sg-primary); }
 .vm-thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; }
 .vm-details { padding: 18px 22px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; max-height: 75vh; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .vm-details > * { flex-shrink: 0; }
@@ -888,9 +790,9 @@ const handleBuyNow = () => addSelection({ buyNow: true })
 .vm-brand-line { font-size: .82rem; color: #64748B; line-height: 1.4; }
 .vm-stock-line { font-size: .82rem; color: #64748B; line-height: 1.4; }
 .vm-price-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid #F1F5F9; }
-.vm-price-now { font-weight: 800; font-size: 1.32rem; color: #D4001A; }
+.vm-price-now { font-weight: 800; font-size: 1.32rem; color: var(--sg-primary); }
 .vm-price-old { font-size: .92rem; color: #94A3B8; text-decoration: line-through; }
-.vm-discount-tag { background: #D4001A; color: #fff; font-size: .72rem; font-weight: 800; padding: 3px 8px; border-radius: 999px; }
+.vm-discount-tag { background: var(--sg-primary); color: #fff; font-size: .72rem; font-weight: 800; padding: 3px 8px; border-radius: 999px; }
 .vm-qty-box { display: inline-flex; align-items: center; border: 1.5px solid #e2e8f0; border-radius: 999px; overflow: hidden; background: #fff; }
 .vm-stock-status { font-size: .85rem; font-weight: 700; margin-left: 12px; }
 .vm-stock-status.low { color: #d97706; }
@@ -906,8 +808,8 @@ const handleBuyNow = () => addSelection({ buyNow: true })
 .vm-btn-buy, .vm-btn-add { height: 48px; border-radius: 8px; font-weight: 700; font-size: .86rem; letter-spacing: 0.04em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
 .vm-btn-buy { border: 1.5px solid #0F172A; background: #fff; color: #0F172A; }
 .vm-btn-buy:hover:not(:disabled) { background: #0F172A; color: #fff; }
-.vm-btn-add { border: 1.5px solid #D4001A; background: #D4001A; color: #fff; box-shadow: 0 4px 14px rgba(212,0,26,0.25); }
-.vm-btn-add:hover:not(:disabled) { background: #B80017; border-color: #B80017; box-shadow: 0 8px 20px rgba(212,0,26,0.35); }
+.vm-btn-add { border: 1.5px solid var(--sg-primary); background: var(--sg-primary); color: #fff; box-shadow: 0 4px 14px rgb(27 94 132 / 0.25); }
+.vm-btn-add:hover:not(:disabled) { background: var(--sg-primary-hover); border-color: var(--sg-primary-hover); box-shadow: 0 8px 20px rgb(27 94 132 / 0.35); }
 .vm-btn-buy:disabled, .vm-btn-add:disabled { border-color: #e2e8f0; background: #F1F5F9; color: #94A3B8; cursor: not-allowed; opacity: 1; box-shadow: none; }
 .vm-btn-buy svg, .vm-btn-add svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes vm-spin { to { transform: rotate(360deg); } }

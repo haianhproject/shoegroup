@@ -127,8 +127,8 @@ const handleSubmit = async () => {
         <div class="lg:col-span-7">
           <div class="contact-form">
             <div class="flex items-center gap-2 mb-2">
-              <span class="w-6 h-0.5 bg-[#D4001A]"></span>
-              <span class="text-xs font-bold uppercase tracking-wider text-[#D4001A]">GỬI PHẢN HỒI</span>
+              <span class="w-6 h-0.5 bg-store-primary"></span>
+              <span class="text-xs font-bold uppercase tracking-wider text-store-primary">GỬI PHẢN HỒI</span>
             </div>
             <h3 class="form-title mb-2">GỬI TIN NHẮN CHO CHÚNG TÔI</h3>
             <p class="text-sm text-slate-500 mb-6">Bạn có câu hỏi về sản phẩm, kích cỡ hay chính sách đổi trả? Hãy để lại lời nhắn, chúng tôi sẽ hỗ trợ nhanh chóng.</p>
@@ -287,7 +287,7 @@ const handleSubmit = async () => {
   height: 50px;
   border-radius: 14px;
   background: #FEE2E2;
-  color: #D4001A;
+  color: var(--sg-primary);
   display: flex;
   align-items: center;
   justify-content: center;

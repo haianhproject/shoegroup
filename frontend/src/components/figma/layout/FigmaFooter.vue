@@ -10,6 +10,7 @@ const columns = [
   {
     title: 'Sản phẩm',
     links: [
+      { label: 'Tất cả sản phẩm', path: '/products' },
       { label: 'Giày chạy bộ', query: { filter: 'running' } },
       { label: 'Giày bóng rổ', query: { filter: 'basketball' } },
       { label: 'Giày training', query: { filter: 'training' } },
@@ -54,7 +55,7 @@ const go = (link) => {
           class="store-wordmark store-footer-brand"
           @click="router.push('/')"
         >
-          <BrandLogo :size="39" inverse tagline />
+          <BrandLogo :size="27" monochrome />
         </button>
         <p>ĐÔI GIÀY CỦA BẠN.<br /><span>CÂU CHUYỆN CỦA BẠN.</span></p>
         <button
@@ -101,13 +102,6 @@ const go = (link) => {
         <div class="footer-payments">
           <span>THANH TOÁN</span><span>VietQR</span><span>COD</span>
         </div>
-        <div class="footer-socials">
-          <a href="https://zalo.me/0375990871" target="_blank" rel="noopener noreferrer">Zalo</a>
-          <router-link to="/contact">Liên hệ</router-link>
-        </div>
-      </div>
-      <div class="store-footer-large-type" aria-hidden="true">
-        SHOEGROUP<span>®</span>
       </div>
     </div>
   </footer>

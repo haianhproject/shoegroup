@@ -72,8 +72,8 @@ onMounted(() => {
 
         <div class="lg:col-span-6">
           <div class="flex items-center gap-2 mb-2">
-            <span class="w-6 h-0.5 bg-[#D4001A]"></span>
-            <span class="text-xs font-bold uppercase tracking-wider text-[#D4001A]">CÔNG NGHỆ TIÊN PHONG</span>
+            <span class="w-6 h-0.5 bg-store-primary"></span>
+            <span class="text-xs font-bold uppercase tracking-wider text-store-primary">CÔNG NGHỆ TIÊN PHONG</span>
           </div>
           <h2 class="section-title mb-4">CÔNG NGHỆ ĐỘC QUYỀN<br>VƯƠN TẦM THẾ GIỚI</h2>
           <p class="text-slate-600 mb-6 leading-relaxed">
@@ -125,7 +125,7 @@ onMounted(() => {
     <section class="bg-slate-50 py-16 border-y border-slate-200">
       <div class="max-w-[1200px] mx-auto px-4">
         <div class="text-center max-w-2xl mx-auto mb-12">
-          <span class="text-xs font-bold tracking-widest text-[#D4001A] uppercase">GIÁ TRỊ CỐT LÕI</span>
+          <span class="text-xs font-bold tracking-widest text-store-primary uppercase">GIÁ TRỊ CỐT LÕI</span>
           <h2 class="font-serif font-bold text-3xl text-slate-900 mt-2">TRIẾT LÝ SÁNG TẠO</h2>
         </div>
 
@@ -247,10 +247,10 @@ onMounted(() => {
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
 }
 .btn-about-cta:hover {
-  background: #D4001A;
+  background: var(--sg-primary);
   color: #FFFFFF;
   transform: translateY(-2px);
-  box-shadow: 0 15px 30px -5px rgba(212, 0, 26, 0.4);
+  box-shadow: 0 15px 30px -5px rgb(27 94 132 / 0.4);
 }
 
 /* Stats */
@@ -279,7 +279,7 @@ onMounted(() => {
   letter-spacing: -0.03em;
 }
 .stat-card:hover .stat-num {
-  color: #D4001A;
+  color: var(--sg-primary);
 }
 .stat-text {
   font-weight: 600;
@@ -345,7 +345,7 @@ onMounted(() => {
   height: 36px;
   border-radius: 10px;
   background: #FEE2E2;
-  color: #D4001A;
+  color: var(--sg-primary);
   display: flex;
   align-items: center;
   justify-content: center;

@@ -1,6 +1,7 @@
 /* Mục đích: CSS toàn cục, font chữ, Tailwind theme và kiểu giao diện dùng chung toàn website ShoeGroup. */
 @import "tailwindcss";
 @import "./storefront.css";
+@import "./storefront-chrome.css";
 
 @theme inline {
   --font-display: "Barlow Condensed", "Be Vietnam Pro", sans-serif;
@@ -11,6 +12,10 @@
   --color-muted: #E2E8F0;
   --color-muted-foreground: #64748B;
   --color-border: #E2E8F0;
+  --color-store-primary: var(--sg-primary);
+  --color-store-primary-hover: var(--sg-primary-hover);
+  --color-store-primary-soft: var(--sg-primary-soft);
+  --color-store-primary-line: var(--sg-primary-line);
   --radius: 8px;
 }
 
@@ -22,7 +27,7 @@
 :root {
   --sg-display: "Barlow Condensed", "Be Vietnam Pro", sans-serif;
   --sg-body: "Be Vietnam Pro", system-ui, sans-serif;
-  --sg-header-height: 104px;
+  --sg-header-height: 68px;
   /* Neutral Palette */
   --sg-ink:          #0F172A; /* Deep slate / charcoal */
   --sg-ink-2:        #1E293B;
@@ -34,27 +39,18 @@
   --sg-soft:         #F8FAFC;
   --sg-soft-hover:   #F1F5F9;
 
-  /* Sport Sneaker Accent (Fiery Red / Crimson) */
-  --sg-navy:         #0F172A;
-  --sg-blue:         #0F172A;
-  --sg-blue-700:     #020617;
-  --sg-red:          #D4001A;
-  --sg-red-hover:    #B80017;
-  --sg-red-light:    #FEF2F2;
-  --sg-orange:       #D4001A;
-  --sg-orange-600:   #B80017;
-
-  /* Modern Gradients & Highlights */
-  --sg-grad-primary: #0F172A;
-  --sg-grad-warm:    #D4001A;
-  --sg-grad-hero:    #FFFFFF;
-  --sg-accent-glow:  rgba(212, 0, 26, 0.15);
+  /* Màu thương hiệu khu mua sắm và màu lỗi. */
+  --sg-primary:       #1b5e84;
+  --sg-primary-hover: #134767;
+  --sg-primary-soft:  #eaf4f9;
+  --sg-primary-line:  #bed5e2;
+  --sg-danger:        #a42d44;
 
   /* Radii */
   --sg-r-xs: 4px;
   --sg-r-sm: 6px;
-  --sg-r:    10px;
-  --sg-r-lg: 16px;
+  --sg-r:    8px;
+  --sg-r-lg: 12px;
   --sg-r-xl: 24px;
   --sg-r-full: 9999px;
 
@@ -132,7 +128,7 @@ p, span, li, td, th, label, input, select, textarea, button {
   font-family: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
 }
 
-.form-required { color: var(--sg-red) !important; font-weight: 700; }
+.form-required { color: var(--sg-danger) !important; font-weight: 700; }
 
 /* Utilities */
 .cursor-pointer { cursor: pointer; }
@@ -141,7 +137,7 @@ p, span, li, td, th, label, input, select, textarea, button {
 .tracking-tight { letter-spacing: -0.03em; }
 .transition-all { transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
 .text-sg-blue { color: var(--sg-ink) !important; }
-.text-sg-orange { color: var(--sg-red) !important; }
+.text-sg-orange { color: var(--sg-primary) !important; }
 
 /* Modern Button System */
 .btn-sg {
@@ -174,9 +170,9 @@ p, span, li, td, th, label, input, select, textarea, button {
 }
 
 .btn-sg-warm {
-  background: var(--sg-red);
+  background: var(--sg-primary);
   color: #FFFFFF;
-  border: 1px solid var(--sg-red);
+  border: 1px solid var(--sg-primary);
   font-weight: 700;
   border-radius: var(--sg-r-full);
   padding: 13px 28px;
@@ -188,14 +184,14 @@ p, span, li, td, th, label, input, select, textarea, button {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  box-shadow: 0 4px 14px rgba(212, 0, 26, 0.25);
+  box-shadow: 0 4px 14px rgb(27 94 132 / 0.25);
   cursor: pointer;
 }
 .btn-sg-warm:hover {
-  background: var(--sg-red-hover);
-  border-color: var(--sg-red-hover);
+  background: var(--sg-primary-hover);
+  border-color: var(--sg-primary-hover);
   transform: translateY(-2px);
-  box-shadow: 0 8px 22px rgba(212, 0, 26, 0.35);
+  box-shadow: 0 8px 22px rgb(27 94 132 / 0.35);
   color: #FFFFFF;
 }
 .btn-sg-warm:active {
@@ -270,7 +266,7 @@ p, span, li, td, th, label, input, select, textarea, button {
 .sg-title-bar {
   width: 48px;
   height: 3px;
-  background: var(--sg-red);
+  background: var(--sg-primary);
   border-radius: 999px;
   margin-bottom: 12px;
 }
@@ -291,7 +287,7 @@ p, span, li, td, th, label, input, select, textarea, button {
   border: 1px solid var(--sg-line);
 }
 .sg-chip-blue { background: var(--sg-soft); color: var(--sg-ink); }
-.sg-chip-warm { background: var(--sg-red-light); color: var(--sg-red); border-color: rgba(212, 0, 26, 0.15); }
+.sg-chip-warm { background: var(--sg-primary-soft); color: var(--sg-primary); border-color: rgb(27 94 132 / 0.15); }
 .sg-chip-lime { background: #F0FDF4; color: #16A34A; border-color: #DCFCE7; }
 
 /* Modern Input Fields */

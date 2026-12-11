@@ -318,8 +318,8 @@ const addSuggestedToCart = async (p) => {
 .drawer-footer { border-top: 1px solid #E5E5E5; padding: 20px 24px; background: #fff; flex-shrink: 0; }
 .footer-row { display: flex; justify-content: space-between; font-size: .875rem; color: #0E0E0E; margin-bottom: 6px; }
 .footer-shipping { color: #737373; margin-bottom: 16px; }
-.btn-checkout { width: 100%; background: #D4001A; color: #fff; border: 1px solid #D4001A; border-radius: 8px; padding: 14px 18px; font-weight: 800; font-size: .88rem; letter-spacing: .02em; cursor: pointer; margin-top: 10px; box-shadow: 0 4px 14px rgba(212, 0, 26, 0.25); transition: all .2s; }
-.btn-checkout:hover:not(:disabled) { background: #B80017; border-color: #B80017; transform: translateY(-1px); box-shadow: 0 8px 20px rgba(212, 0, 26, 0.35); }
+.btn-checkout { width: 100%; background: var(--sg-primary); color: #fff; border: 1px solid var(--sg-primary); border-radius: 8px; padding: 14px 18px; font-weight: 800; font-size: .88rem; letter-spacing: .02em; cursor: pointer; margin-top: 10px; box-shadow: 0 4px 14px rgb(27 94 132 / 0.25); transition: all .2s; }
+.btn-checkout:hover:not(:disabled) { background: var(--sg-primary-hover); border-color: var(--sg-primary-hover); transform: translateY(-1px); box-shadow: 0 8px 20px rgb(27 94 132 / 0.35); }
 .btn-checkout:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
 .footer-hint { text-align: center; font-size: .6875rem; color: #737373; margin: 12px 0 0; }
 

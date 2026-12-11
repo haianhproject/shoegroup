@@ -1599,13 +1599,32 @@ test('fixed customer navbar has a matching content offset and one global chat wi
   const navbar = fs.readFileSync(path.join(root, 'src/components/figma/layout/FigmaNavbar.vue'), 'utf8');
   const home = fs.readFileSync(path.join(root, 'src/views/HomeDisplay.vue'), 'utf8');
   const storefrontCss = fs.readFileSync(path.join(root, 'src/assets/storefront.css'), 'utf8');
+  const chromeCss = fs.readFileSync(path.join(root, 'src/assets/storefront-chrome.css'), 'utf8');
   const mainCss = fs.readFileSync(path.join(root, 'src/assets/main.css'), 'utf8');
   assert.match(navbar, /<header[^>]+\bfixed\b[^>]+\btop-0\b/);
   assert.match(app, /<main[^>]+store-main[^>]*>/);
   assert.match(storefrontCss, /\.storefront \.store-main\s*\{\s*padding-top:\s*var\(--sg-header-height\)/);
-  assert.match(mainCss, /--sg-header-height:\s*104px/);
+  assert.match(mainCss, /--sg-header-height:\s*68px/);
+  assert.match(chromeCss, /\.storefront-header\s*\{[^}]*height:\s*var\(--sg-header-height\)/);
+  assert.match(chromeCss, /\.storefront\s*\{\s*--sg-header-height:\s*105px/);
   assert.equal((app.match(/<ZaloChat\s*\/>/g) || []).length, 1);
   assert.equal((home.match(/<ZaloChat\s*\/>/g) || []).length, 0);
+});
+
+test('search suggestions and catalog matching normalize the same product fields', () => {
+  const { catalogSearchText, normalizeCatalogText } = load('src/utils/catalogSearch.js');
+  const product = {
+    name: 'Giày chạy bộ đế nhẹ',
+    brand: 'ShoeGroup',
+    category: 'Chạy bộ',
+    material: 'Vải lưới',
+    colors: [{ name: 'Đỏ' }, { color_label: 'Xanh dương' }],
+  };
+  const query = catalogSearchText(product);
+  for (const term of ['GIAY CHAY BO', 'đế nhẹ', 'VẢI LƯỚI', 'ĐỎ', 'xanh duong', 'shoegroup']) {
+    assert.ok(query.includes(normalizeCatalogText(term)), term);
+  }
+  assert.equal(catalogSearchText({ name: 'Giày' }), 'giay');
 });
 
 test('product detail uses the archived Figma layout without Bootstrap utilities', () => {
@@ -1621,6 +1640,7 @@ test('customer size selection separates US and UK and keeps the raw size and exa
   const sizeLabels=load('src/services/variantSize.js');
   const detail=load('src/views/ProductDetail.vue',{
     'vue-router':{useRoute:()=>({params:{id:1}}),useRouter:()=>({push(){}})},
+    '@lucide/vue':{},
     '../components/figma/product/FigmaProductCard.vue':{},
     '../components/figma/product/FigmaProductGrid.vue':{},
     '../services/apiClient':{api:{}},
@@ -1901,7 +1921,7 @@ test('auth input focus uses its wrapper ring and admin confirmation buttons shar
   const storefront = fs.readFileSync(path.join(root, 'src/assets/storefront.css'), 'utf8');
   const admin = fs.readFileSync(path.join(root, 'src/views/admin/admin-theme.css'), 'utf8');
   assert.match(storefront, /\.in-wrap \.auth-input:focus-visible\s*\{\s*outline: none;\s*box-shadow: none;/);
-  assert.match(storefront, /\.in-wrap:focus-within\s*\{\s*border-color: var\(--sg-red\)/);
+  assert.match(storefront, /\.in-wrap:focus-within\s*\{\s*border-color: var\(--sg-primary\)/);
   assert.match(admin, /:is\(\.btn-dark, \.btn-primary, \.btn-danger\)\s*\{\s*background: var\(--admin-accent\)/);
   assert.match(admin, /:is\(\.btn-outline-dark, \.btn-outline-danger\)\s*\{\s*background: #fff;[^}]*color: var\(--admin-accent\)/);
   assert.match(admin, /\[role="switch"\]:checked\s*\{\s*background: var\(--admin-success\)/);
