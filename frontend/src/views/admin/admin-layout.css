@@ -198,10 +198,3 @@
 .confirm-icon.is-danger { background: var(--admin-danger-soft); color: var(--admin-danger); }
 .timeline-dot { width: 10px; height: 10px; margin-top: 4px; border-radius: 50%; background: #171717; }
 .timeline-line { width: 1px; flex-grow: 1; margin: 3px 0; background: #e5e5e5; }
-.toast-container { position: fixed; top: 18px; right: 18px; z-index: 2000; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
-.app-toast { display: flex; align-items: center; min-width: 260px; max-width: min(400px, calc(100vw - 36px)); padding: 14px 18px; border: 1px solid #e5e5e5; border-left: 3px solid #171717; border-radius: 8px; background: white; box-shadow: 0 8px 30px #00000012; color: #292929; font-size: 12px; line-height: 1.6; pointer-events: auto; }
-.toast-error { border-left-color: var(--admin-danger); color: var(--admin-danger-dark); }
-.toast-success { border-left-color: var(--admin-success); }
-.toast-warning { border-left-color: var(--admin-warning); }
-.admin-toast-close { display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; margin-left: 10px; border-radius: 5px; background: transparent; color: #737373; cursor: pointer; }
-.admin-toast-close:hover { background: #f5f5f5; color: #0e0e0e; }

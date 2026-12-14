@@ -1,307 +1,158 @@
-<!-- Mục đích: Trang xác nhận đặt hàng thành công và tóm tắt đơn vừa tạo. -->
+<!-- Biên nhận khách hàng, lấy lại theo mã đơn khi mở hoặc tải lại trang. -->
 <script setup>
-import { computed, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { orderState, formatCurrency, getCustomerOrderCode } from '../stores/orderStore'
-import FigmaProductCard from '../components/figma/product/FigmaProductCard.vue'
-import FigmaProductGrid from '../components/figma/product/FigmaProductGrid.vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { Check, ReceiptText, Truck, X } from 'lucide-vue-next'
+import { currentUser } from '../stores/authStore'
+import { orderState, mapServerOrder, getCustomerOrderCode, formatCurrency, ORDER_STATUS } from '../stores/orderStore'
 import { api } from '../services/apiClient'
 
 const route = useRoute()
-const router = useRouter()
+const owner = computed(() => currentUser.value?.id_user ?? currentUser.value?.id ?? currentUser.value?.UserID)
+const reference = computed(() => typeof route.query.orderId === 'string' ? route.query.orderId : '')
+const order = ref(null)
+const loading = ref(false)
+const error = ref(false)
+const retry = ref(0)
 
-const order = computed(() => orderState.orders.find((o) => o.id === route.query.orderId))
+watch([owner, reference, retry], async ([userId, orderId], _previous, onCleanup) => {
+  order.value = null
+  loading.value = false
+  error.value = false
+  if (!userId || !orderId) return
 
-const suggested = ref([])
-const isLoadingSuggested = ref(true)
+  // Các liên kết cũ từng dùng mã SG trong bộ nhớ trình duyệt.
+  const legacy = orderState.orders.find(item => item.id === orderId && String(item.userId) === String(userId))
+  const serverId = String(legacy?.serverId ?? orderId.replace(/^SV(?=\d+$)/, ''))
+  if (!/^[1-9]\d*$/.test(serverId)) return
 
-const fetchSuggested = async () => {
+  const request = new AbortController()
+  onCleanup(() => request.abort())
+  loading.value = true
   try {
-    const data = await api.get('/products')
-    if (!Array.isArray(data)) throw new Error('Dữ liệu sản phẩm không hợp lệ')
-    suggested.value = data
-      .filter((p) => p.active)
-      .slice(0, 4)
-      .map((p) => ({
-        id_product: p.id,
-        product_name: p.name,
-        price: p.price,
-        id_category: p.category_id,
-        category_name: p.category,
-        sport: p.sport,
-        material_name: p.material_name,
-        image_url: p.image_url,
-        brand_name: p.brand_name || p.brand || '',
-        id_brand: p.id_brand || 1,
-        colors: p.colors || [],
-        variants: p.variants || [],
-        total_stock: p.total_stock ?? p.stock ?? null,
-      }))
-  } catch (e) {
-    // Trang xác nhận đơn vẫn giữ đúng hợp đồng dữ liệu: khi API lỗi thì
-    // hiển thị trạng thái rỗng thay vì đưa dữ liệu sản phẩm mẫu lên UI.
-    suggested.value = []
+    const rows = await api.get('/customers/' + userId + '/orders', { signal: request.signal })
+    if (request.signal.aborted) return
+    if (!Array.isArray(rows)) throw new Error('Dữ liệu đơn hàng không hợp lệ.')
+    const found = rows.find(row => String(row.id) === serverId && String(row.user_id) === String(userId))
+    if (found) order.value = mapServerOrder(found)
+  } catch {
+    if (!request.signal.aborted) error.value = true
   } finally {
-    isLoadingSuggested.value = false
+    if (!request.signal.aborted) loading.value = false
   }
-}
+}, { immediate: true, flush: 'sync' })
 
-const goOrders = () => router.push('/account?tab=orders')
-const goHome = () => router.push('/')
-
-onMounted(() => {
-  window.scrollTo(0, 0)
-  if (!order.value) {
-    router.replace('/')
-    return
-  }
-  fetchSuggested()
-})
+const shortDate = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
+const placedAt = computed(() => order.value && shortDate.format(order.value.createdAt))
+const closed = computed(() => ['CANCELLED', 'RETURNED'].includes(order.value?.status))
+const bank = computed(() => /chuyển khoản|bank/i.test(order.value?.paymentMethod?.name || ''))
+const paid = computed(() => order.value?.payment_status === 'Đã thanh toán')
+const itemCount = computed(() => order.value?.items.reduce((total, item) => total + Number(item.quantity || 0), 0) || 0)
 </script>
 
 <template>
-  <div class="success-page">
-    <div v-if="order" class="w-full px-4 py-8 max-w-[1100px] mx-auto">
-
-      <!-- Success hero -->
-      <div class="suc-hero">
-        <div class="suc-badge-ring">
-          <div class="suc-icon">
-            <svg class="w-9 h-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M20 6 9 17l-5-5" />
-            </svg>
-          </div>
+  <section class="receipt-page" aria-label="Xác nhận đơn hàng">
+    <article v-if="order" class="receipt">
+      <header class="receipt-heading">
+        <span class="receipt-icon" :class="{ closed }">
+          <X v-if="closed" :size="22" aria-hidden="true" />
+          <Check v-else :size="22" aria-hidden="true" />
+        </span>
+        <div>
+          <h1>{{ closed ? 'Thông tin đơn hàng' : 'Đã đặt hàng' }}</h1>
+          <p><span class="receipt-code">#{{ getCustomerOrderCode(order) }}</span><span>{{ placedAt }}</span></p>
         </div>
-        <span class="suc-pill">XÁC NHẬN THÀNH CÔNG</span>
-        <h1 class="suc-title">CẢM ƠN BẠN ĐÃ ĐẶT HÀNG!</h1>
-        <p class="suc-sub">Hệ thống đã tiếp nhận đơn hàng của bạn. Chúng tôi sẽ sớm chuẩn bị và giao hàng tới bạn trong thời gian sớm nhất.</p>
+        <span class="receipt-status" :class="{ closed }">{{ ORDER_STATUS[order.status] || 'Đã ghi nhận' }}</span>
+      </header>
+
+      <dl class="receipt-summary">
+        <div class="receipt-money">
+          <dt>Tổng thanh toán</dt>
+          <dd>{{ formatCurrency(order.total) }}</dd>
+        </div>
+        <div>
+          <dt>Phương thức</dt>
+          <dd>{{ bank ? 'Chuyển khoản' : 'Thanh toán khi nhận hàng (COD)' }}</dd>
+          <small :class="{ 'is-paid': paid }">{{ paid ? (bank ? 'Đã ghi nhận chuyển khoản' : 'Đã thanh toán') : order.payment_status }}</small>
+        </div>
+      </dl>
+
+      <div v-if="order.shippingAddress || order.shippingMethod.eta" class="receipt-delivery">
+        <Truck :size="18" aria-hidden="true" />
+        <div>
+          <strong>Giao hàng tiêu chuẩn<span v-if="order.shippingMethod.eta"> · {{ order.shippingMethod.eta }}</span></strong>
+          <p v-if="order.customer.fullName || order.customer.phone">{{ [order.customer.fullName, order.customer.phone].filter(Boolean).join(' · ') }}</p>
+          <p v-if="order.shippingAddress">{{ order.shippingAddress }}</p>
+        </div>
+        <span>{{ order.shippingFee > 0 ? formatCurrency(order.shippingFee) : 'Miễn phí' }}</span>
       </div>
 
-      <!-- Order Summary Card -->
-      <div class="suc-card">
-        <div class="suc-card-header">
-          <div class="flex items-center gap-2">
-            <svg class="w-5 h-5 text-store-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="m7.5 4.27 9 5.15" />
-              <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-              <path d="m3.3 7 8.7 5 8.7-5" />
-              <path d="M12 22V12" />
-            </svg>
-            <span class="font-bold text-sm tracking-wide text-slate-900 uppercase">Thông tin đơn hàng</span>
-          </div>
-          <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-            ĐÃ GHI NHẬN
-          </span>
-        </div>
+      <details v-if="itemCount" class="receipt-items">
+        <summary>{{ itemCount }} sản phẩm</summary>
+        <ul>
+          <li v-for="(item, index) in order.items" :key="item.order_detail_id ?? index">
+            <span>{{ item.product_name }} × {{ item.quantity }}</span><strong>{{ formatCurrency(item.subtotal) }}</strong>
+          </li>
+        </ul>
+      </details>
 
-        <div class="suc-info-grid">
-          <div class="info-item">
-            <span class="label">Mã đơn hàng</span>
-            <span class="val font-mono font-bold text-slate-900">#{{ getCustomerOrderCode(order) }}</span>
-          </div>
-          <div class="info-item">
-            <span class="label">Tổng thanh toán</span>
-            <span class="val font-bold text-store-primary text-lg">{{ formatCurrency(order.total) }}</span>
-          </div>
-          <div class="info-item">
-            <span class="label">Hình thức giao hàng</span>
-            <span class="val text-slate-800 font-semibold">{{ order.shippingMethod?.name || 'Giao hàng tiêu chuẩn' }}</span>
-          </div>
-          <div class="info-item">
-            <span class="label">Dự kiến giao hàng</span>
-            <span class="val text-slate-800 font-semibold">{{ order.shippingMethod?.eta || '2 - 3 ngày làm việc' }}</span>
-          </div>
-        </div>
-
-        <div class="suc-actions">
-          <button class="btn-sg grow" @click="goOrders">
-            <svg class="w-4 h-4 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect width="16" height="20" x="4" y="2" rx="2" />
-              <line x1="8" x2="16" y1="6" y2="6" />
-              <line x1="8" x2="16" y1="10" y2="10" />
-              <line x1="8" x2="12" y1="14" y2="14" />
-            </svg>
-            XEM CHI TIẾT ĐƠN HÀNG
-          </button>
-          <button class="btn-sg-outline grow" @click="goHome">
-            <svg class="w-4 h-4 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-              <polyline points="9 22 9 12 15 12 15 22" />
-            </svg>
-            TIẾP TỤC MUA SẮM
-          </button>
-        </div>
+      <div class="receipt-actions">
+        <router-link :to="{ path: '/account', query: { tab: 'orders' } }" class="btn-sg">
+          <ReceiptText :size="17" aria-hidden="true" /> Đơn hàng của tôi
+        </router-link>
+        <router-link to="/products" class="receipt-link">Tiếp tục mua sắm</router-link>
       </div>
+    </article>
 
-      <!-- Suggested products -->
-      <section class="suc-suggest">
-        <div class="sec-head">
-          <div>
-            <div class="flex items-center gap-2 mb-1.5">
-              <span class="w-6 h-0.5 bg-store-primary"></span>
-              <span class="text-xs font-bold uppercase tracking-wider text-store-primary">DÀNH CHO BẠN</span>
-            </div>
-            <h2 class="sec-title">Có thể bạn cũng thích</h2>
-            <p class="text-sm text-slate-500 mt-1 mb-0">Khám phá thêm các mẫu sneaker ấn tượng đang được săn đón.</p>
-          </div>
-          <router-link to="/products" class="btn-sg-outline hidden md:inline-flex items-center gap-1.5">
-            <span>Xem tất cả</span>
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M5 12h14" />
-              <path d="m12 5 7 7-7 7" />
-            </svg>
-          </router-link>
+    <div v-else class="receipt receipt-empty" :aria-busy="loading">
+      <h1 v-if="loading" role="status">Đang tải đơn hàng…</h1>
+      <template v-else>
+        <h1>{{ error ? 'Chưa tải được đơn hàng' : 'Không tìm thấy đơn hàng' }}</h1>
+        <div class="receipt-actions">
+          <button v-if="error" type="button" class="btn-sg" @click="retry++">Thử lại</button>
+          <router-link :to="{ path: '/account', query: { tab: 'orders' } }" class="receipt-link">Đơn hàng của tôi</router-link>
         </div>
-
-        <div v-if="isLoadingSuggested" class="text-center py-12">
-          <div class="sg-spinner text-slate-900 mx-auto"></div>
-        </div>
-        <FigmaProductGrid v-else :columns="4">
-          <div v-for="product in suggested" :key="product.id_product" class="min-w-0">
-            <FigmaProductCard :product="product" />
-          </div>
-        </FigmaProductGrid>
-      </section>
-
+      </template>
     </div>
-  </div>
+  </section>
 </template>
 
 <style scoped>
-.success-page {
-  background: radial-gradient(circle at 50% 0%, #FFFFFF 0%, #F8FAFC 100%);
-  min-height: 100vh;
-  font-family: 'Be Vietnam Pro', sans-serif;
-}
-
-.suc-hero {
-  text-align: center;
-  padding: 32px 0 24px;
-}
-.suc-badge-ring {
-  display: inline-flex;
-  padding: 8px;
-  border-radius: 9999px;
-  background: rgba(220, 252, 231, 0.6);
-  margin-bottom: 16px;
-  animation: pulse-ring 2s infinite ease-in-out;
-}
-@keyframes pulse-ring {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.2); }
-  50% { box-shadow: 0 0 0 12px rgba(34, 197, 94, 0); }
-}
-.suc-icon {
-  width: 68px;
-  height: 68px;
-  border-radius: 50%;
-  background: #16A34A;
-  color: #FFFFFF;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 10px 25px -5px rgba(22, 163, 74, 0.4);
-}
-.suc-pill {
-  display: inline-block;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  color: #16A34A;
-  background: #DCFCE7;
-  padding: 4px 12px;
-  border-radius: 9999px;
-  margin-bottom: 12px;
-}
-.suc-title {
-  font-family: 'Barlow Condensed', sans-serif;
-  font-weight: 800;
-  font-size: clamp(1.8rem, 3.5vw, 2.4rem);
-  letter-spacing: -0.02em;
-  color: #0F172A;
-  margin-bottom: 10px;
-}
-.suc-sub {
-  color: #64748B;
-  font-size: 0.95rem;
-  max-width: 580px;
-  margin: 0 auto;
-  line-height: 1.6;
-}
-
-.suc-card {
-  max-width: 620px;
-  margin: 28px auto 0;
-  background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  border-radius: 20px;
-  padding: 28px;
-  box-shadow: 0 20px 40px -15px rgba(15, 23, 42, 0.06);
-}
-.suc-card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-bottom: 16px;
-  border-bottom: 1px solid #F1F5F9;
-  margin-bottom: 20px;
-}
-.suc-info-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
-  margin-bottom: 24px;
-}
-.info-item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: #F8FAFC;
-  border: 1px solid #F1F5F9;
-}
-.info-item .label {
-  font-size: 0.78rem;
-  color: #64748B;
-  font-weight: 500;
-}
-.info-item .val {
-  font-size: 0.95rem;
-}
-
-.suc-actions {
-  display: flex;
-  gap: 12px;
-}
-
-.suc-suggest {
-  margin-top: 56px;
-  padding-top: 40px;
-  border-top: 1px solid #E2E8F0;
-}
-.sec-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  margin-bottom: 28px;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.sec-title {
-  font-family: 'Barlow Condensed', sans-serif;
-  font-weight: 800;
-  font-size: 1.75rem;
-  letter-spacing: -0.02em;
-  color: #0F172A;
-  margin: 0;
-}
-
-@media (max-width: 640px) {
-  .suc-info-grid {
-    grid-template-columns: 1fr;
-  }
-  .suc-actions {
-    flex-direction: column;
-  }
+.receipt-page { padding: clamp(20px, 4vw, 44px) 16px; background: var(--sg-soft); }
+.receipt { width: min(100%, 700px); margin-inline: auto; padding: 24px; background: #fff; border: 1px solid var(--sg-line); border-radius: var(--sg-r-lg); color: var(--sg-ink); }
+.receipt-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.receipt-icon { width: 42px; height: 42px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 12px; background: #e7f5ed; color: #216944; }
+.receipt-icon.closed { background: #fff0f1; color: #963045; }
+.receipt h1 { font-family: var(--sg-body); font-weight: 700; font-size: clamp(20px, 3vw, 27px); line-height: 1.25; }
+.receipt-heading p { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 5px; font-size: 12px; color: var(--sg-muted); }
+.receipt-code { font-weight: 650; color: var(--sg-primary); }
+.receipt-status { margin-left: auto; padding: 4px 9px; background: var(--sg-primary-soft); color: var(--sg-primary-hover); border-radius: 999px; font-size: 11px; font-weight: 600; }
+.receipt-status.closed { color: #963045; background: #fff0f1; }
+.receipt-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0 12px; }
+.receipt-summary > div { padding: 11px 13px; border: 1px solid var(--sg-line); background: var(--sg-soft); border-radius: var(--sg-r); min-width: 0; }
+.receipt-summary dt { color: var(--sg-muted); font-size: 12px; }
+.receipt-summary dd { margin-top: 3px; font-size: 14px; font-weight: 600; }
+.receipt-money dd { font-size: clamp(19px, 4vw, 24px); color: var(--sg-primary); }
+.receipt-summary small { display: block; margin-top: 3px; font-size: 11px; color: var(--sg-muted); }
+.receipt-summary small.is-paid { color: #216944; }
+.receipt-delivery { display: flex; gap: 10px; padding: 10px 0 12px; font-size: 13px; }
+.receipt-delivery > svg { flex-shrink: 0; margin-top: 2px; color: var(--sg-primary); }
+.receipt-delivery > div { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.receipt-delivery > span { white-space: nowrap; font-weight: 600; }
+.receipt-delivery p { color: var(--sg-muted); font-size: 12px; margin-top: 3px; }
+.receipt-items { padding: 9px 0 0; border-top: 1px solid var(--sg-line); font-size: 12px; color: var(--sg-muted); }
+.receipt-items summary { width: fit-content; cursor: pointer; color: var(--sg-primary); }
+.receipt-items ul { display: grid; gap: 6px; max-height: 130px; overflow-y: auto; margin: 8px 0 0; padding: 0; }
+.receipt-items li { display: flex; gap: 12px; justify-content: space-between; list-style: none; }
+.receipt-items strong { white-space: nowrap; }
+.receipt-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.receipt-actions .btn-sg { display: inline-flex; align-items: center; gap: 8px; }
+.receipt-link { padding: 9px 0; color: var(--sg-primary); font-size: 13px; font-weight: 600; text-decoration: none; }
+.receipt-link:hover { text-decoration: underline; }
+@media (max-width: 540px) {
+  .receipt { padding: 16px; }
+  .receipt-summary { gap: 7px; }
+  .receipt-summary > div { padding: 9px; }
+  .receipt-status { margin-left: 0; }
 }
 </style>

@@ -584,7 +584,7 @@ test('server re-delivery replaces a stale local cancellation and removes its dup
 test('bank transfer is completed at checkout and is not deferred from the orders page', () => {
   const checkout = fs.readFileSync(path.join(root, 'src/views/CheckoutView.vue'), 'utf8');
   const orders = fs.readFileSync(path.join(root, 'src/views/MyOrders.vue'), 'utf8');
-  assert.match(checkout, /TÔI ĐÃ CHUYỂN KHOẢN/);
+  assert.doesNotMatch(checkout, /TÔI ĐÃ CHUYỂN KHOẢN|payModal|confirmPaid/);
   assert.doesNotMatch(checkout, /QR_code_for_mobile_English_Wikipedia/);
   assert.doesNotMatch(checkout, /Thanh toán sau|24 giờ|24h/i);
   assert.match(orders, /Thanh toán thành công\. Cửa hàng đang xử lý đơn/);
@@ -630,76 +630,84 @@ test('checkout blocks double click before stock preflight resolves', async () =>
   assert.equal(checkout.placing.value, false);
 });
 
-function loadCheckoutPayment(apiClient, orders, notices = [], navigation = []) {
-  return load('src/views/CheckoutView.vue', {
-    '../components/StoreIllustration.vue': {}, '../components/BrandLogo.vue': {},
-    'vue-router': { useRouter: () => ({ push: value => navigation.push(value), replace() {} }) },
-    '../stores/cartStore': { cartItems: vue.ref([]), cartCount: vue.ref(0), cartSubtotal: vue.ref(0) },
-    '../stores/orderStore': orders,
-    '../stores/authStore': { currentUser: vue.ref({ id_user: 1 }) },
+function loadCheckoutSubmission(apiClient, { user = vue.ref({ id_user: 1 }), clearCart = () => {}, navigation = [], notices = [] } = {}) {
+  const page = load('src/views/CheckoutView.vue', {
+    '../components/StoreIllustration.vue': {},
+    'vue-router': { useRouter: () => ({ push: value => navigation.push(value), replace: value => { navigation.push(value); return Promise.resolve(); } }) },
+    '../stores/cartStore': {
+      cartItems: vue.ref([{ id_product: 3, variant_id: 19, quantity: 1, unitPrice: 500000 }]),
+      cartCount: vue.ref(1), cartSubtotal: vue.ref(500000), clearCart,
+      refreshCartAvailability: async () => ({ ok: true, outOfStock: [], insufficient: [] }),
+      cartHasUnavailableItems: vue.ref(false),
+    },
+    '../stores/authStore': { currentUser: user },
     '../stores/uiStore': { notify: value => notices.push(value) },
     '../services/apiClient': { api: apiClient },
-    '../services/addressService': { addressBookApi: {}, vietnamAddressApi: {} },
-    '../services/shippingService': { shippingApi: {} }, '../services/checkoutAttempt': {},
-  }, {}, ['loadBankConfig', 'bankConfig', 'bankLoading', 'paymentQrUrl', 'transferContent', 'payModal', 'confirmPaid', 'viewPlacedOrder']);
+    '../services/addressService': { addressBookApi: {}, formatAddress: address => address?.line || '', vietnamAddressApi: {} },
+    '../services/shippingService': { shippingApi: {} },
+    '../services/checkoutAttempt': { getCheckoutAttempt: () => ({ key: 'audit-checkout' }), clearCheckoutAttempt() {} },
+  }, {}, ['placeOrder', 'placing', 'paymentCode', 'savedAddresses', 'selectedAddressId']);
+  page.savedAddresses.value = [{ id: 4, recipient: 'Khách thử', phone: '0912345678', line: 'Địa chỉ thử' }];
+  page.selectedAddressId.value = 4;
+  return page;
 }
 
-test('checkout builds VietQR from the configured merchant, server total and shared order code', async () => {
-  const orders = load('src/stores/orderStore.js', {
-    './authStore': { getCurrentUser: () => ({ id_user: 1 }) }, '../services/apiClient': { API_BASE_URL: '/api' },
+test('both checkout methods create the order once and open its receipt', async () => {
+  for (const method of ['BANK', 'COD']) {
+    const calls = [], navigation = [];
+    let clears = 0;
+    const page = loadCheckoutSubmission({ post: async (...args) => {
+      calls.push(args);
+      return { orderId: 25 };
+    } }, { clearCart: () => clears++, navigation });
+    page.paymentCode.value = method;
+    await page.placeOrder();
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0], '/orders');
+    assert.equal(calls[0][2].headers['Idempotency-Key'], 'audit-checkout');
+    assert.match(calls[0][1].paymentMethod, method === 'BANK' ? /Chuyển khoản/ : /COD/);
+    assert.equal(clears, 1);
+    assert.equal(navigation[0].name, 'order-success');
+    assert.equal(navigation[0].query.orderId, '25');
+  }
+});
+
+test('checkout keeps the cart when the server response is lost', async () => {
+  const notices = [], navigation = [];
+  let cleared = false;
+  const page = loadCheckoutSubmission({ post: async () => { throw new Error('Mất kết nối'); } }, {
+    notices, navigation, clearCart: () => { cleared = true; },
   });
-  orders.orderState.orders = [{ id: 'LOCAL-1', serverId: 1, createdAt: new Date('2026-11-18T00:29:00').getTime() }];
-  const requests = [];
-  const page = loadCheckoutPayment({ get: async url => {
-    requests.push(url);
-    return { bankId: '970415', bankName: 'Audit bank', accountNo: '123456789', accountName: 'AUDIT SHOP' };
-  } }, orders);
-  Object.assign(page.payModal, { orderId: 'LOCAL-1', serverId: 1, total: 525000 });
-  await page.loadBankConfig();
-  const qr = new URL(page.paymentQrUrl.value);
-  assert.equal(qr.hostname, 'img.vietqr.io');
-  assert.match(qr.pathname, /970415-123456789-compact2\.png$/);
-  assert.equal(qr.searchParams.get('amount'), '525000');
-  assert.equal(qr.searchParams.get('addInfo'), 'SG SGVN26111800001K0');
-  assert.equal(qr.searchParams.get('accountName'), 'AUDIT SHOP');
-  assert.ok(requests.includes('/payment-config'));
-  assert.equal(page.bankLoading.value, false);
-});
-
-test('checkout handles missing bank configuration and failed payment confirmation without losing the order', async () => {
-  const orders = { orderState: vue.reactive({ orders: [{ id: 'LOCAL-1', serverId: 1, payment_status: 'Chưa thanh toán' }] }), getCustomerOrderCode: () => 'SGVN26111800001K0' };
-  const navigation = [], notices = [];
-  const page = loadCheckoutPayment({ get: async () => { throw new Error('Unavailable'); }, put: async () => { throw new Error('Try again'); } }, orders, notices, navigation);
-  Object.assign(page.payModal, { open: true, orderId: 'LOCAL-1', serverId: 1, total: 525000 });
-  await page.loadBankConfig();
-  assert.equal(page.bankConfig.value.configured, false);
-  assert.equal(page.paymentQrUrl.value, '');
-  await page.confirmPaid();
-  assert.equal(page.payModal.open, true);
-  assert.equal(page.payModal.confirming, false);
-  assert.equal(orders.orderState.orders[0].payment_status, 'Chưa thanh toán');
+  await page.placeOrder();
+  assert.equal(cleared, false);
   assert.equal(navigation.length, 0);
-  assert.equal(notices.at(-1).message, 'Try again');
+  assert.equal(notices.at(-1).message, 'Mất kết nối');
+  assert.equal(page.placing.value, false);
 });
 
-test('checkout confirms a transfer once and waits for the API before closing', async () => {
-  let finish, writes = 0, saves = 0;
-  const order = { id: 'LOCAL-1', serverId: 1, payment_status: 'Chưa thanh toán' };
-  const orders = { orderState: vue.reactive({ orders: [order] }), getCustomerOrderCode: () => 'SGVN26111800001K0', saveOrders: () => saves++ };
+test('a checkout finishing after an account switch cannot clear the new cart or open the old receipt', async () => {
+  const user = vue.ref({ id_user: 1 });
   const navigation = [];
-  const page = loadCheckoutPayment({ get: async () => [], put: url => {
-    assert.equal(url, '/orders/1/payment'); writes++;
-    return new Promise(resolve => { finish = resolve; });
-  } }, orders, [], navigation);
-  Object.assign(page.payModal, { open: true, orderId: 'LOCAL-1', serverId: 1, total: 525000 });
-  const first = page.confirmPaid(); await page.confirmPaid(); page.viewPlacedOrder();
-  assert.equal(writes, 1); assert.equal(page.payModal.open, true); assert.equal(navigation.length, 0);
-  assert.equal(order.payment_status, 'Chưa thanh toán');
-  finish({ payment_status: 'Đã thanh toán' }); await first;
-  assert.equal(page.payModal.open, false); assert.equal(page.payModal.confirming, false);
-  assert.equal(order.payment_status, 'Đã thanh toán'); assert.equal(saves, 1);
-  assert.equal(navigation[0].query.orderId, 'LOCAL-1');
+  let finish;
+  let markPosted;
+  let clears = 0;
+  const posted = new Promise(resolve => { markPosted = resolve; });
+  const page = loadCheckoutSubmission({
+    post: () => new Promise(resolve => {
+      finish = resolve;
+      markPosted();
+    })
+  }, { user, navigation, clearCart: () => clears++ });
+  const pending = page.placeOrder();
+  await posted;
+  user.value = { id_user: 2 };
+  finish({ orderId: 31 });
+  await pending;
+  assert.equal(clears, 0);
+  assert.ok(!navigation.some(value => value?.name === 'order-success'));
 });
+
+
 
 function loadAdminImages(employee = vue.ref(false)) {
   const orderStore = load('src/stores/orderStore.js', {

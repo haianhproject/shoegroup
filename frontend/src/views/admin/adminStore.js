@@ -70,17 +70,6 @@ export function notify(message, type = "info") {
 export function dismissToast(id) {
   toasts.value = toasts.value.filter((t) => t.id !== id);
 }
-export function toastIcon(type) {
-  return (
-    {
-      success: "icon-check-circle-fill",
-      error: "icon-x-circle-fill",
-      warning: "icon-exclamation-triangle-fill",
-      info: "icon-info-circle-fill",
-    }[type] || "icon-info-circle-fill"
-  );
-}
-
 /* ---------------- API (graceful) ---------------- */
 export const apiErrors = ref([]);
 

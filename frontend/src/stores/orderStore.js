@@ -105,9 +105,9 @@ export const ordersByCurrentUser = computed(() => {
   const user = getCurrentUser();
   if (!user) return [];
   const uid = user.id_user || user.id || user.UserID;
-  return orderState.orders.filter(
-    (o) => (uid && String(o.userId) === String(uid)) || o.customer?.email === user.email,
-  );
+  return orderState.orders.filter((order) => order.userId != null
+    ? uid != null && String(order.userId) === String(uid)
+    : Boolean(user.email) && order.customer?.email === user.email);
 });
 
 export const createOrder = ({
@@ -476,7 +476,9 @@ export const syncFromServer = async () => {
     return;
   }
   // Bỏ phản hồi polling bắt đầu trước khi khách vừa hủy thành công.
-  if (version !== ordersMutationVersion) return;
+  const activeUser = getCurrentUser();
+  const activeId = activeUser?.id_user || activeUser?.id || activeUser?.UserID;
+  if (version !== ordersMutationVersion || String(activeId) !== String(uid)) return;
   return reconcileOrdersFromServer(list);
 };
 

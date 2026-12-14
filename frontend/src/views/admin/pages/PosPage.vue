@@ -2,7 +2,7 @@
 <!-- Trang: Bán Hàng Tại Quầy (POS) -->
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { Printer, ReceiptText, RotateCcw } from 'lucide-vue-next'
+import { CircleCheck, Printer, ReceiptText, RotateCcw, X } from 'lucide-vue-next'
 import { vDialogFocus } from '../../../directives/dialogFocus'
 import PosCouponSelect from '../components/PosCouponSelect.vue'
 import {
@@ -329,125 +329,128 @@ onUnmounted(()=>clearInterval(cartRefresh))
       </div>
 
     <!-- MODAL HÓA ĐƠN sau khi thanh toán thành công -->
-    <div v-if="posInvoiceModal.open" class="custom-modal-overlay" @click.self="closePosInvoice()">
-        <div v-dialog-focus="closePosInvoice" class="custom-modal-box fade-in-scale pos-invoice-dialog" role="dialog" aria-modal="true" aria-label="Hóa đơn thanh toán">
-          <!-- Header hóa đơn -->
-          <div class="p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-2 pos-invoice-header">
-            <div class="flex items-center gap-2">
-              <span class="rounded-full bg-black text-white inline-flex items-center justify-center shrink-0" style="width:32px;height:32px;">
-                <i class="icon icon-receipt text-sm"></i>
-              </span>
-              <div>
-                <h6 class="font-bold mb-0 text-gray-900 leading-tight">HÓA ĐƠN BÁN HÀNG</h6>
-                <small class="text-gray-600" style="font-size:0.72rem;">Cửa hàng giày dép ShoeGroup</small>
-              </div>
+    <div v-if="posInvoiceModal.open" class="custom-modal-overlay" @click.self="closePosInvoice">
+      <section v-dialog-focus="closePosInvoice" class="custom-modal-box fade-in-scale pos-invoice-dialog" role="dialog" aria-modal="true" aria-labelledby="pos-invoice-title">
+        <header class="pos-invoice-header">
+          <span class="pos-invoice-symbol"><ReceiptText :size="19" aria-hidden="true" /></span>
+          <div class="pos-invoice-heading">
+            <h2 id="pos-invoice-title">Hóa đơn bán hàng</h2>
+            <p>
+              <strong v-if="posInvoiceModal.code">{{ posInvoiceModal.code }}</strong>
+              <time v-if="posInvoiceCompletedAt" :datetime="posInvoiceCompletedAt">Hoàn tất {{ formatDate(posInvoiceCompletedAt) }}</time>
+            </p>
+          </div>
+          <button type="button" class="btn btn-light pos-invoice-close" aria-label="Đóng hóa đơn" @click="closePosInvoice">
+            <X :size="18" aria-hidden="true" />
+          </button>
+        </header>
+
+        <div class="pos-invoice-body">
+          <div class="pos-invoice-summary">
+            <div>
+              <span class="pos-invoice-paid"><CircleCheck :size="15" aria-hidden="true" /> Đã thanh toán</span>
+              <p>{{ posInvoiceModal.payment_method }}</p>
             </div>
-            <button @click="closePosInvoice()" class="btn btn-sm btn-light border-0" type="button" aria-label="Đóng hóa đơn">
-              <i class="icon icon-x-lg"></i>
-            </button>
+            <div class="pos-invoice-total">
+              <span>Tổng thanh toán</span>
+              <strong>{{ formatPrice(posInvoiceModal.total) }}</strong>
+            </div>
           </div>
 
-          <!-- Thân hóa đơn -->
-          <div class="p-4 pos-invoice-body">
-            <!-- Badge trạng thái thành công -->
-            <div class="text-center mb-4 pb-3 border-b">
-              <div class="mx-auto mb-2 rounded-full inline-flex items-center justify-center bg-green-50 text-green-700" style="width:50px;height:50px;">
-                <i class="icon icon-check-circle-fill" style="font-size:1.75rem;"></i>
-              </div>
-              <h6 class="font-bold text-gray-900 mb-0">Thanh toán thành công!</h6>
-              <p v-if="posInvoiceModal.code" class="text-gray-600 text-sm mb-0">Mã đơn <strong class="admin-record-code">{{ posInvoiceModal.code }}</strong></p>
-              <p v-if="posInvoiceCompletedAt" class="text-gray-600 text-sm mt-1 mb-0">
-                Hoàn tất lúc <time :datetime="posInvoiceCompletedAt">{{ formatDate(posInvoiceCompletedAt) }}</time>
-              </p>
+          <dl class="pos-invoice-meta">
+            <div>
+              <dt>Khách hàng</dt>
+              <dd>{{ posInvoiceModal.customer_name || 'Khách lẻ' }}</dd>
             </div>
-
-            <!-- Thông tin đơn hàng & Khách hàng -->
-            <div class="bg-light-gray rounded-2 p-3 mb-3 text-sm">
-              <div class="flex justify-between mb-1.5">
-                <span class="text-gray-600">Khách hàng:</span>
-                <span class="font-medium text-gray-900">{{ posInvoiceModal.customer_name || 'Khách lẻ' }}</span>
-              </div>
-              <div v-if="posInvoiceModal.customer_phone" class="flex justify-between mb-1.5">
-                <span class="text-gray-600">Số điện thoại:</span>
-                <span class="font-medium text-gray-900">{{ posInvoiceModal.customer_phone }}</span>
-              </div>
-              <div class="flex justify-between mb-1.5">
-                <span class="text-gray-600">Phương thức:</span>
-                <span class="font-medium text-gray-900">{{ posInvoiceModal.payment_method }}</span>
-              </div>
-              <div class="flex justify-between">
-                <span class="text-gray-600">Thu ngân:</span>
-                <span class="font-medium text-gray-900">{{ posInvoiceModal.handled_by || 'Quầy' }}</span>
-              </div>
+            <div v-if="posInvoiceModal.customer_phone">
+              <dt>Số điện thoại</dt>
+              <dd>{{ posInvoiceModal.customer_phone }}</dd>
             </div>
-
-            <!-- Danh sách sản phẩm -->
-            <div class="text-gray-600 uppercase mb-2" style="font-size:0.68rem;letter-spacing:0.5px;">Chi tiết sản phẩm</div>
-            <div class="table-responsive border rounded-2 mb-3" tabindex="0" role="region" aria-label="Sản phẩm trên hóa đơn">
-              <table class="table pos-invoice-table">
-                <thead>
-                  <tr class="bg-gray-100 text-gray-600 border-b" style="font-size:0.75rem;">
-                    <th scope="col">Sản phẩm</th>
-                    <th scope="col" class="text-center">SL</th>
-                    <th scope="col" class="text-end">Đơn giá</th>
-                    <th scope="col" class="text-end">Thành tiền</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="(item, i) in posInvoiceModal.items" :key="i" class="border-b last:border-b-0">
-                    <td>
-                      <div class="font-medium text-gray-900 leading-snug">{{ item.name }}</div>
-                      <div class="text-xs text-gray-600" aria-label="Mã biến thể">{{ item.sku || '—' }}</div>
-                      <div class="text-gray-600" style="font-size:0.72rem;">{{ [item.color, item.size ? 'Size ' + item.size : ''].filter(Boolean).join(' · ') }}</div>
-                    </td>
-                    <td class="text-center text-gray-700">{{ item.quantity }}</td>
-                    <td class="text-end text-gray-700">{{ formatPrice(item.price) }}</td>
-                    <td class="text-end font-medium text-gray-900">{{ formatPrice(item.price * item.quantity) }}</td>
-                  </tr>
-                </tbody>
-              </table>
+            <div>
+              <dt>Thu ngân</dt>
+              <dd>{{ posInvoiceModal.handled_by || 'Quầy' }}</dd>
             </div>
+          </dl>
 
-            <!-- Tổng kết tiền -->
-            <div class="border-t pt-2.5 text-sm space-y-1.5">
-              <div class="flex justify-between text-gray-600">
-                <span>Tạm tính:</span>
-                <span class="font-medium text-gray-900">{{ formatPrice(posInvoiceModal.subtotal) }}</span>
-              </div>
-              <div v-if="posInvoiceModal.discount > 0" class="flex justify-between text-red-600">
-                <span>Giảm giá:</span>
-                <span class="font-medium">- {{ formatPrice(posInvoiceModal.discount) }}</span>
-              </div>
-              <div class="flex justify-between items-baseline pt-2 border-t mt-2">
-                <span class="font-bold text-gray-900 text-base">Tổng thanh toán:</span>
-                <h4 class="font-extrabold text-gray-900 mb-0">{{ formatPrice(posInvoiceModal.total) }}</h4>
-              </div>
-              <template v-if="posInvoiceModal.cash_given!=null">
-                <div class="flex justify-between"><span>Tiền khách đưa:</span><strong>{{ formatPrice(posInvoiceModal.cash_given) }}</strong></div>
-                <div class="flex justify-between"><span>Trả lại khách:</span><strong>{{ formatPrice(posInvoiceModal.change) }}</strong></div>
-              </template>
-            </div>
-
-            <p class="text-center text-gray-600 text-xs fst-italic mt-4 mb-0">Cảm ơn quý khách đã mua hàng tại ShoeGroup!</p>
+          <div class="table-responsive pos-invoice-products" tabindex="0" role="region" aria-label="Sản phẩm trên hóa đơn">
+            <table class="table pos-invoice-table">
+              <thead>
+                <tr>
+                  <th scope="col">Sản phẩm</th>
+                  <th scope="col" class="text-center">SL</th>
+                  <th scope="col" class="text-end">Đơn giá</th>
+                  <th scope="col" class="text-end">Thành tiền</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(item, i) in posInvoiceModal.items" :key="i">
+                  <td>
+                    <strong>{{ item.name }}</strong>
+                    <small>{{ [item.sku, item.color, item.size ? 'Cỡ ' + item.size : ''].filter(Boolean).join(' · ') }}</small>
+                  </td>
+                  <td class="text-center">{{ item.quantity }}</td>
+                  <td class="text-end">{{ formatPrice(item.price) }}</td>
+                  <td class="text-end">{{ formatPrice(item.price * item.quantity) }}</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
 
-          <!-- Nút bấm Xem / In / Đóng -->
-          <div class="p-4 border-t flex gap-2 bg-gray-50 rounded-b-2 pos-invoice-footer">
-            <button @click="closePosInvoice()" type="button" class="btn btn-light border rounded-2 grow font-medium">
-              <i class="icon icon-x-lg mr-1"></i> Đóng
-            </button>
-            <button @click="printPosInvoice()" type="button" class="btn btn-dark rounded-2 grow font-bold">
-              <Printer :size="16" aria-hidden="true" /> In hóa đơn
-            </button>
-          </div>
+          <dl v-if="posInvoiceModal.discount > 0 || posInvoiceModal.cash_given != null" class="pos-invoice-amounts">
+            <template v-if="posInvoiceModal.discount > 0">
+              <div><dt>Tạm tính</dt><dd>{{ formatPrice(posInvoiceModal.subtotal) }}</dd></div>
+              <div><dt>Giảm giá</dt><dd>− {{ formatPrice(posInvoiceModal.discount) }}</dd></div>
+            </template>
+            <template v-if="posInvoiceModal.cash_given != null">
+              <div><dt>Tiền khách đưa</dt><dd>{{ formatPrice(posInvoiceModal.cash_given) }}</dd></div>
+              <div><dt>Tiền trả lại</dt><dd>{{ formatPrice(posInvoiceModal.change) }}</dd></div>
+            </template>
+          </dl>
         </div>
-      </div>
+
+        <footer class="pos-invoice-footer">
+          <button type="button" class="btn btn-light border" @click="closePosInvoice">Xong</button>
+          <button type="button" class="btn btn-dark" @click="printPosInvoice">
+            <Printer :size="17" aria-hidden="true" /> In hóa đơn
+          </button>
+        </footer>
+      </section>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.pos-invoice-table { min-width: 330px; }
+.pos-invoice-header { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--admin-line); }
+.pos-invoice-symbol { width: 38px; height: 38px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 9px; background: var(--admin-accent-soft); color: var(--admin-accent); }
+.pos-invoice-heading { flex: 1; min-width: 0; }
+.pos-invoice-heading h2 { font-size: 17px; font-weight: 650; line-height: 1.2; }
+.pos-invoice-heading p { display: flex; gap: 3px 9px; align-items: baseline; flex-wrap: wrap; color: var(--admin-muted); font-size: 11px; margin-top: 4px; }
+.pos-invoice-heading strong { color: var(--admin-accent); }
+.pos-invoice-close { align-self: flex-start; padding: 6px; }
+.pos-invoice-body { display: flex; flex-direction: column; gap: 11px; padding: 14px 16px 12px; }
+.pos-invoice-summary { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; padding: 10px 12px; border: 1px solid var(--admin-accent-line); border-radius: 9px; background: var(--admin-accent-soft); }
+.pos-invoice-paid { display: inline-flex; gap: 5px; align-items: center; color: #256444; font-size: 12px; font-weight: 650; }
+.pos-invoice-summary p, .pos-invoice-total > span { color: var(--admin-muted); font-size: 11px; }
+.pos-invoice-total { display: grid; justify-items: end; }
+.pos-invoice-total strong { font-size: 23px; color: var(--admin-accent-dark); letter-spacing: -.025em; white-space: nowrap; }
+.pos-invoice-meta, .pos-invoice-amounts { margin: 0; display: grid; gap: 6px 12px; flex: 0 0 auto; }
+.pos-invoice-meta { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pos-invoice-meta dt, .pos-invoice-amounts dt { font-size: 11px; color: var(--admin-muted); }
+.pos-invoice-meta dd, .pos-invoice-amounts dd { font-size: 12px; font-weight: 600; overflow-wrap: anywhere; margin: 0; }
+.pos-invoice-products { min-height: 70px; max-height: 195px; border: 1px solid var(--admin-line); border-radius: 8px; overflow: auto; }
+.pos-invoice-table { min-width: 310px; }
+.pos-invoice-table th { position: sticky; top: 0; }
+.pos-invoice-table > :where(thead, tbody) > tr > :where(th, td) { padding-block: 7px; }
 .pos-invoice-table td { overflow-wrap: anywhere; }
+.pos-invoice-table .text-end { white-space: nowrap; }
+.pos-invoice-table small { display: block; color: var(--admin-muted); font-size: 11px; }
+.pos-invoice-amounts { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 7px 0 0; border-top: 1px solid var(--admin-line); }
+.pos-invoice-amounts > div { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; }
+.pos-invoice-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--admin-line); }
+@media (max-width: 500px) {
+  .pos-invoice-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pos-invoice-header, .pos-invoice-body, .pos-invoice-footer { padding-inline: 12px; }
+}
 .pos-pending-tab { display: inline-flex; flex: 0 0 auto; align-items: center; border: 1px solid var(--admin-line); border-radius: 9px; background: #fff; color: var(--admin-muted); overflow: hidden; }
 .pos-pending-tab.is-active { border-color: var(--admin-accent-line); background: var(--admin-accent-soft); color: var(--admin-accent-dark); }
 .pos-pending-label, .pos-pending-close { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; border: 0; background: transparent; color: inherit; cursor: pointer; }

@@ -22,9 +22,21 @@ async function fixture({quantity=3,coupon=false,bank=false,delivered=true,two=fa
     variants:[{color_id:color.id,size_id:sizes[0].id,price:300000,stock:10,sku:`AFTER-${Date.now()}-${serial}-40`},...(two?[{color_id:color.id,size_id:sizes[1].id,price:400000,stock:8,sku:`AFTER-${Date.now()}-${serial}-41`}]:[])]}));
   const product=ok(await request('/products')).find(p=>p.id===created.ProductID);
   const variants=product.variants;
-  const createdOrder=ok(await request('/orders','POST',{addressId:users[0].addressId,paymentMethod:bank?'BANK':'COD',...(coupon?{couponCode:typeof coupon==='string'?coupon:'AUDIT-MULTI'}:{}),items:variants.map(v=>({product_id:product.id,product_variant_id:v.id,quantity}))},users[0]));
+  const payload = {
+    addressId: users[0].addressId,
+    paymentMethod: bank ? 'BANK' : 'COD',
+    ...(coupon ? { couponCode: typeof coupon === 'string' ? coupon : 'AUDIT-MULTI' } : {}),
+    items: variants.map(v => ({ product_id: product.id, product_variant_id: v.id, quantity }))
+  };
+  const headers = { 'Idempotency-Key': randomUUID() };
+  const createdOrder = ok(await request('/orders', 'POST', payload, users[0], headers));
+  assert.equal(createdOrder.paymentStatus, bank ? 'Đã thanh toán' : 'Chưa thanh toán');
   const id=createdOrder.orderId;
-  if(bank)ok(await request(`/orders/${id}/payment`,'PUT',{payment_status:'Đã thanh toán'},users[0]));
+  if (bank) {
+    const repeated = ok(await request('/orders', 'POST', payload, users[0], headers));
+    assert.equal(repeated.orderId, id);
+    assert.equal(repeated.paymentStatus, 'Đã thanh toán');
+  }
   if(delivered){await change(id,'Đã xác nhận');await change(id,'Đang vận chuyển');await change(id,'Đã giao hàng thành công');}
   return {id,name,product:product.id,variants,lines:(await detail(id)).items,order:await state(id)};
 }
@@ -51,10 +63,15 @@ async function main(){
     const catalog=ok(await request('/products'));const variant=catalog.find(p=>p.id===1).variants.find(v=>v.id===1);
     assert.equal(variant.size,'40');assert.equal(variant.standard,'EU');assert.equal(variant.color,'Black');assert.equal(variant.hex,'#000000');
   });
-  await check('customer bank confirmation is replayable and staff can confirm the order without recording another payment', async () => {
+  await check('online bank checkout records payment once and remains compatible with legacy confirmation', async () => {
     const { id, order } = await fixture({ bank: true, delivered: false });
     assert.equal(order.PaymentStatus, 'Đã thanh toán');
     assert.ok(order.PaymentConfirmedAt);
+    const ownOrders = ok(await request(`/customers/${users[0].id}/orders`, 'GET', undefined, users[0]));
+    assert.equal(ownOrders.find(row => row.id === id)?.user_id, users[0].id);
+    ok(await request(`/customers/${users[0].id}/orders`, 'GET', undefined, users[1]), 403);
+    const otherOrders = ok(await request(`/customers/${users[1].id}/orders`, 'GET', undefined, users[1]));
+    assert.ok(otherOrders.every(row => row.id !== id));
     const reply = ok(await request(`/orders/${id}/payment`, 'PUT', { payment_status: 'Đã thanh toán' }, users[0]));
     assert.equal(reply.payment_status, 'Đã thanh toán');
     assert.equal(reply.unchanged, true);

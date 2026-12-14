@@ -213,7 +213,7 @@ public class CheckoutService {
       if (!shippingCode.equals("STANDARD"))
         throw new ApiException(400, "Phuong thuc van chuyen khong hop le.");
       status = "Chờ xác nhận";
-      payment = "Chưa thanh toán";
+      payment = bank(method) ? "Đã thanh toán" : "Chưa thanh toán";
       handled = "Online";
     }
     Object rawItems = first(b, List.of(), "items", "products");
@@ -381,9 +381,12 @@ public class CheckoutService {
             null);
     int id = ((Number) sql.one(OP, 4, order).get("OrderID")).intValue();
     sql.jdbc.update("UPDATE Orders SET HandledByUserID=:staff,CashGiven=:cash WHERE OrderID=:id",params("staff",user.staff()?user.id():null,"cash",cashGiven,"id",id));
-    if (user.staff() && paid(payment)) {
+    if (paid(payment)) {
       sql.update(OP, 5, params("oid", id));
-      sql.collect(id, total, bank(method) ? "POS_TRANSFER" : "POS_CASH");
+      String provider = user.staff()
+          ? (bank(method) ? "POS_TRANSFER" : "POS_CASH")
+          : "CUSTOMER_CONFIRMED";
+      sql.collect(id, total, provider);
     }
     if (status.equals("Đã nhận hàng") && paid(payment)) sql.update(OP, 6, params("oid", id));
     for (var item : items) {
@@ -436,6 +439,8 @@ public class CheckoutService {
             "handledBy",handled,
             "createdAt", timestamps.get("createdAt"),
             "paymentConfirmedAt", timestamps.get("paymentConfirmedAt"),
+            "paymentMethod", method,
+            "paymentStatus", payment,
             "shippingMethodCode",
             shippingCode,
             "shippingMethodId",
@@ -465,7 +470,7 @@ public class CheckoutService {
         throw new IllegalStateException(ex);
       }
     }
-    effects.afterCommit(id, "created", !user.staff() && !bank(method) ? "created" : null);
+    effects.afterCommit(id, "created", user.staff() ? null : (paid(payment) ? "paid" : "created"));
     return response;
   }
 

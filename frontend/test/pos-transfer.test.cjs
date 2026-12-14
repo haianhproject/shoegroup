@@ -92,7 +92,7 @@ test('POS invoice uses one scrollable body and keeps its action footer visible',
   const theme = fs.readFileSync(path.resolve(__dirname, '../src/views/admin/admin-theme.css'), 'utf8');
 
   assert.match(view, /class="custom-modal-box fade-in-scale pos-invoice-dialog"/);
-  assert.match(view, /class="p-4 pos-invoice-body"/);
+  assert.match(view, /class="pos-invoice-body"/);
   assert.match(view, /pos-invoice-footer/);
   assert.doesNotMatch(view, /max-height:72vh/);
   assert.match(theme, /\.custom-modal-box\.pos-invoice-dialog[^}]*overflow:\s*hidden/);

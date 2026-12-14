@@ -1,14 +1,13 @@
 <!-- Mục đích: Trang thanh toán, xác nhận giỏ hàng, địa chỉ, vận chuyển và phương thức trả tiền. -->
 <script setup>
 import StoreIllustration from '../components/StoreIllustration.vue'
-import { computed, reactive, ref, onMounted, watch } from 'vue'
+import { computed, reactive, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Ticket, X } from 'lucide-vue-next'
 import {
   cartItems, cartCount, cartSubtotal, formatCurrency, clearCart,
   refreshCartAvailability, cartHasUnavailableItems,
 } from '../stores/cartStore'
-import { createOrder, setServerId, removeOrder, orderState, saveOrders, getCustomerOrderCode } from '../stores/orderStore'
 import { currentUser } from '../stores/authStore'
 import { notify } from '../stores/uiStore'
 import { api } from '../services/apiClient'
@@ -16,28 +15,20 @@ import { couponStatus, couponType } from '../services/coupons'
 import { addressBookApi, formatAddress, vietnamAddressApi } from '../services/addressService'
 import { shippingApi } from '../services/shippingService'
 import { getCheckoutAttempt, clearCheckoutAttempt } from '../services/checkoutAttempt'
-import { buildVietQrUrl, createPosTransferContent, normalizePosBankConfig } from '../services/vietQr'
 import { vDialogFocus } from '../directives/dialogFocus'
 
 const router = useRouter()
 
-const form = reactive({
-  fullName: '',
-  phone: '',
-  email: '',
-  province: '',
-  address: '',
-  note: '',
-})
-
-const formErrors = reactive({ email: '' })
+const orderNote = ref('')
+const userId = computed(() => currentUser.value?.id_user ?? currentUser.value?.id ?? currentUser.value?.UserID)
+let pageActive = true
+onUnmounted(() => { pageActive = false })
 
 const savedAddresses = ref([])
 const addressesLoading = ref(false)
 const addressSaving = ref(false)
 const selectedAddressId = ref(null)
 const selectedAddress = computed(() => savedAddresses.value.find(a => a.id === selectedAddressId.value) || null)
-const selectedAddressText = computed(() => formatAddress(selectedAddress.value))
 
 const shippingCode = ref('STANDARD')
 const shippingMethods = ref([])
@@ -47,36 +38,21 @@ const shippingQuoteError = ref('')
 let shippingQuoteRequestId = 0
 const paymentCode = ref('COD')
 const placing = ref(false)
-const bankConfig = ref(normalizePosBankConfig())
-const bankLoading = ref(false)
-
-const loadBankConfig = async () => {
-  bankLoading.value = true
-  try {
-    bankConfig.value = normalizePosBankConfig(await api.get('/payment-config'))
-  } catch {
-    bankConfig.value = normalizePosBankConfig()
-  } finally {
-    bankLoading.value = false
-  }
-}
 
 const payments = [
   {
     code: 'BANK',
-    name: 'Chuyển khoản ngân hàng (VietQR)',
-    desc: 'Bạn sẽ quét mã VietQR hoặc chuyển khoản trực tiếp qua ứng dụng ngân hàng để hoàn tất mua hàng.',
-    badges: ['VietQR'],
+    name: 'Chuyển khoản',
+    desc: 'Đơn demo ghi nhận thanh toán ngay khi đặt.',
+    method: 'Chuyển khoản ngân hàng (VietQR)',
   },
   {
     code: 'COD',
     name: 'Thanh toán khi nhận hàng (COD)',
-    desc: 'Bạn sẽ thanh toán tiền mặt trực tiếp cho nhân viên giao hàng khi nhận được kiện hàng.',
+    desc: '',
+    method: 'Thanh toán khi nhận hàng (COD)',
   },
 ]
-
-// Hàm kiểm tra định dạng email
-const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim())
 
 // BỘ LỌC PHONE NGHIÊM NGẶT
 const isValidPhone = (phone) => {
@@ -86,17 +62,21 @@ const isValidPhone = (phone) => {
   return true
 }
 
-// Đồng bộ User Email
-watch(() => currentUser.value, (user) => {
-  if (!user) return
-  form.email = form.email || user.email || ''
-}, { immediate: true })
+watch(userId, (id) => {
+  savedAddresses.value = []
+  selectedAddressId.value = null
+  router.replace(id ? '/cart' : { path: '/login', query: { redirect: '/checkout' } })
+})
 
 const loadAddresses = async () => {
+  const owner = userId.value
   addressesLoading.value = true
   try {
-    savedAddresses.value = await addressBookApi.list()
+    const addresses = await addressBookApi.list()
+    if (!pageActive || userId.value !== owner) return
+    savedAddresses.value = addresses
   } catch (error) {
+    if (!pageActive || userId.value !== owner) return
     savedAddresses.value = []
     notify({ type: 'error', message: error.message || 'Không tải được sổ địa chỉ.' })
   } finally {
@@ -112,7 +92,10 @@ const loadAddresses = async () => {
 }
 
 onMounted(async () => {
+  const owner = userId.value
+  if (!cartCount.value) return
   const stockResult = await refreshCartAvailability()
+  if (!pageActive || userId.value !== owner) return
   if (!stockResult.ok) {
     notify({ type: 'warning', title: 'Chưa kiểm tra được tồn kho', message: 'Vui lòng quay lại giỏ hàng và thử lại.' })
     router.replace('/cart')
@@ -127,23 +110,7 @@ onMounted(async () => {
     router.replace('/cart')
     return
   }
-  await Promise.all([loadAddresses(), fetchProvinces(), loadBankConfig()])
-  await loadShippingMethods()
-})
-
-watch(selectedAddressId, (newId) => {
-  const a = savedAddresses.value.find(x => x.id === newId)
-  if (a) {
-    form.fullName = a.recipient || a.fullName || ''
-    form.phone = a.phone || ''
-    form.province = a.provinceName || a.province || ''
-    form.address = a.line || a.address || ''
-  } else {
-    form.fullName = ''
-    form.phone = ''
-    form.province = ''
-    form.address = ''
-  }
+  await Promise.all([loadAddresses(), loadShippingMethods()])
 })
 
 /* ---- API ĐỊA CHỈ MỚI & TÌM KIẾM NHANH ---- */
@@ -228,6 +195,7 @@ const openAddAddress = () => {
   showProvinceDropdown.value = false
   showCommuneDropdown.value = false
   addrModal.open = true
+  if (!provinces.value.length) fetchProvinces()
 }
 
 const saveNewAddress = async () => {
@@ -259,8 +227,10 @@ const saveNewAddress = async () => {
   }
 
   addressSaving.value = true
+  const owner = userId.value
   try {
     const newAddr = await addressBookApi.create(payload)
+    if (!pageActive || userId.value !== owner) return
     const others = savedAddresses.value
       .filter(address => address.id !== newAddr.id)
       .map(address => newAddr.isDefault ? { ...address, isDefault: false } : address)
@@ -273,17 +243,6 @@ const saveNewAddress = async () => {
   } finally {
     addressSaving.value = false
   }
-}
-
-function validateForm() {
-  let ok = true
-  if (form.email.trim() && !isValidEmail(form.email)) {
-    formErrors.email = 'Email không đúng định dạng.'
-    ok = false
-  } else {
-    formErrors.email = ''
-  }
-  return ok
 }
 
 /* ---- API báo giá vận chuyển ---- */
@@ -300,10 +259,8 @@ const shippingAddressPayload = computed(() => {
 
 const loadShippingMethods = async () => {
   const methods = await shippingApi.methods()
-  shippingMethods.value = methods
-  if (!methods.some((method) => method.code === shippingCode.value)) {
-    shippingCode.value = methods[0]?.code || 'STANDARD'
-  }
+  if (!pageActive) return
+  shippingMethods.value = methods.filter(method => method.code === shippingCode.value)
   await refreshShippingQuotes()
 }
 
@@ -333,30 +290,19 @@ const refreshShippingQuotes = async () => {
     shippingQuotes[method.code] = {
       ...result.value,
       methodCode: method.code,
-      fee: Number(result.value.fee) || Number(method.basePrice) || 0,
+      fee: result.value.fee == null ? Number(method.basePrice) || 0 : Number(result.value.fee),
       eta: result.value.eta || method.eta,
     }
     successCount += 1
   })
   if (!successCount) {
-    shippingQuoteError.value = 'Chưa lấy được giá theo địa chỉ; hệ thống sẽ kiểm tra lại khi đặt hàng.'
+    shippingQuoteError.value = 'Phí tạm tính. Đơn hàng sẽ dùng phí do máy chủ tính.'
   }
   shippingLoading.value = false
 }
 
 watch([selectedAddressId, shippingCode], () => {
   refreshShippingQuotes()
-})
-
-/* ---- Map & Shipping Calculation ---- */
-const addressVerified = computed(() => {
-  const address = selectedAddressText.value
-  return /\d+/.test(address) && address.length >= 10
-})
-
-const mapUrl = computed(() => {
-  const query = encodeURIComponent(`${selectedAddressText.value}, Việt Nam`)
-  return `https://www.google.com/maps?q=${query}&output=embed`
 })
 
 const selectedShippingMethod = computed(() =>
@@ -373,17 +319,6 @@ const shippingFee = computed(() => {
 const etaText = computed(() =>
   selectedShippingQuote.value?.eta || selectedShippingMethod.value?.eta || '',
 )
-
-const shippingPrice = (method) => {
-  const quote = shippingQuotes[method.code]
-  return quote ? Number(quote.fee) || 0 : Number(method.basePrice) || 0
-}
-
-const shippingDistance = (method) => {
-  const quote = shippingQuotes[method.code]
-  if (!quote || !Number(quote.distanceKm)) return ''
-  return `${Number(quote.distanceKm).toLocaleString('vi-VN')} km${quote.estimatedDistance ? ' (ước tính)' : ''}`
-}
 
 /* ---- Coupons ---- */
 const couponCode = ref('')
@@ -473,195 +408,84 @@ const discountAmount = computed(() => {
 
 const total = computed(() => Math.max(0, cartSubtotal.value + shippingFee.value - discountAmount.value))
 
-/* ---- Order & Modal Action ---- */
-const payModal = reactive({ open: false, orderId: null, serverId: null, total: 0, confirming: false, qrFailed: false })
-const paymentOrder = computed(() => orderState.orders.find(order => order.id === payModal.orderId))
-const paymentOrderCode = computed(() => getCustomerOrderCode(paymentOrder.value))
-const transferContent = computed(() => createPosTransferContent(paymentOrderCode.value))
-const paymentQrUrl = computed(() => buildVietQrUrl(bankConfig.value, payModal.total, transferContent.value))
-
-const viewPlacedOrder = () => {
-  if (payModal.confirming) return
-  payModal.open = false
-  router.push('/account?tab=orders')
-}
-
-const confirmPaid = async () => {
-  if (payModal.confirming) return
-  if (!payModal.serverId) {
-    notify({ type: 'error', message: 'Đơn hàng chưa được máy chủ xác nhận. Vui lòng tải lại danh sách đơn hàng.' })
-    return
-  }
-  payModal.confirming = true
-  try {
-    const result = await api.put(`/orders/${payModal.serverId}/payment`, { payment_status: 'Đã thanh toán' })
-    if (result?.payment_status !== 'Đã thanh toán') throw new Error('Máy chủ chưa ghi nhận chuyển khoản. Vui lòng thử lại.')
-    const order = paymentOrder.value
-    if (order) { order.payment_status = result.payment_status; saveOrders() }
-    notify({ type: 'success', title: 'Đã ghi nhận xác nhận chuyển khoản', message: 'Thông tin thanh toán đã được cập nhật cho đơn hàng.' })
-    payModal.open = false
-    router.push({ path: '/order-success', query: { orderId: payModal.orderId } })
-  } catch (error) {
-    notify({ type: 'error', message: error.message || 'Không thể ghi nhận thanh toán. Vui lòng thử lại.' })
-  } finally {
-    payModal.confirming = false
-  }
-}
-
 const placeOrder = async () => {
-  if (placing.value) return
+  const owner = userId.value
+  if (placing.value || !owner) return
+  const stillActive = () => pageActive && userId.value === owner
   placing.value = true
   try {
-  const stockResult = await refreshCartAvailability()
-  if (!stockResult.ok) {
-    notify({ type: 'warning', title: 'Chưa kiểm tra được tồn kho', message: 'Vui lòng thử lại sau ít phút.' })
-    return
-  }
-  if (stockResult.priceChanged?.length) {
-    notify({ type: 'warning', title: 'Giá sản phẩm đã thay đổi', message: 'Giỏ hàng đã cập nhật giá mới. Vui lòng kiểm tra tổng tiền rồi bấm đặt hàng lần nữa.' })
-    return
-  }
-  if (stockResult.outOfStock.length || stockResult.insufficient.length || cartHasUnavailableItems.value) {
-    notify({
-      type: 'error',
-      title: 'Sản phẩm vừa hết hàng',
-      message: 'Khách khác đã mua trước một sản phẩm trong giỏ. Vui lòng chọn sản phẩm khác.',
-    })
-    router.push('/cart')
-    return
-  }
+    const stockResult = await refreshCartAvailability()
+    if (!stillActive()) return
+    if (!stockResult.ok) {
+      notify({ type: 'warning', title: 'Chưa kiểm tra được tồn kho', message: 'Vui lòng thử lại.' })
+      return
+    }
+    if (stockResult.priceChanged?.length) {
+      notify({ type: 'warning', title: 'Giá vừa thay đổi', message: 'Kiểm tra tổng tiền mới rồi đặt hàng lại.' })
+      return
+    }
+    if (stockResult.outOfStock.length || stockResult.insufficient.length || cartHasUnavailableItems.value) {
+      notify({ type: 'warning', title: 'Giỏ hàng cần cập nhật', message: 'Kiểm tra lại các sản phẩm còn hàng.' })
+      await router.push('/cart')
+      return
+    }
 
-  const deliveryAddress = selectedAddress.value
-  const deliveryAddressText = formatAddress(deliveryAddress)
-  if (!selectedAddressId.value || !deliveryAddress || !deliveryAddressText) {
-    notify({ type: 'error', title: 'Chưa chọn địa chỉ', message: 'Vui lòng chọn hoặc thêm địa chỉ nhận hàng.' })
-    return
-  }
+    const address = selectedAddress.value
+    const deliveryAddress = formatAddress(address)
+    if (!address || !deliveryAddress) {
+      notify({ type: 'warning', title: 'Chọn địa chỉ nhận hàng' })
+      return
+    }
 
-  if (!validateForm()) {
-    notify({ type: 'error', title: 'Thông tin chưa hợp lệ', message: 'Vui lòng kiểm tra lại các trường được đánh dấu đỏ.' })
-    return
-  }
-
-  const shipMethod = selectedShippingMethod.value || {
-    code: shippingCode.value,
-    name: 'Giao hàng tiêu chuẩn',
-    eta: '',
-  }
-  const payMethod = payments.find((p) => p.code === paymentCode.value)
-
-  const clientOrder = createOrder({
-    customer: { ...form, address: deliveryAddressText, country: 'Việt Nam' },
-    items: cartItems.value,
-    subtotal: cartSubtotal.value,
-    shippingFee: shippingFee.value,
-    discount: discountAmount.value,
-    total: total.value,
-    shippingMethod: {
-      code: shipMethod.code,
-      name: shipMethod.name,
-      eta: etaText.value,
-      distanceKm: Number(selectedShippingQuote.value?.distanceKm) || 0,
-    },
-    paymentMethod: { code: payMethod.code, name: payMethod.name },
-    note: form.note,
-  })
-
-  if (!clientOrder.ok) {
-    placing.value = false
-    notify({ type: 'error', message: clientOrder.message })
-    return
-  }
-
-  clientOrder.order.shippingAddress = deliveryAddressText
-  clientOrder.order.addressId = selectedAddressId.value
-  saveOrders()
-
-  let createdServerId = null
-  try {
+    const payment = payments.find(method => method.code === paymentCode.value)
     const payload = {
-      userId: currentUser.value?.id ?? currentUser.value?.id_user ?? currentUser.value?.UserID ?? null,
+      userId: owner,
       totalAmount: total.value,
-      customerName: form.fullName.trim(),
-      customerPhone: form.phone.trim().replace(/\s+/g, ''),
-      shippingAddress: deliveryAddressText,
-      addressId: selectedAddressId.value,
+      customerName: String(address.recipient || address.fullName || '').trim(),
+      customerPhone: String(address.phone || '').replace(/\s+/g, ''),
+      shippingAddress: deliveryAddress,
+      addressId: address.id,
       shippingMethodCode: shippingCode.value,
       shippingFee: shippingFee.value,
       discountAmount: discountAmount.value,
-      paymentMethod: payMethod.name,
+      paymentMethod: payment.method,
       paymentStatus: 'Chưa thanh toán',
       status: 'Chờ xác nhận',
-      note: form.note || '',
+      note: orderNote.value.trim(),
       couponCode: appliedCoupon.value?.code || null,
-      items: cartItems.value.map((it) => ({
-        product_id: Number(it.id_product ?? it.product?.id_product ?? it.product_id) || null,
-        variant_id: it.variant_id != null ? Number(it.variant_id) : null,
-        quantity: it.quantity ?? 1,
-        price: it.unitPrice ?? it.price ?? 0,
-        size: it.size?.size_name ?? it.size ?? '',
-        color: it.color?.color_label ?? it.color?.color_name ?? it.color ?? '',
-        name: it.product?.product_name ?? it.product_name ?? it.name ?? '',
+      items: cartItems.value.map(item => ({
+        product_id: Number(item.id_product ?? item.product?.id_product ?? item.product_id) || null,
+        variant_id: item.variant_id == null ? null : Number(item.variant_id),
+        quantity: item.quantity ?? 1,
+        price: item.unitPrice ?? item.price ?? 0,
+        size: item.size?.size_name ?? item.size ?? '',
+        color: item.color?.color_label ?? item.color?.color_name ?? item.color ?? '',
+        name: item.product?.product_name ?? item.product_name ?? item.name ?? '',
       })),
     }
+    if (!payload.items.length) return
+
     const attempt = getCheckoutAttempt(payload)
     const data = await api.post('/orders', payload, { headers: { 'Idempotency-Key': attempt.key } })
-    createdServerId = data?.orderId ?? data?.OrderID ?? null
-    if (!createdServerId) throw new Error('Máy chủ chưa trả mã đơn hợp lệ. Vui lòng kiểm tra danh sách đơn trước khi thử lại.')
-    setServerId(clientOrder.order.id, createdServerId, data?.createdAt)
-    const serverTotal = Number(data?.totalAmount)
-    if (Number.isFinite(serverTotal)) {
-      clientOrder.order.subtotal = Number(data?.subtotalAmount) || 0
-      clientOrder.order.shippingFee = Number(data?.shippingFee) || 0
-      clientOrder.order.discount = Number(data?.discountAmount) || 0
-      clientOrder.order.total = serverTotal
-      if (clientOrder.order.shippingMethod) {
-        clientOrder.order.shippingMethod.distanceKm = Number(data?.distanceKm) || clientOrder.order.shippingMethod.distanceKm || 0
-        clientOrder.order.shippingMethod.eta = data?.eta || clientOrder.order.shippingMethod.eta
-      }
-      saveOrders()
-    }
+    const orderId = String(data?.orderId ?? data?.OrderID ?? '')
+    if (!/^[1-9]\d*$/.test(orderId)) throw new Error('Máy chủ chưa trả mã đơn hợp lệ.')
+    if (userId.value !== owner) return
+
+    clearCheckoutAttempt(attempt.key)
+    await clearCart()
+    if (stillActive()) await router.replace({ name: 'order-success', query: { orderId } })
   } catch (error) {
-    removeOrder(clientOrder.order.id)
+    if (!stillActive()) return
     if (error?.status === 409) {
       const refreshed = await refreshCartAvailability()
+      if (!stillActive()) return
       if (refreshed.ok && (refreshed.outOfStock.length || refreshed.insufficient.length || cartHasUnavailableItems.value)) {
-        notify({
-          type: 'error',
-          title: 'Sản phẩm vừa hết hàng',
-          message: 'Khách khác đã mua sản phẩm trước bạn. Giỏ hàng đã được cập nhật; vui lòng chọn sản phẩm khác.',
-        })
-        router.push('/cart')
-      } else {
-        notify({
-          type: 'error',
-          title: 'Không thể đặt hàng',
-          message: error.message || 'Thông tin đơn hàng vừa thay đổi. Vui lòng kiểm tra lại.',
-        })
+        notify({ type: 'warning', title: 'Giỏ hàng cần cập nhật', message: 'Một sản phẩm vừa hết hoặc không đủ số lượng.' })
+        await router.push('/cart')
+        return
       }
-    } else {
-      notify({
-        type: 'error',
-        title: 'Không thể đặt hàng',
-        message: error.message || 'Không thể tạo đơn trên máy chủ. Giỏ hàng của bạn vẫn được giữ nguyên.'
-      })
     }
-    return
-  }
-
-  clearCheckoutAttempt()
-  if (paymentCode.value === 'BANK') {
-    payModal.orderId = clientOrder.order.id
-    payModal.serverId = createdServerId
-    payModal.total = clientOrder.order.total
-    payModal.qrFailed = false
-    payModal.open = true
-    await clearCart()
-    return
-  }
-
-  await clearCart()
-  router.push({ path: '/order-success', query: { orderId: clientOrder.order.id } })
+    notify({ type: 'error', title: 'Chưa thể đặt hàng', message: error.message || 'Vui lòng thử lại.' })
   } finally {
     placing.value = false
   }
@@ -669,7 +493,7 @@ const placeOrder = async () => {
 </script>
 
 <template>
-  <div class="checkout-page min-h-screen bg-white" style="font-family:'Be Vietnam Pro',sans-serif">
+  <div class="checkout-page">
 
     <!-- ── Giỏ trống ── -->
     <div v-if="cartCount === 0" class="pt-24 flex flex-col items-center justify-center py-24 px-6 text-center">
@@ -679,52 +503,27 @@ const placeOrder = async () => {
       <router-link to="/products" class="btn-sg-warm">MUA SẮM NGAY</router-link>
     </div>
 
-    <!-- ── Giao diện thanh toán Split-Screen chuẩn Shopify / Reference ── -->
-    <div v-else class="min-h-screen flex flex-col lg:flex-row">
+    <div v-else class="checkout-grid">
 
       <!-- ══ CỘT TRÁI: Form thông tin thanh toán (chiếm 52% màn hình, cân đối sang trái) ══ -->
-      <div class="w-full lg:w-[52%] xl:w-[52%] bg-white flex justify-end order-2 lg:order-1 lg:border-r border-[var(--sg-line)]">
-        <div class="w-full max-w-[580px] px-6 sm:px-8 lg:pl-6 lg:pr-10 xl:pl-4 xl:pr-14 py-8 lg:py-10">
+      <div class="checkout-card">
+        <div>
 
-          <h1 class="mb-6 border-b border-[var(--sg-line)] pb-4 text-2xl font-bold text-[var(--sg-ink)]">Thanh toán</h1>
-
-          <!-- ── 1. LIÊN HỆ ── -->
-          <div class="mb-7">
-            <div class="flex items-center justify-between mb-2">
-              <h2 class="text-base sm:text-lg font-bold text-[#0E0E0E]">Liên hệ</h2>
-              <router-link v-if="!currentUser" to="/account" class="text-xs sm:text-sm font-medium text-[#0E0E0E] hover:underline underline-offset-4">Đăng nhập</router-link>
-              <span v-else class="text-xs text-[#737373] font-medium">{{ currentUser.name || currentUser.email }}</span>
-            </div>
-            <div class="relative">
-              <input
-                v-model="form.email"
-                type="email"
-                placeholder="Email"
-                class="w-full border border-[var(--sg-line)] rounded-lg px-3.5 py-3 text-sm outline-none focus:border-store-primary transition-colors pr-10 bg-white"
-                :class="{ 'border-red-400': formErrors.email }"
-                @blur="validateForm"
-              />
-              <div class="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#999999]" title="Dùng để gửi thông tin và mã vận đơn theo dõi đơn hàng">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-              </div>
-            </div>
-            <div v-if="formErrors.email" class="text-xs text-red-500 mt-1">{{ formErrors.email }}</div>
-          </div>
+          <h1 class="checkout-title">Thanh toán</h1>
 
           <!-- ── 2. GIAO HÀNG & SỔ ĐỊA CHỈ ── -->
-          <div class="mb-7">
-            <div class="flex items-center justify-between mb-1">
-              <h2 class="text-base sm:text-lg font-bold text-[#0E0E0E]">Giao hàng</h2>
+          <div>
+            <div class="flex items-center justify-between gap-3 mb-2">
+              <h2 class="checkout-section-title">Địa chỉ nhận hàng</h2>
               <button
                 type="button"
                 @click="openAddAddress"
-                class="inline-flex items-center gap-1 text-xs font-semibold text-[#0E0E0E] hover:underline underline-offset-4 cursor-pointer bg-transparent border-none p-0"
+                class="inline-flex items-center gap-1 text-xs font-semibold text-store-primary hover:underline cursor-pointer bg-transparent border-none p-0"
               >
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
-                Thêm địa chỉ mới
+                Thêm địa chỉ
               </button>
             </div>
-            <p class="text-xs text-[#737373] mb-3">Địa chỉ này cũng sẽ được dùng làm địa chỉ thanh toán cho đơn hàng này.</p>
 
             <!-- Loading sổ địa chỉ -->
             <div v-if="addressesLoading" class="text-xs text-[#737373] py-2 flex items-center gap-2">
@@ -766,133 +565,45 @@ const placeOrder = async () => {
             </div>
 
             <!-- Khi chưa có địa chỉ nào trong sổ -->
-            <div v-else class="border border-dashed border-[#D9D9D9] rounded-xl p-5 text-center mb-4">
-              <p class="text-xs text-[#737373] mb-3">Bạn chưa có địa chỉ nhận hàng nào được lưu.</p>
-              <button
-                type="button"
-                @click="openAddAddress"
-                class="px-4 py-2 text-xs font-semibold bg-store-primary text-white rounded-lg hover:bg-store-primary-hover transition-colors cursor-pointer border-none"
-              >+ Thêm địa chỉ mới vào sổ</button>
-            </div>
+            <p v-else class="checkout-empty-address">Thêm địa chỉ để nhận hàng.</p>
 
-            <!-- Ghi chú đơn hàng -->
-            <div class="mt-3">
-              <label class="block text-[11px] font-bold text-[#737373] uppercase tracking-wider mb-1.5">Ghi chú giao hàng (không bắt buộc)</label>
-              <textarea
-                v-model="form.note"
-                rows="2"
-                placeholder="Ghi chú thêm cho shipper hoặc cửa hàng..."
-                class="w-full border border-[#D9D9D9] rounded-lg px-3.5 py-2.5 text-sm outline-none focus:border-[#0E0E0E] transition-colors resize-none bg-white"
-              ></textarea>
-            </div>
-
-            <!-- Bản đồ vị trí giao hàng -->
-            <div v-if="addressVerified" class="mt-3 rounded-xl overflow-hidden border border-[#E5E5E5] h-40">
-              <iframe :src="mapUrl" title="Vị trí giao hàng" class="w-full h-full border-0" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
-            </div>
+            <details v-if="savedAddresses.length" class="checkout-note">
+              <summary>Thêm ghi chú giao hàng</summary>
+              <textarea v-model="orderNote" aria-label="Ghi chú giao hàng" rows="2" maxlength="500" />
+            </details>
           </div>
 
-          <!-- ── 3. PHƯƠNG THỨC VẬN CHUYỂN ── -->
-          <div class="mb-7">
-            <h2 class="text-base sm:text-lg font-bold text-[#0E0E0E] mb-2.5">Phương thức vận chuyển</h2>
-            <div v-if="shippingQuoteError" class="p-3 mb-2.5 text-xs bg-amber-50 text-amber-800 rounded-lg border border-amber-200 flex items-center gap-1.5">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-              {{ shippingQuoteError }}
+          <div v-if="selectedAddress" class="checkout-delivery">
+            <div>
+              <strong>Giao hàng tiêu chuẩn</strong>
+              <p v-if="shippingLoading" role="status">Đang tính phí giao hàng…</p>
+              <p v-else-if="shippingQuoteError" role="status">{{ shippingQuoteError }}</p>
+              <p v-else-if="etaText">Dự kiến {{ etaText }}</p>
             </div>
-            <div class="flex flex-col gap-2" role="radiogroup" aria-label="Phương thức vận chuyển">
-              <div
-                v-for="m in shippingMethods"
-                :key="m.code"
-                @click="shippingCode = m.code"
-                role="radio"
-                :aria-checked="shippingCode === m.code"
-                tabindex="0"
-                @keydown.enter.prevent="shippingCode = m.code"
-                @keydown.space.prevent="shippingCode = m.code"
-                class="flex items-center justify-between border rounded-xl px-4 py-3.5 transition-all cursor-pointer"
-                :class="shippingCode === m.code
-                  ? 'border-store-primary bg-store-primary-soft shadow-xs'
-                  : 'border-[#E5E5E5] bg-white hover:border-[#B0B0B0]'"
-              >
-                <div>
-                  <div class="text-sm font-semibold text-[#0E0E0E]">{{ m.name }}</div>
-                  <div class="text-xs text-[#737373] mt-0.5">Thời gian nhận: {{ shippingQuotes[m.code]?.eta || m.eta || '3-5 ngày' }}</div>
-                  <div v-if="shippingDistance(m)" class="text-[11px] text-[#737373] mt-0.5 flex items-center gap-1">
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z"/><circle cx="12" cy="10" r="3"/></svg>
-                    {{ shippingDistance(m) }}
-                  </div>
-                </div>
-                <span class="text-[13px] font-bold text-[#0E0E0E] uppercase ml-3 whitespace-nowrap">
-                  {{ shippingPrice(m) === 0 ? 'MIỄN PHÍ' : formatCurrency(shippingPrice(m)) }}
+            <span v-if="!shippingLoading">{{ shippingFee ? formatCurrency(shippingFee) : 'Miễn phí' }}</span>
+          </div>
+
+          <section aria-labelledby="checkout-payment-title">
+            <h2 id="checkout-payment-title" class="checkout-section-title">Phương thức thanh toán</h2>
+            <div class="checkout-payments">
+              <label v-for="payment in payments" :key="payment.code" class="checkout-payment-option">
+                <input v-model="paymentCode" type="radio" name="payment-method" :value="payment.code" />
+                <span>
+                  <strong>{{ payment.name }}</strong>
+                  <small v-if="payment.desc">{{ payment.desc }}</small>
                 </span>
-              </div>
+              </label>
             </div>
-          </div>
-
-          <!-- ── 4. THANH TOÁN (Chỉ COD & Chuyển khoản ngân hàng) ── -->
-          <div class="mb-8">
-            <h2 class="text-base sm:text-lg font-bold text-[#0E0E0E] mb-1">Thanh toán</h2>
-            <p class="text-xs text-[#737373] mb-3">Địa chỉ thanh toán của phương thức thanh toán phải khớp với địa chỉ giao hàng. Toàn bộ các giao dịch được bảo mật và mã hóa.</p>
-            <div class="border border-[#E5E5E5] rounded-xl overflow-hidden divide-y divide-[#E5E5E5] bg-white" role="radiogroup" aria-label="Phương thức thanh toán">
-              <div
-                v-for="p in payments"
-                :key="p.code"
-                @click="paymentCode = p.code"
-                role="radio"
-                :aria-checked="paymentCode === p.code"
-                tabindex="0"
-                @keydown.enter.prevent="paymentCode = p.code"
-                @keydown.space.prevent="paymentCode = p.code"
-                class="cursor-pointer transition-all"
-                :class="paymentCode === p.code ? 'bg-store-primary-soft ring-1 ring-inset ring-store-primary' : 'bg-white hover:bg-[#FAFAFA]'"
-              >
-                <div class="flex items-center justify-between px-4 py-3.5">
-                  <span class="flex items-center gap-3">
-                    <span
-                      class="w-4 h-4 rounded-full border-2 flex-shrink-0 flex items-center justify-center transition-colors"
-                      :class="paymentCode === p.code ? 'border-store-primary' : 'border-[#D4D4D4]'"
-                    >
-                      <span v-if="paymentCode === p.code" class="w-2 h-2 rounded-full bg-store-primary"></span>
-                    </span>
-                    <span class="text-sm font-semibold text-[#0E0E0E]">{{ p.name }}</span>
-                  </span>
-                  <!-- Phương thức chuyển khoản -->
-                  <div v-if="p.badges" class="flex items-center gap-1">
-                    <span class="text-[9px] font-bold text-white bg-[#0F172A] rounded px-1.5 py-0.5 leading-none">VietQR</span>
-                  </div>
-                </div>
-                <div v-if="paymentCode === p.code && p.desc" class="px-4 pb-3.5 -mt-0.5">
-                  <div class="bg-white border border-[#E5E5E5] rounded-lg p-3 text-xs text-[#737373] leading-relaxed text-center shadow-2xs">
-                    {{ p.desc }}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- ── Nút Đặt hàng ── -->
-          <button
-            type="button"
-            class="checkout-submit w-full bg-store-primary text-white py-4 rounded-xl text-sm font-bold uppercase tracking-wider hover:bg-store-primary-hover active:bg-store-primary-hover transition-colors border-none cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
-            :disabled="placing"
-            @click="placeOrder"
-          >
-            <svg v-if="placing" class="animate-spin h-4 w-4 text-white" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path d="M4 12a8 8 0 018-8v8H4z"/></svg>
-            {{ placing ? 'Đang xử lý đặt hàng…' : 'Thanh toán ngay' }}
-          </button>
-
-          <p class="text-[11px] text-[#737373] text-center mt-3">
-            Bằng cách đặt hàng, bạn đồng ý với <span class="underline cursor-pointer">Điều khoản dịch vụ</span> và <span class="underline cursor-pointer">Chính sách bảo mật</span> của ShoeGroup.
-          </p>
+          </section>
         </div>
       </div>
 
       <!-- Tóm tắt đơn hàng -->
-      <div class="w-full lg:w-[48%] xl:w-[48%] bg-[var(--sg-soft)] flex justify-start order-1 lg:order-2 flex-shrink-0">
-        <div class="checkout-sidebar w-full max-w-[480px] px-6 sm:px-8 lg:pl-10 lg:pr-6 xl:pl-14 xl:pr-8 py-8 lg:py-10 lg:sticky lg:top-0 lg:max-h-screen lg:overflow-y-auto">
+      <aside class="checkout-card checkout-sidebar" aria-labelledby="checkout-summary-title">
+        <h2 id="checkout-summary-title" class="checkout-section-title mb-3">Đơn hàng của bạn</h2>
 
           <!-- Danh sách sản phẩm -->
-          <div class="space-y-4 mb-5">
+          <div class="checkout-items space-y-3 mb-4">
             <div v-for="item in cartItems" :key="item.id_product_detail" class="flex items-center gap-3">
               <div class="relative flex-shrink-0 w-16 h-16 rounded-xl border border-[var(--sg-line)] bg-white p-1 flex items-center justify-center">
                 <img
@@ -969,44 +680,36 @@ const placeOrder = async () => {
           <!-- Bảng tính tiền chi tiết -->
           <div class="space-y-2.5 pb-4 border-t border-[#E5E5E5] pt-4">
             <div class="flex items-center justify-between text-sm">
-              <span class="text-[#737373]">Tổng tiền {{ cartCount }} mặt hàng</span>
+              <span class="text-[#737373]">Tạm tính</span>
               <span class="font-semibold text-[#0E0E0E]">{{ formatCurrency(cartSubtotal) }}</span>
             </div>
             <div class="flex items-center justify-between text-sm">
-              <span class="text-[#737373] inline-flex items-center gap-1">
-                Vận chuyển
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="text-[#B0B0B0]"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
-              </span>
+              <span class="text-[#737373]">Phí giao hàng</span>
               <span class="font-semibold text-[#0E0E0E]">
-                {{ shippingFee === 0 ? 'MIỄN PHÍ' : formatCurrency(shippingFee) }}
+                {{ !selectedAddress ? 'Chờ địa chỉ' : shippingLoading ? 'Đang tính…' : shippingFee ? formatCurrency(shippingFee) : 'Miễn phí' }}
               </span>
             </div>
             <div v-if="appliedCoupon" class="flex items-center justify-between text-sm text-[#0E0E0E] font-medium">
               <span>Giảm giá ({{ appliedCoupon.code }})</span>
               <span>-{{ formatCurrency(discountAmount) }}</span>
             </div>
-            <div class="flex items-center justify-between text-xs text-[#737373]">
-              <span>Dự kiến nhận hàng</span>
-              <span>{{ etaText }}</span>
-            </div>
           </div>
 
           <!-- Dòng Tổng thanh toán lớn -->
-          <div class="flex items-end justify-between pt-4 border-t border-[#E5E5E5]">
-            <span class="text-base font-bold text-[#0E0E0E]">Tổng</span>
-            <span class="flex items-baseline gap-1.5">
-              <span class="text-xs text-[#737373] font-medium">VND</span>
-              <span class="text-2xl font-bold text-[#0E0E0E]">{{ formatCurrency(total) }}</span>
-            </span>
+          <div class="checkout-total">
+            <span>Tổng thanh toán</span>
+            <strong>{{ formatCurrency(total) }}</strong>
           </div>
-        </div>
-      </div>
+          <button type="button" class="checkout-submit btn-sg" :disabled="placing || shippingLoading || addressesLoading" @click="placeOrder">
+            {{ placing ? 'Đang đặt hàng…' : 'Đặt hàng' }}
+          </button>
+      </aside>
     </div>
 
     <!-- ── Modal Thêm địa chỉ mới vào sổ ── -->
     <transition name="suc">
       <div v-if="addrModal.open" class="modal-overlay" @click.self="addrModal.open = false">
-        <div class="modal-box">
+        <div v-dialog-focus="() => { if (!addressSaving) addrModal.open = false }" class="modal-box" role="dialog" aria-modal="true" aria-label="Thêm địa chỉ nhận hàng">
           <div class="flex justify-between items-center mb-4">
             <h3 style="font-family:'Barlow Condensed',sans-serif" class="text-xl font-semibold text-[#0E0E0E] m-0">Thêm địa chỉ mới</h3>
             <button class="btn-close-modal" @click="addrModal.open = false">
@@ -1097,37 +800,36 @@ const placeOrder = async () => {
       </div>
     </transition>
 
-    <!-- ── Modal QR Chuyển khoản ngân hàng (VietQR) ── -->
-    <transition name="suc">
-      <div v-if="payModal.open" class="modal-overlay">
-        <div v-dialog-focus="viewPlacedOrder" class="modal-box text-center max-w-[460px]" role="dialog" aria-modal="true" aria-labelledby="payment-dialog-title" :aria-busy="payModal.confirming" @keydown.esc.stop="viewPlacedOrder">
-          <h3 id="payment-dialog-title" style="font-family:'Barlow Condensed',sans-serif" class="text-xl font-semibold text-[#0E0E0E] mb-2">Thanh toán đơn hàng</h3>
-          <p class="text-xs text-[#737373] mb-4">Mã đơn: <strong class="text-[#0E0E0E]">#{{ paymentOrderCode }}</strong></p>
-          <p v-if="bankLoading" class="text-sm text-slate-500 mb-4" role="status">Đang tải thông tin chuyển khoản…</p>
-          <template v-else-if="bankConfig.configured">
-            <img v-if="paymentQrUrl && !payModal.qrFailed" :src="paymentQrUrl" alt="VietQR chuyển khoản đơn hàng ShoeGroup" class="qr-img mx-auto mb-4" @error="payModal.qrFailed = true" />
-            <p v-else class="text-sm text-slate-500 mb-4" role="status">Bạn có thể chuyển khoản bằng thông tin tài khoản bên dưới.</p>
-            <dl class="text-sm text-left bg-slate-50 rounded-xl p-4 mb-4 space-y-2">
-              <div class="flex justify-between gap-3"><dt>Ngân hàng</dt><dd class="font-semibold text-right">{{ bankConfig.bankName }}</dd></div>
-              <div class="flex justify-between gap-3"><dt>Số tài khoản</dt><dd class="font-semibold text-right break-all">{{ bankConfig.accountNo }}</dd></div>
-              <div class="flex justify-between gap-3"><dt>Chủ tài khoản</dt><dd class="font-semibold text-right">{{ bankConfig.accountName }}</dd></div>
-              <div class="flex justify-between gap-3"><dt>Nội dung</dt><dd class="font-semibold text-right break-all">{{ transferContent }}</dd></div>
-            </dl>
-          </template>
-          <p v-else class="text-sm text-slate-600 leading-relaxed mb-4" role="status">Đơn hàng đã được lưu. Vui lòng liên hệ <a class="font-semibold underline" href="tel:0375990871">0375.990.871</a> để nhận thông tin chuyển khoản của cửa hàng.</p>
-          <h4 style="font-family:'Barlow Condensed',sans-serif" class="text-2xl font-bold text-[#0E0E0E] mb-3">{{ formatCurrency(payModal.total) }}</h4>
-          <p class="text-xs text-[#737373] mb-5 leading-relaxed">Sau khi chuyển khoản đúng số tiền và nội dung đơn hàng, bấm xác nhận để cập nhật cho cửa hàng.</p>
-          <div class="flex flex-col gap-2.5">
-            <button class="w-full py-3.5 bg-store-primary text-white rounded-lg text-sm font-semibold hover:bg-store-primary-hover transition-colors border-none cursor-pointer disabled:opacity-50" :disabled="payModal.confirming" @click="confirmPaid">{{ payModal.confirming ? 'ĐANG GỬI XÁC NHẬN…' : 'TÔI ĐÃ CHUYỂN KHOẢN' }}</button>
-            <button class="w-full py-3 text-sm font-semibold text-slate-600 border border-slate-200 rounded-lg disabled:opacity-50" :disabled="payModal.confirming" @click="viewPlacedOrder">Xem đơn hàng</button>
-          </div>
-        </div>
-      </div>
-    </transition>
   </div>
 </template>
 
 <style scoped>
+.checkout-page { padding: clamp(18px, 3vw, 36px) 16px 44px; }
+.checkout-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); max-width: 1030px; gap: 18px; align-items: start; margin-inline: auto; }
+.checkout-card { min-width: 0; padding: 22px; border: 1px solid var(--sg-line); border-radius: var(--sg-r-lg); background: #fff; }
+.checkout-title { margin: 0 0 17px; font-family: var(--sg-body); font-size: 25px; font-weight: 700; letter-spacing: -.025em; }
+.checkout-section-title { font-family: var(--sg-body); font-size: 16px; font-weight: 650; }
+.checkout-empty-address { padding: 10px 0 16px; color: var(--sg-muted); font-size: 13px; }
+.checkout-note { margin: 0 0 12px; font-size: 12px; color: var(--sg-primary); }
+.checkout-note summary { cursor: pointer; width: fit-content; }
+.checkout-note textarea { display: block; width: 100%; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--sg-line); border-radius: var(--sg-r-sm); color: var(--sg-ink); }
+.checkout-delivery { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 17px; padding: 10px 12px; border: 1px solid var(--sg-line); border-radius: var(--sg-r); background: var(--sg-soft); font-size: 13px; }
+.checkout-delivery p { margin-top: 2px; font-size: 12px; color: var(--sg-muted); }
+.checkout-delivery > span { flex-shrink: 0; font-weight: 600; }
+.checkout-payments { display: grid; gap: 7px; margin-top: 8px; }
+.checkout-payment-option { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--sg-line); border-radius: var(--sg-r); cursor: pointer; font-size: 13px; }
+.checkout-payment-option:has(input:checked) { background: var(--sg-primary-soft); border-color: var(--sg-primary); }
+.checkout-payment-option input { accent-color: var(--sg-primary); }
+.checkout-payment-option small { display: block; color: var(--sg-muted); line-height: 1.55; }
+.checkout-items { max-height: 205px; overflow-y: auto; padding: 8px 7px 3px 0; }
+.checkout-total { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-block: 12px; border-top: 1px solid var(--sg-line); font-size: 14px; font-weight: 600; }
+.checkout-total strong { font-size: 22px; color: var(--sg-primary); white-space: nowrap; }
+.checkout-submit { width: 100%; justify-content: center; }
+.checkout-submit:disabled { cursor: wait; opacity: .65; }
+@media (max-width: 760px) {
+  .checkout-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .checkout-card { padding: 16px; }
+}
 .modal-overlay {
   position: fixed;
   inset: 0;

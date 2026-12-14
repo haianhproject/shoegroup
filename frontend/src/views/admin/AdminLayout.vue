@@ -13,6 +13,7 @@ import { useRoute, useRouter } from "vue-router";
 import AdminIcon from "./components/AdminIcon.vue";
 import AdminLogoutModal from "./components/AdminLogoutModal.vue";
 import AdminToolbar from "./components/AdminToolbar.vue";
+import CenterNotify from "../../components/CenterNotify.vue";
 import { vDialogFocus } from '../../directives/dialogFocus';
 import { isEmployee } from '../../stores/authStore';
 import { genericBrandLogo, resolveBrandLogo } from "../../utils/brandLogos";
@@ -41,7 +42,6 @@ import {
   confirmModal,
   executeConfirm,
   toasts,
-  toastIcon,
   dismissToast,
 } from "./adminStore";
 
@@ -667,27 +667,8 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- Toasts: teleport ra <body> để không bị modal / overflow của khung admin che mất -->
     <Teleport to="body">
-      <div class="admin-overlay toast-container" aria-live="polite" aria-atomic="false">
-        <div
-          v-for="t in toasts"
-          :key="t.id"
-          class="app-toast fade-in-scale"
-          :class="'toast-' + t.type"
-        >
-          <i class="icon mr-2 text-base" :class="toastIcon(t.type)"></i>
-          <span class="grow" v-text="t.message"></span>
-          <button
-            type="button"
-            class="admin-toast-close"
-            @click="dismissToast(t.id)"
-            aria-label="Đóng thông báo"
-          >
-            <i class="icon icon-x-lg" style="font-size:0.8rem;"></i>
-          </button>
-        </div>
-      </div>
+      <CenterNotify class="admin-overlay" :notices="toasts" admin @dismiss="dismissToast" />
     </Teleport>
   </div>
 </template>

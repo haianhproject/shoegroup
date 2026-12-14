@@ -196,6 +196,7 @@ watch(
     );
 
     cartState.isMiniCartOpen = false;
+    cartState.isDrawerOpen = false;
   },
 );
 
@@ -485,11 +486,13 @@ const refreshCartStockFromServer = async () => {
 };
 
 export const refreshCartAvailability = () => {
-  if (cartStockRefreshInFlight) return cartStockRefreshInFlight;
-  cartStockRefreshInFlight = refreshCartStockFromServer().finally(() => {
-    cartStockRefreshInFlight = null;
+  if (cartStockRefreshInFlight?.owner === activeUserKey) return cartStockRefreshInFlight.promise;
+  const refresh = { owner: activeUserKey };
+  refresh.promise = refreshCartStockFromServer().finally(() => {
+    if (cartStockRefreshInFlight === refresh) cartStockRefreshInFlight = null;
   });
-  return cartStockRefreshInFlight;
+  cartStockRefreshInFlight = refresh;
+  return refresh.promise;
 };
 
 // ============================================================

@@ -3,13 +3,12 @@ import { reactive } from "vue";
 
 /* =====================================================================
    uiStore - global UI state
-   - Centered notifications (toasts shown in the middle of the screen)
+   - Customer notifications
    - Sakura petal controller (spawning on/off; residue keeps falling)
    - Promo modal visibility
    ===================================================================== */
 
 export const uiState = reactive({
-  // Centered notifications
   notifications: [],
   // Sakura petals: when spawning=false, existing petals keep falling then stop
   sakuraSpawning: true,
@@ -20,7 +19,7 @@ export const uiState = reactive({
 let notifyId = 0;
 
 /**
- * Show a centered notification.
+ * Show a notification in the storefront.
  * type: 'success' | 'error' | 'info' | 'warning'
  */
 export const notify = (payload) => {
@@ -31,7 +30,12 @@ export const notify = (payload) => {
     message: payload.message || "",
     duration: payload.duration ?? 3200,
   };
+  const last = uiState.notifications.at(-1);
+  if (last?.type === item.type && last.title === item.title && last.message === item.message) {
+    dismissNotify(last.id);
+  }
   uiState.notifications.push(item);
+  if (uiState.notifications.length > 4) uiState.notifications.shift();
   if (item.duration > 0) {
     setTimeout(() => dismissNotify(item.id), item.duration);
   }

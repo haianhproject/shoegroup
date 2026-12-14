@@ -1,166 +1,96 @@
-<!-- Mục đích: Toast thông báo toàn cục, hiển thị trạng thái bằng icon và nội dung từ uiStore. -->
+<!-- Cùng cách trình bày phản hồi thao tác, dùng màu của từng khu vực. -->
 <script setup>
-import { uiState, dismissNotify } from '../stores/uiStore'
 import { CircleCheck, CircleX, Info, TriangleAlert, X } from 'lucide-vue-next'
+
+const icons = { success: CircleCheck, error: CircleX, warning: TriangleAlert, info: Info }
+const props = defineProps({
+  notices: { type: Array, required: true },
+  admin: { type: Boolean, default: false },
+})
+const emit = defineEmits(['dismiss'])
 </script>
 
 <template>
-  <div class="toast-viewport" aria-live="polite" aria-atomic="false">
-    <transition-group name="toast-anim" tag="div" class="toast-container">
-      <div
-        v-for="n in uiState.notifications"
-        :key="n.id"
-        class="toast-card"
-        :class="`toast-${n.type || 'info'}`"
-        :role="n.type === 'error' ? 'alert' : 'status'"
-        @click="dismissNotify(n.id)"
-      >
-        <div class="toast-icon-wrap">
-          <CircleCheck
-            v-if="n.type === 'success'"
-            class="toast-svg"
-            aria-hidden="true"
-          /><CircleX
-            v-else-if="n.type === 'error'"
-            class="toast-svg"
-            aria-hidden="true"
-          /><TriangleAlert
-            v-else-if="n.type === 'warning'"
-            class="toast-svg"
-            aria-hidden="true"
-          /><Info v-else class="toast-svg" aria-hidden="true" />
-        </div>
-        <div class="toast-content">
-          <div v-if="n.title" class="toast-title">{{ n.title }}</div>
-          <div class="toast-msg">{{ n.message }}</div>
-        </div>
-        <button
-          type="button"
-          class="toast-close"
-          aria-label="Đóng thông báo"
-          @click.stop="dismissNotify(n.id)"
-        >
-          <X :size="16" aria-hidden="true" />
-        </button>
+  <TransitionGroup
+    tag="div"
+    name="notice"
+    class="notice-stack"
+    :class="{ 'notice-stack-admin': props.admin }"
+    role="region"
+    aria-label="Thông báo thao tác"
+  >
+    <div
+      v-for="notice in props.notices"
+      :key="notice.id"
+      class="notice-card"
+      :class="'notice-' + notice.type"
+      :role="notice.type === 'error' ? 'alert' : 'status'"
+    >
+      <span class="notice-symbol"><component :is="icons[notice.type] || Info" :size="19" aria-hidden="true" /></span>
+      <div class="notice-text">
+        <strong v-if="notice.title">{{ notice.title }}</strong>
+        <p v-if="notice.message">{{ notice.message }}</p>
       </div>
-    </transition-group>
-  </div>
+      <button type="button" class="notice-close" aria-label="Đóng thông báo" @click="emit('dismiss', notice.id)">
+        <X :size="16" aria-hidden="true" />
+      </button>
+    </div>
+  </TransitionGroup>
 </template>
 
 <style scoped>
-.toast-viewport {
+.notice-stack {
+  --notice-border: var(--sg-line);
+  --notice-radius: var(--sg-r-lg);
+  --notice-ink: var(--sg-ink);
+  --notice-muted: var(--sg-muted);
+  --notice-accent: var(--sg-primary);
+  --notice-accent-soft: var(--sg-primary-soft);
   position: fixed;
-  top: 120px;
-  right: 24px;
-  z-index: 9999;
+  top: calc(var(--sg-header-height, 68px) + 12px);
+  right: clamp(12px, 2vw, 24px);
+  z-index: 10010;
+  display: grid;
+  gap: 8px;
+  width: min(360px, calc(100vw - 24px));
   pointer-events: none;
-  max-width: 440px;
-  width: calc(100vw - 48px);
 }
-@media (max-width: 640px) {
-  .toast-viewport {
-    top: 116px;
-    left: 16px;
-    right: 16px;
-    width: auto;
-    max-width: none;
-  }
+.notice-stack-admin {
+  --notice-border: var(--admin-line, #dedde7);
+  --notice-radius: 9px;
+  --notice-ink: var(--admin-ink, #292936);
+  --notice-muted: var(--admin-muted, #585865);
+  --notice-accent: var(--admin-accent, #55588c);
+  --notice-accent-soft: var(--admin-accent-soft, #eeedf7);
+  top: 72px;
 }
-
-.toast-container {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.toast-card {
+.notice-card {
+  --tone: var(--notice-accent);
+  --wash: var(--notice-accent-soft);
+  display: grid;
+  grid-template-columns: 33px minmax(0, 1fr) 28px;
+  gap: 9px;
+  align-items: start;
+  padding: 10px;
+  background: #fff;
+  border: 1px solid var(--notice-border);
+  border-radius: var(--notice-radius);
+  box-shadow: 0 10px 24px #17263816;
   pointer-events: auto;
-  cursor: pointer;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-radius: 14px;
-  padding: 14px 16px;
-  box-shadow: 0 16px 36px -8px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.08);
-  border-left: 4px solid #0F172A;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.toast-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 20px 42px -8px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.12);
-}
-
-.toast-success { border-left-color: #0F172A; }
-.toast-error, .toast-warning { border-left-color: #D4001A; }
-.toast-info { border-left-color: #0F172A; }
-
-.toast-icon-wrap {
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-.toast-svg {
-  width: 20px;
-  height: 20px;
-  color: #D4001A;
-}
-
-.toast-content {
-  flex: 1;
-  min-width: 0;
-}
-.toast-title {
-  font-weight: 700;
-  font-size: 0.88rem;
-  color: #0F172A;
-  line-height: 1.3;
-  margin-bottom: 2px;
-}
-.toast-msg {
-  font-size: 0.82rem;
-  color: #475569;
-  line-height: 1.45;
-  word-break: break-word;
-}
-
-.toast-close {
-  flex-shrink: 0;
-  background: transparent;
-  border: none;
-  color: #94A3B8;
-  padding: 2px;
-  cursor: pointer;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: color 0.15s, background-color 0.15s;
-  margin-top: -2px;
-  margin-right: -4px;
-}
-.toast-close:hover {
-  color: #0F172A;
-  background: #F1F5F9;
-}
-
-/* Transitions */
-.toast-anim-enter-active {
-  transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.toast-anim-leave-active {
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.toast-anim-enter-from {
-  opacity: 0;
-  transform: translateY(-16px) scale(0.94);
-}
-.toast-anim-leave-to {
-  opacity: 0;
-  transform: translateX(30px) scale(0.96);
-}
+.notice-success { --tone: #246445; --wash: #eaf5ee; }
+.notice-warning { --tone: #805213; --wash: #fff5e3; }
+.notice-error { --tone: #963045; --wash: #fff0f1; }
+.notice-symbol { display: grid; place-items: center; width: 33px; height: 33px; border-radius: 8px; background: var(--wash); color: var(--tone); }
+.notice-text { display: grid; gap: 2px; align-self: center; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.notice-text strong { font-size: 13px; color: var(--notice-ink); font-weight: 650; }
+.notice-text p { margin: 0; color: var(--notice-muted); }
+.notice-close { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--notice-muted); cursor: pointer; }
+.notice-close:hover { background: var(--notice-accent-soft); color: var(--notice-accent); }
+.notice-close:focus-visible { outline: 2px solid var(--notice-accent); }
+.notice-enter-active, .notice-leave-active { transition: transform .18s ease, opacity .18s ease; }
+.notice-enter-from, .notice-leave-to { transform: translateY(-5px); opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .toast-card, .toast-anim-enter-active, .toast-anim-leave-active { transition: none; }
+  .notice-enter-active, .notice-leave-active { transition: none; }
 }
 </style>

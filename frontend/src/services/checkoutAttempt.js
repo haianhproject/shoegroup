@@ -17,7 +17,8 @@ export const getCheckoutAttempt = (payload) => {
   return inMemoryAttempt;
 };
 
-export const clearCheckoutAttempt = () => {
+export const clearCheckoutAttempt = (key) => {
+  if (key && inMemoryAttempt?.key !== key) return;
   inMemoryAttempt = null;
   try { sessionStorage.removeItem(STORAGE_KEY); } catch { /* optional persistence */ }
 };
