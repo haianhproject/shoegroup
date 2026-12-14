@@ -31,6 +31,7 @@ public final class ApiPolicy {
         new Rule("PUT", "^/api/addresses/\\d+$", Level.CUSTOMER),
         new Rule("DELETE", "^/api/addresses/\\d+$", Level.CUSTOMER),
         new Rule("GET", "^/api/customers/\\d+/(orders|notifications)$", Level.CUSTOMER),
+        new Rule("GET", "^/api/accounts/me/phone$", Level.CUSTOMER),
         new Rule("PUT", "^/api/accounts/\\d+$", Level.CUSTOMER)
     );
     private ApiPolicy() {}

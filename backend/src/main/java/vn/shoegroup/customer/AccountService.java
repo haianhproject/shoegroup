@@ -31,6 +31,14 @@ public class AccountService {
             FROM Users WHERE RoleID IN (1,2,3) ORDER BY RoleID, UserID DESC
             """);
     }
+    public Map<String, Object> readPhone(long id) {
+        var rows = jdbc.queryForList("""
+            SELECT UserID AS id_user, ISNULL(Phone, '') AS phone
+            FROM Users WHERE UserID=? AND ISNULL(IsActive,1)=1
+            """, id);
+        if (rows.isEmpty()) throw new ApiException(404, "Không tìm thấy tài khoản.");
+        return rows.get(0);
+    }
     public Map<String, Object> create(Map<String, Object> body) {
         String email = Values.email(Values.first(body, null, "username", "email"));
         String name = name(body.get("name"));

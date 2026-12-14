@@ -1796,6 +1796,61 @@ test('POS walk-in customers never become synthetic login accounts', () => {
   assert.equal(state.activePosOrder.value.customer_id, null);
 });
 
+test('the account form refreshes the saved phone and protects unsaved edits', async () => {
+  const actor = { id_user: 15, email: 'test@example.test', full_name: 'Khách thử', phone: '' };
+  let serverPhone = '0900000011';
+  const reads = [], writes = [];
+  const api = {
+    get: async (url) => {
+      reads.push(url);
+      return { id_user: actor.id_user, phone: serverPhone };
+    },
+    put: async (url, body) => {
+      writes.push(body);
+      return { user: { ...actor, full_name: body.name, phone: body.phone ?? serverPhone } };
+    },
+  };
+  const auth = load('src/stores/authStore.js', { '../services/apiClient': { api, setToken() {}, clearToken() {} } });
+  auth.authState.currentUser = { ...actor };
+  const listeners = new Map();
+  const document = {
+    visibilityState: 'visible',
+    addEventListener: (name, listener) => listeners.set(name, listener),
+    removeEventListener: (name) => listeners.delete(name),
+  };
+  const scope = vue.effectScope();
+  try {
+    const view = scope.run(() => load('src/views/AccountView.vue', {
+      'vue-router': { useRoute: () => ({ query: {} }), useRouter: () => ({}) },
+      '../stores/authStore': auth,
+      '../stores/uiStore': { notify() {} },
+      '../stores/cartStore': {},
+      '../services/addressService': {},
+      '../services/apiClient': { api },
+    }, { document }, ['profile', 'saveProfile']));
+    await new Promise(setImmediate);
+    assert.deepEqual(reads, ['/accounts/me/phone']);
+    assert.equal(view.profile.phone, '0900000011');
+
+    view.profile.full_name = 'Tên đang sửa';
+    view.profile.phone = '0900000013';
+    serverPhone = '0900000012';
+    listeners.get('visibilitychange')();
+    await new Promise(setImmediate);
+    assert.equal(auth.currentUser.value.phone, '0900000012');
+    assert.equal(view.profile.full_name, 'Tên đang sửa');
+    assert.equal(view.profile.phone, '0900000013');
+
+    view.profile.phone = auth.currentUser.value.phone;
+    await view.saveProfile();
+    assert.equal(Object.hasOwn(writes[0], 'phone'), false);
+    assert.equal(writes[0].name, 'Tên đang sửa');
+  } finally {
+    scope.stop();
+  }
+  assert.equal(listeners.size, 0);
+});
+
 test('home hero serializes rapid navigation and resets clones without animation', () => {
   const home = fs.readFileSync(path.join(root, 'src/views/HomeDisplay.vue'), 'utf8');
   assert.match(home, /const isHeroAnimating = ref\(false\)/);

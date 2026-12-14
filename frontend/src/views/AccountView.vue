@@ -4,7 +4,7 @@ import StoreIllustration from '../components/StoreIllustration.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { Check, ChevronDown, Copy, MapPin, Pencil, Plus, Star, Ticket, Trash2, X } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
-import { currentUser, updateProfile, logout } from '../stores/authStore'
+import { currentUser, refreshProfilePhone, updateProfile, logout } from '../stores/authStore'
 import { notify } from '../stores/uiStore'
 import { formatCurrency } from '../stores/cartStore'
 import { addressBookApi, formatAddress, vietnamAddressApi } from '../services/addressService'
@@ -74,6 +74,36 @@ watch(currentUser, (user) => {
   })
 })
 
+watch(() => currentUser.value?.phone, (phone, previous) => {
+  if (!savingProfile.value && profile.phone === (previous || '')) profile.phone = phone || ''
+}, { flush: 'sync' })
+
+watch([tab, currentUser], ([activeTab, user], _previous, onCleanup) => {
+  if (activeTab !== 'profile' || !user) return
+  const request = new AbortController()
+  let refreshing = false
+  const refresh = async () => {
+    if (refreshing || savingProfile.value || request.signal.aborted) return
+    refreshing = true
+    try {
+      await refreshProfilePhone({ signal: request.signal })
+    } catch {
+      // Keep the current form available if the profile cannot be reached.
+    } finally {
+      refreshing = false
+    }
+  }
+  const refreshWhenVisible = () => {
+    if (document.visibilityState === 'visible') void refresh()
+  }
+  document.addEventListener('visibilitychange', refreshWhenVisible)
+  onCleanup(() => {
+    request.abort()
+    document.removeEventListener('visibilitychange', refreshWhenVisible)
+  })
+  void refresh()
+}, { immediate: true })
+
 const chooseAvatar = () => avatarInput.value?.click()
 
 const onAvatarSelected = (event) => {
@@ -110,6 +140,7 @@ const saveProfile = async () => {
   if (savingProfile.value) return
   const fullName = String(profile.full_name || '').trim()
   const phone = String(profile.phone || '').trim()
+  const phoneChanged = phone !== String(currentUser.value?.phone || '').trim()
   if (!fullName) {
     notify({ type: 'error', message: 'Vui lòng nhập họ tên.' })
     return
@@ -120,7 +151,7 @@ const saveProfile = async () => {
       id: currentUser.value?.id_user || currentUser.value?.id,
       email: profile.email,
       full_name: fullName,
-      phone,
+      ...(phoneChanged ? { phone } : {}),
       avatar_url: profile.avatar_url || null,
     })
     if (r?.ok === false) {

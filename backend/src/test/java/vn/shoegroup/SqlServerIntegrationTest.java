@@ -265,6 +265,20 @@ class SqlServerIntegrationTest {
         mvc.perform(delete("/api/accounts/" + customer).header("Authorization", bearer)).andExpect(status().isForbidden());
         mvc.perform(delete("/api/accounts/" + customer).header("Authorization", "Bearer " + token(first, 1))).andExpect(status().isMethodNotAllowed());
     }
+    @Test void profileShowsTheLatestPhoneOfTheSignedInCustomer() throws Exception {
+        String route = "/api/accounts/me/phone";
+        String bearer = "Bearer " + token(customer, 2);
+        mvc.perform(get(route)).andExpect(status().isUnauthorized());
+        mvc.perform(get(route).header("Authorization", bearer))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.phone").value(""));
+
+        jdbc.update("UPDATE Users SET Phone=? WHERE UserID=?", "0900000011", customer);
+        jdbc.update("UPDATE Users SET Phone=? WHERE UserID=?", "0900000012", first);
+        mvc.perform(get(route).param("id", String.valueOf(first)).header("Authorization", bearer))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.id_user").value(customer))
+            .andExpect(jsonPath("$.phone").value("0900000011"));
+    }
     @Test void concurrentDemotionsAlwaysLeaveOneActiveAdministrator() throws Exception {
         var executor = Executors.newFixedThreadPool(2); var barrier = new CyclicBarrier(2);
         try {

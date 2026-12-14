@@ -138,6 +138,15 @@ export const logout = () => {
   saveCurrentUser(null);
 };
 
+export const refreshProfilePhone = async ({ signal } = {}) => {
+  const user = authState.currentUser;
+  const id = user?.id_user ?? user?.id ?? user?.UserID;
+  if (!id || signal?.aborted) return;
+  const profile = await api.get("/accounts/me/phone", { signal });
+  if (signal?.aborted || authState.currentUser !== user || String(profile?.id_user) !== String(id)) return;
+  if (typeof profile?.phone === "string") user.phone = profile.phone;
+};
+
 export const updateProfile = async (data) => {
   try {
     if (!data?.id) return { ok: false, message: "Khong xac dinh duoc tai khoan." };
@@ -145,7 +154,7 @@ export const updateProfile = async (data) => {
     // backend chan thay doi quyen va truoc day khien luu ho so bi 403.
     const response = await api.put(`/accounts/${data.id}`, {
       name: data.full_name,
-      phone: data.phone,
+      ...(data.phone !== undefined ? { phone: data.phone } : {}),
       ...(data.avatar_url !== undefined ? { avatar_url: data.avatar_url } : {}),
       ...(data.address !== undefined ? { address: data.address } : {}),
     });
