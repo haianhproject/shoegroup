@@ -1,16 +1,14 @@
 <!-- Mục đích: Route tương thích mở giỏ hàng và chuyển người dùng về luồng mua sắm phù hợp. -->
 <script setup>
-import { onMounted } from 'vue'
+import { nextTick, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showDrawer } from '../stores/cartStore'
 
 const router = useRouter()
-onMounted(() => {
-  showDrawer()
-  // Giữ homepage làm nền cho slide-over theo route contract của customer shell.
-  setTimeout(() => {
-    if (router.currentRoute.value.path === '/cart') router.replace('/')
-  }, 50)
+onMounted(async () => {
+  const failure = await router.replace({ name: 'home' })
+  await nextTick()
+  if (!failure && router.currentRoute.value.name === 'home') showDrawer()
 })
 </script>
 

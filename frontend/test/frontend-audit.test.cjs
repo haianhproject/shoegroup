@@ -357,6 +357,31 @@ test('navigation during the first cart stock check leaves no background poll', a
   }
 });
 
+test('opening the cart route shows the drawer after navigation settles', async () => {
+  const currentRoute = vue.ref({ name: 'UserCart' });
+  let mount;
+  let drawerOpen = false;
+  const drawerScope = vue.effectScope();
+  try {
+    drawerScope.run(() => {
+      vue.watch(currentRoute, () => { drawerOpen = false; });
+      load('src/views/UserCart.vue', {
+        vue: { ...vue, onMounted: callback => { mount = callback; } },
+        'vue-router': { useRouter: () => ({
+          currentRoute,
+          async replace(location) { currentRoute.value = location; }
+        }) },
+        '../stores/cartStore': { showDrawer() { drawerOpen = true; } }
+      });
+    });
+    await mount();
+    assert.equal(currentRoute.value.name, 'home');
+    assert.equal(drawerOpen, true);
+  } finally {
+    drawerScope.stop();
+  }
+});
+
 test('customer and admin show the same order code while local IDs remain usable', () => {
   const orders = load('src/stores/orderStore.js', {
     './authStore': { getCurrentUser: () => ({ id_user: 1 }) },
