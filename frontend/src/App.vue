@@ -41,7 +41,7 @@ watch(() => currentUser.value?.id ?? currentUser.value?.id_user, () => {
       <PromoModal v-if="!isCheckout" />
 
       <!-- TRỢ LÝ CỬA HÀNG VÀ HỖ TRỢ ZALO -->
-      <ZaloChat />
+      <ZaloChat v-if="route.name !== 'order-success'" />
     </template>
 
     <CenterNotify v-if="!isAdmin" :notices="uiState.notifications" @dismiss="dismissNotify" />

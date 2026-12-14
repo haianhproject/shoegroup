@@ -1638,7 +1638,8 @@ test('fixed customer navbar has a matching content offset and one global chat wi
   assert.match(mainCss, /--sg-header-height:\s*68px/);
   assert.match(chromeCss, /\.storefront-header\s*\{[^}]*height:\s*var\(--sg-header-height\)/);
   assert.match(chromeCss, /\.storefront\s*\{\s*--sg-header-height:\s*105px/);
-  assert.equal((app.match(/<ZaloChat\s*\/>/g) || []).length, 1);
+  assert.equal((app.match(/<ZaloChat\b[^>]*\/>/g) || []).length, 1);
+  assert.match(app, /<ZaloChat v-if="route\.name !== 'order-success'"\s*\/>/);
   assert.equal((home.match(/<ZaloChat\s*\/>/g) || []).length, 0);
 });
 
