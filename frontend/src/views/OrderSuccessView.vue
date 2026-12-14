@@ -221,6 +221,7 @@ const waitingForDelivery = computed(() => ['PENDING', 'CONFIRMED', 'SHIPPING'].i
   .confirmation-icon { width: 48px; height: 48px; margin-bottom: 13px; }
   .confirmation-icon svg { width: 26px; height: 26px; }
   .confirmation-heading p, .confirmation-details { font-size: 13px; }
+  .confirmation-details { grid-template-columns: minmax(0, 1fr) fit-content(42%); column-gap: 8px; }
   .confirmation-details > div { padding-block: 9px; }
   .confirmation-reference strong { font-size: 14px; }
   .confirmation-detail { grid-template-columns: 72px minmax(0, 1fr); column-gap: 8px; }
