@@ -2,7 +2,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ArrowRight, CircleCheck, Package } from 'lucide-vue-next'
+import { ArrowRight, Check, Package } from 'lucide-vue-next'
 import { currentUser } from '../stores/authStore'
 import { orderState, mapServerOrder, getCustomerOrderCode, getCustomerOrderStatusLabel, formatCurrency, ORDER_STATUS } from '../stores/orderStore'
 import { takeCheckoutConfirmation } from '../services/checkoutAttempt'
@@ -73,42 +73,43 @@ const waitingForDelivery = computed(() => ['PENDING', 'CONFIRMED', 'SHIPPING'].i
       <header class="confirmation-heading">
         <span class="confirmation-icon" :class="{ 'is-closed': closed }">
           <Package v-if="closed" :size="28" aria-hidden="true" />
-          <CircleCheck v-else :size="28" aria-hidden="true" />
+          <Check v-else :size="30" :stroke-width="2.7" aria-hidden="true" />
         </span>
-        <div>
-          <h1 id="confirmation-title">{{ closed ? 'Thông tin đơn hàng' : 'Đặt hàng thành công' }}</h1>
-          <p v-if="confirmation.status === 'PENDING'">ShoeGroup đã nhận đơn và sẽ xác nhận trước khi giao.</p>
-          <p v-else-if="confirmation.status === 'CONFIRMED'">Cửa hàng đang chuẩn bị đơn của bạn.</p>
-          <p v-else-if="confirmation.status === 'SHIPPING'">Đơn hàng đang trên đường giao đến bạn.</p>
-        </div>
+        <h1 id="confirmation-title">{{ closed ? 'Chi tiết đơn hàng' : 'Cảm ơn bạn đã đặt hàng' }}</h1>
+        <p v-if="confirmation.status === 'PENDING'">ShoeGroup đã nhận đơn và sẽ xác nhận trước khi giao.</p>
+        <p v-else-if="confirmation.status === 'CONFIRMED'">Cửa hàng đang chuẩn bị đơn của bạn.</p>
+        <p v-else-if="confirmation.status === 'SHIPPING'">Đơn hàng đang trên đường giao đến bạn.</p>
       </header>
 
-      <div class="confirmation-reference">
-        <div>
-          <span>Mã đơn hàng</span>
-          <strong>#{{ confirmation.code || confirmation.id }}</strong>
-        </div>
-        <span class="confirmation-status" :class="{ 'is-closed': closed }">{{ confirmation.statusLabel }}</span>
+      <div class="confirmation-summary-heading">
+        <h2><Package :size="17" aria-hidden="true" /> Thông tin đơn hàng</h2>
+        <span class="confirmation-status" :class="{ 'is-recorded': confirmation.status === 'PENDING', 'is-closed': closed }">
+          {{ confirmation.status === 'PENDING' ? 'Đã ghi nhận' : confirmation.statusLabel }}
+        </span>
       </div>
 
       <dl class="confirmation-details">
-        <div v-if="!closed && confirmation.address">
+        <div class="confirmation-reference">
+          <dt>Mã đơn hàng</dt>
+          <dd><strong>#{{ confirmation.code || confirmation.id }}</strong></dd>
+        </div>
+        <div class="confirmation-total">
+          <dt>Tổng tiền</dt>
+          <dd>{{ formatCurrency(confirmation.total) }}</dd>
+        </div>
+        <div v-if="!closed && confirmation.address" class="confirmation-detail">
           <dt>Giao đến</dt>
           <dd>
             {{ confirmation.address }}
-            <small v-if="waitingForDelivery && confirmation.eta">Dự kiến {{ confirmation.eta }}</small>
+            <small v-if="waitingForDelivery && confirmation.eta">Dự kiến giao {{ confirmation.eta }}</small>
           </dd>
         </div>
-        <div>
+        <div class="confirmation-detail">
           <dt>Thanh toán</dt>
           <dd>
             {{ confirmation.method }}
             <small v-if="confirmation.paymentStatus" :class="{ 'is-paid': paid }">{{ confirmation.paymentStatus }}</small>
           </dd>
-        </div>
-        <div>
-          <dt>Tổng tiền</dt>
-          <dd class="confirmation-amount">{{ formatCurrency(confirmation.total) }}</dd>
         </div>
       </dl>
 
@@ -136,55 +137,94 @@ const waitingForDelivery = computed(() => ['PENDING', 'CONFIRMED', 'SHIPPING'].i
 <style scoped>
 .confirmation-page {
   min-height: calc(100dvh - var(--sg-header-height, 68px));
-  padding: clamp(16px, 4dvh, 34px) 14px 30px;
-  background: var(--sg-soft);
+  padding: clamp(28px, 6dvh, 48px) 20px 32px;
+  background: linear-gradient(#fff, var(--sg-soft));
+  color: var(--sg-ink);
 }
 
 .order-confirmation {
-  width: min(100%, 720px);
+  max-width: 620px;
   margin-inline: auto;
-  padding: clamp(18px, 4vw, 32px);
-  border: 1px solid var(--sg-line);
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 10px 32px rgb(28 55 71 / 7%);
-  color: var(--sg-ink);
 }
-.confirmation-heading { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
-.confirmation-icon { display: grid; place-items: center; width: 52px; height: 52px; flex: 0 0 auto; border-radius: 14px; color: #236148; background: #eaf6ee; }
-.confirmation-icon.is-closed { color: var(--sg-primary); background: var(--sg-primary-soft); }
-.order-confirmation h1 { margin: 0; font-family: var(--sg-body); font-size: clamp(23px, 3.7vw, 32px); line-height: 1.2; font-weight: 750; }
-.confirmation-heading p { margin: 5px 0 0; font-size: 14px; color: var(--sg-muted); }
 
-.confirmation-reference { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 12px 15px; border: 1px solid var(--sg-line); border-radius: 10px; background: var(--sg-soft); }
-.confirmation-reference > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 10px; min-width: 0; }
-.confirmation-reference > div > span { color: var(--sg-muted); font-size: 13px; }
-.confirmation-reference strong { color: var(--sg-primary); font-size: 16px; overflow-wrap: anywhere; }
-.confirmation-status { padding: 3px 8px; border-radius: 6px; color: var(--sg-primary); background: var(--sg-primary-soft); font-size: 12px; font-weight: 650; }
-.confirmation-status.is-closed { color: var(--sg-muted); background: #fff; }
+.confirmation-heading { margin-bottom: clamp(20px, 4dvh, 32px); text-align: center; }
+.confirmation-icon {
+  display: grid;
+  width: 60px;
+  height: 60px;
+  place-items: center;
+  margin: 0 auto 16px;
+  border-radius: 50%;
+  background: #188247;
+  box-shadow: 0 0 0 7px #e6f4ec;
+  color: #fff;
+}
+.confirmation-icon.is-closed { background: var(--sg-primary); box-shadow: 0 0 0 7px var(--sg-primary-soft); }
+.confirmation-heading h1 {
+  margin: 0;
+  font: 800 clamp(30px, 4.2vw, 42px) / 1.08 var(--sg-display);
+  text-transform: uppercase;
+}
+.confirmation-heading p { margin: 8px auto 0; color: var(--sg-muted); font-size: 14px; }
 
-.confirmation-details { margin: 12px 0 0; }
-.confirmation-details > div { display: grid; grid-template-columns: minmax(98px, 25%) minmax(0, 1fr); gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--sg-line); font-size: 14px; }
+.confirmation-summary-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--sg-line);
+}
+.confirmation-summary-heading h2 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 15px; font-weight: 700; }
+.confirmation-summary-heading svg { color: var(--sg-primary); }
+.confirmation-status { padding: 3px 9px; border-radius: 999px; background: var(--sg-primary-soft); color: var(--sg-primary); font-size: 12px; font-weight: 650; }
+.confirmation-status.is-recorded { background: #e7f5ec; color: #246147; }
+.confirmation-status.is-closed { background: #ecf0f3; color: var(--sg-muted); }
+
+.confirmation-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  column-gap: 12px;
+  margin: 0;
+  border-bottom: 1px solid var(--sg-line);
+  font-size: 14px;
+}
+.confirmation-details > div { min-width: 0; padding-block: 11px; }
 .confirmation-details dt, .confirmation-details small { color: var(--sg-muted); }
 .confirmation-details dd { margin: 0; font-weight: 550; overflow-wrap: anywhere; }
-.confirmation-details small { display: block; margin-top: 2px; font-size: 12px; font-weight: 550; }
-.confirmation-details small.is-paid { color: #236148; }
-.confirmation-details .confirmation-amount { font-size: 19px; line-height: 1.3; color: var(--sg-primary); font-weight: 720; }
-.confirmation-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; margin-top: 18px; }
-.confirmation-actions .btn-sg { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-.confirmation-link { padding: 8px 0; color: var(--sg-primary); font-size: 14px; font-weight: 650; text-decoration: none; }
-.confirmation-link:hover { text-decoration: underline; }
-.confirmation-empty h1 { font-size: 22px; }
+.confirmation-reference dt, .confirmation-total dt { margin-bottom: 3px; font-size: 13px; }
+.confirmation-reference strong { font-size: 16px; font-weight: 700; }
+.confirmation-total { text-align: right; }
+.confirmation-total dd { color: var(--sg-primary); font-size: clamp(19px, 3.2vw, 24px); line-height: 1.2; font-weight: 750; }
+.confirmation-detail {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(86px, 25%) minmax(0, 1fr);
+  gap: 8px 12px;
+  border-top: 1px solid var(--sg-line);
+}
+.confirmation-detail small { display: block; margin-top: 3px; font-size: 12px; }
+.confirmation-detail small.is-paid { color: #246147; font-weight: 600; }
 
-@media (max-width: 510px) {
-  .confirmation-heading { align-items: start; gap: 10px; margin-bottom: 16px; }
-  .confirmation-icon { width: 42px; height: 42px; border-radius: 11px; }
-  .confirmation-icon svg { width: 23px; height: 23px; }
-  .confirmation-heading p { font-size: 13px; }
-  .confirmation-reference { padding: 9px 11px; }
-  .confirmation-details > div { grid-template-columns: minmax(76px, 26%) minmax(0, 1fr); gap: 8px; font-size: 13px; }
-  .confirmation-actions { gap: 6px 14px; margin-top: 14px; }
-  .confirmation-actions .btn-sg { width: 100%; }
-  .confirmation-actions .confirmation-link { margin-inline: auto; }
+.confirmation-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 18px; margin-top: 20px; }
+.confirmation-actions .btn-sg { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; gap: 8px; }
+.confirmation-link { display: inline-flex; align-items: center; min-height: 42px; color: var(--sg-primary); font-size: 14px; font-weight: 650; text-decoration: none; }
+.confirmation-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.confirmation-empty { text-align: center; }
+.confirmation-empty h1 { margin: 0; font-family: var(--sg-body); font-size: 22px; }
+
+@media (max-width: 480px) {
+  .confirmation-page { padding: 22px 16px 18px; }
+  .confirmation-heading { margin-bottom: 20px; }
+  .confirmation-heading h1 { font-size: clamp(26px, 8.4vw, 30px); }
+  .confirmation-icon { width: 48px; height: 48px; margin-bottom: 13px; }
+  .confirmation-icon svg { width: 26px; height: 26px; }
+  .confirmation-heading p, .confirmation-details { font-size: 13px; }
+  .confirmation-details > div { padding-block: 9px; }
+  .confirmation-reference strong { font-size: 14px; }
+  .confirmation-detail { grid-template-columns: 72px minmax(0, 1fr); column-gap: 8px; }
+  .confirmation-actions { gap: 2px 14px; margin-top: 15px; }
+  .confirmation-actions .btn-sg { width: 100%; min-height: 44px; padding-block: 10px; }
 }
 </style>
