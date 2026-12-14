@@ -3,6 +3,15 @@
 // whether this checkout committed; losing its response must not create an order twice.
 const STORAGE_KEY = 'shoegroup_checkout_attempt_v1';
 let inMemoryAttempt = null;
+let confirmedOrder = null;
+
+export const rememberCheckoutConfirmation = order => { confirmedOrder = order; };
+
+export const takeCheckoutConfirmation = (userId, orderId) => {
+  const order = confirmedOrder;
+  confirmedOrder = null;
+  return String(order?.userId) === String(userId) && order?.id === orderId ? order : null;
+};
 
 export const getCheckoutAttempt = (payload) => {
   const fingerprint = JSON.stringify(payload);

@@ -3,7 +3,7 @@
 import StoreIllustration from '../components/StoreIllustration.vue'
 import { computed, reactive, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Ticket, X } from 'lucide-vue-next'
+import { ExternalLink, MapPin, Ticket, X } from 'lucide-vue-next'
 import {
   cartItems, cartCount, cartSubtotal, formatCurrency, clearCart,
   refreshCartAvailability, cartHasUnavailableItems,
@@ -14,12 +14,12 @@ import { api } from '../services/apiClient'
 import { couponStatus, couponType } from '../services/coupons'
 import { addressBookApi, formatAddress, vietnamAddressApi } from '../services/addressService'
 import { shippingApi } from '../services/shippingService'
-import { getCheckoutAttempt, clearCheckoutAttempt } from '../services/checkoutAttempt'
+import { getCheckoutAttempt, clearCheckoutAttempt, rememberCheckoutConfirmation } from '../services/checkoutAttempt'
+import { formatOrderCode } from '../services/orderCode'
 import { vDialogFocus } from '../directives/dialogFocus'
 
 const router = useRouter()
 
-const orderNote = ref('')
 const userId = computed(() => currentUser.value?.id_user ?? currentUser.value?.id ?? currentUser.value?.UserID)
 let pageActive = true
 onUnmounted(() => { pageActive = false })
@@ -29,6 +29,9 @@ const addressesLoading = ref(false)
 const addressSaving = ref(false)
 const selectedAddressId = ref(null)
 const selectedAddress = computed(() => savedAddresses.value.find(a => a.id === selectedAddressId.value) || null)
+const deliveryAddress = computed(() => formatAddress(selectedAddress.value))
+const mapQuery = computed(() => encodeURIComponent(deliveryAddress.value + ', Việt Nam'))
+const loadedMap = ref('')
 
 const shippingCode = ref('STANDARD')
 const shippingMethods = ref([])
@@ -413,6 +416,7 @@ const placeOrder = async () => {
   if (placing.value || !owner) return
   const stillActive = () => pageActive && userId.value === owner
   placing.value = true
+  void import('./OrderSuccessView.vue').catch(() => {})
   try {
     const stockResult = await refreshCartAvailability()
     if (!stillActive()) return
@@ -431,8 +435,7 @@ const placeOrder = async () => {
     }
 
     const address = selectedAddress.value
-    const deliveryAddress = formatAddress(address)
-    if (!address || !deliveryAddress) {
+    if (!address || !deliveryAddress.value) {
       notify({ type: 'warning', title: 'Chọn địa chỉ nhận hàng' })
       return
     }
@@ -443,7 +446,7 @@ const placeOrder = async () => {
       totalAmount: total.value,
       customerName: String(address.recipient || address.fullName || '').trim(),
       customerPhone: String(address.phone || '').replace(/\s+/g, ''),
-      shippingAddress: deliveryAddress,
+      shippingAddress: deliveryAddress.value,
       addressId: address.id,
       shippingMethodCode: shippingCode.value,
       shippingFee: shippingFee.value,
@@ -451,7 +454,7 @@ const placeOrder = async () => {
       paymentMethod: payment.method,
       paymentStatus: 'Chưa thanh toán',
       status: 'Chờ xác nhận',
-      note: orderNote.value.trim(),
+      note: '',
       couponCode: appliedCoupon.value?.code || null,
       items: cartItems.value.map(item => ({
         product_id: Number(item.id_product ?? item.product?.id_product ?? item.product_id) || null,
@@ -471,9 +474,24 @@ const placeOrder = async () => {
     if (!/^[1-9]\d*$/.test(orderId)) throw new Error('Máy chủ chưa trả mã đơn hợp lệ.')
     if (userId.value !== owner) return
 
-    clearCheckoutAttempt(attempt.key)
-    await clearCart()
-    if (stillActive()) await router.replace({ name: 'order-success', query: { orderId } })
+    if (stillActive()) {
+      rememberCheckoutConfirmation({
+        id: orderId,
+        userId: owner,
+        code: data.orderCode || formatOrderCode(orderId, data.createdAt),
+        status: 'PENDING',
+        address: payload.shippingAddress,
+        eta: data.eta || etaText.value,
+        total: data.totalAmount ?? payload.totalAmount,
+        method: payment.name,
+        paymentStatus: data.paymentStatus,
+      })
+      await router.replace({ name: 'order-success', query: { orderId } })
+    }
+    if (userId.value === owner) {
+      await clearCart()
+      clearCheckoutAttempt(attempt.key)
+    }
   } catch (error) {
     if (!stillActive()) return
     if (error?.status === 409) {
@@ -496,7 +514,7 @@ const placeOrder = async () => {
   <div class="checkout-page">
 
     <!-- ── Giỏ trống ── -->
-    <div v-if="cartCount === 0" class="pt-24 flex flex-col items-center justify-center py-24 px-6 text-center">
+    <div v-if="cartCount === 0 && !placing" class="pt-24 flex flex-col items-center justify-center py-24 px-6 text-center">
       <StoreIllustration kind="bag" class="mb-5" />
       <h2 class="text-3xl font-semibold text-[#0E0E0E] mb-2">Giỏ hàng của bạn đang trống</h2>
       <p class="text-sm text-[#737373] mb-6">Không có sản phẩm nào để tiến hành thanh toán.</p>
@@ -518,6 +536,7 @@ const placeOrder = async () => {
               <button
                 type="button"
                 @click="openAddAddress"
+                :disabled="placing"
                 class="inline-flex items-center gap-1 text-xs font-semibold text-store-primary hover:underline cursor-pointer bg-transparent border-none p-0"
               >
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
@@ -536,12 +555,13 @@ const placeOrder = async () => {
               <div
                 v-for="a in savedAddresses"
                 :key="a.id"
-                @click="selectedAddressId = a.id"
+                @click="!placing && (selectedAddressId = a.id)"
                 role="radio"
                 :aria-checked="selectedAddressId === a.id"
-                tabindex="0"
-                @keydown.enter.prevent="selectedAddressId = a.id"
-                @keydown.space.prevent="selectedAddressId = a.id"
+                :aria-disabled="placing"
+                :tabindex="placing ? -1 : 0"
+                @keydown.enter.prevent="!placing && (selectedAddressId = a.id)"
+                @keydown.space.prevent="!placing && (selectedAddressId = a.id)"
                 class="flex items-start gap-3 border rounded-xl p-3.5 transition-all cursor-pointer"
                 :class="selectedAddressId === a.id
                   ? 'border-store-primary bg-store-primary-soft shadow-xs'
@@ -567,10 +587,25 @@ const placeOrder = async () => {
             <!-- Khi chưa có địa chỉ nào trong sổ -->
             <p v-else class="checkout-empty-address">Thêm địa chỉ để nhận hàng.</p>
 
-            <details v-if="savedAddresses.length" class="checkout-note">
-              <summary>Thêm ghi chú giao hàng</summary>
-              <textarea v-model="orderNote" aria-label="Ghi chú giao hàng" rows="2" maxlength="500" />
-            </details>
+            <figure v-if="deliveryAddress" class="checkout-map">
+              <figcaption>
+                <span><MapPin :size="16" aria-hidden="true" /> Vị trí giao hàng</span>
+                <a :href="'https://www.google.com/maps/search/?api=1&query=' + mapQuery" target="_blank" rel="noopener noreferrer">
+                  Mở bản đồ <ExternalLink :size="13" aria-hidden="true" />
+                </a>
+              </figcaption>
+              <div class="checkout-map-preview" :aria-busy="loadedMap !== mapQuery">
+                <p v-if="loadedMap !== mapQuery" role="status">Đang tải bản đồ…</p>
+                <iframe
+                  :key="mapQuery"
+                  :src="'https://www.google.com/maps?q=' + mapQuery + '&output=embed'"
+                  title="Bản đồ vị trí giao hàng"
+                  loading="lazy"
+                  referrerpolicy="no-referrer-when-downgrade"
+                  @load="loadedMap = mapQuery"
+                />
+              </div>
+            </figure>
           </div>
 
           <div v-if="selectedAddress" class="checkout-delivery">
@@ -587,7 +622,7 @@ const placeOrder = async () => {
             <h2 id="checkout-payment-title" class="checkout-section-title">Phương thức thanh toán</h2>
             <div class="checkout-payments">
               <label v-for="payment in payments" :key="payment.code" class="checkout-payment-option">
-                <input v-model="paymentCode" type="radio" name="payment-method" :value="payment.code" />
+                <input v-model="paymentCode" type="radio" name="payment-method" :value="payment.code" :disabled="placing" />
                 <span>
                   <strong>{{ payment.name }}</strong>
                   <small v-if="payment.desc">{{ payment.desc }}</small>
@@ -810,9 +845,14 @@ const placeOrder = async () => {
 .checkout-title { margin: 0 0 17px; font-family: var(--sg-body); font-size: 25px; font-weight: 700; letter-spacing: -.025em; }
 .checkout-section-title { font-family: var(--sg-body); font-size: 16px; font-weight: 650; }
 .checkout-empty-address { padding: 10px 0 16px; color: var(--sg-muted); font-size: 13px; }
-.checkout-note { margin: 0 0 12px; font-size: 12px; color: var(--sg-primary); }
-.checkout-note summary { cursor: pointer; width: fit-content; }
-.checkout-note textarea { display: block; width: 100%; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--sg-line); border-radius: var(--sg-r-sm); color: var(--sg-ink); }
+.checkout-map { margin: 0 0 18px; }
+.checkout-map figcaption { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 8px; font-size: 13px; }
+.checkout-map figcaption :is(span, a) { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.checkout-map a { color: var(--sg-primary); font-size: 12px; text-decoration: none; }
+.checkout-map a:hover { text-decoration: underline; }
+.checkout-map-preview { position: relative; height: clamp(192px, 24vw, 248px); border: 1px solid var(--sg-line); border-radius: var(--sg-r); overflow: hidden; background: var(--sg-soft); }
+.checkout-map-preview > p { position: absolute; inset: 0; display: grid; place-items: center; color: var(--sg-muted); font-size: 13px; pointer-events: none; }
+.checkout-map-preview iframe { display: block; width: 100%; height: 100%; border: 0; }
 .checkout-delivery { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 17px; padding: 10px 12px; border: 1px solid var(--sg-line); border-radius: var(--sg-r); background: var(--sg-soft); font-size: 13px; }
 .checkout-delivery p { margin-top: 2px; font-size: 12px; color: var(--sg-muted); }
 .checkout-delivery > span { flex-shrink: 0; font-weight: 600; }

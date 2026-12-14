@@ -2,7 +2,7 @@
 <script setup>
 import StoreIllustration from '../components/StoreIllustration.vue'
 // Mục đích: Trang theo dõi lịch sử, trạng thái và thao tác trên đơn hàng của khách.
-import { computed, onMounted, onUnmounted, ref, reactive, nextTick } from 'vue'
+import { computed, onMounted, onUnmounted, ref, reactive, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ordersByCurrentUser, ORDER_STATUS, ORDER_STATUS_LIST,
@@ -25,6 +25,16 @@ const orderCardRefs = new Map()
 const customerStatuses = ORDER_STATUS_LIST.filter(status => !['RECEIVED', 'COMPLETED'].includes(status.key))
 
 const isCentered = computed(() => router.currentRoute.value.query.center === 'true')
+const trackedOrder = computed(() => {
+  const reference = router.currentRoute?.value?.query?.orderId
+  return typeof reference === 'string' && ordersByCurrentUser.value.find(order => String(order.serverId) === reference)?.id
+})
+watch(trackedOrder, id => {
+  if (!id) return
+  statusFilter.value = 'ALL'
+  search.value = ''
+  expanded.value = id
+}, { immediate: true })
 
 const statusMeta = {
   PENDING: { color: 'amber', icon: 'pending' },
@@ -61,7 +71,7 @@ const filtered = computed(() => {
       String(o.id).toLowerCase().includes(q) || getCustomerOrderCode(o).toLowerCase().includes(q)
     )
   }
-  return list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+  return list.sort((a, b) => Number(b.id === trackedOrder.value) - Number(a.id === trackedOrder.value) || new Date(b.createdAt) - new Date(a.createdAt))
 })
 
 const setOrderCardRef = (id, element) => {

@@ -2,7 +2,7 @@
 <script setup>
 import StoreIllustration from '../components/StoreIllustration.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { Check, Copy, Ticket } from 'lucide-vue-next'
+import { Check, ChevronDown, Copy, MapPin, Pencil, Plus, Star, Ticket, Trash2, X } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { currentUser, updateProfile, logout } from '../stores/authStore'
 import { notify } from '../stores/uiStore'
@@ -457,7 +457,7 @@ const copyCoupon = async (code) => {
                 Thông tin cá nhân
               </button>
               <button :class="{ active: tab === 'address' }" @click="setTab('address')">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                <MapPin :size="17" :stroke-width="1.8" aria-hidden="true" />
                 Sổ địa chỉ
               </button>
               <button :class="{ active: tab === 'orders' }" @click="setTab('orders')">
@@ -512,7 +512,7 @@ const copyCoupon = async (code) => {
           <div v-else-if="tab === 'address'" class="acc-block">
             <div class="account-section-heading">
               <h2 class="account-heading">Sổ địa chỉ nhận hàng</h2>
-              <button class="btn-sg btn-sg-compact" @click="openAdd"><i class="icon icon-plus-lg mr-1"></i>Thêm địa chỉ mới</button>
+              <button type="button" class="btn-sg btn-sg-compact" @click="openAdd"><Plus :size="15" aria-hidden="true" /> Thêm địa chỉ mới</button>
             </div>
             <div v-if="loadingAddresses" class="text-center py-5 text-gray-500 empty-state">
               <span class="sg-spinner sg-spinner-sm mr-2" aria-hidden="true"></span>
@@ -529,16 +529,16 @@ const copyCoupon = async (code) => {
                   <div class="flex items-center gap-2 flex-wrap">
                     <strong class="recipient-name">{{ a.recipient }}</strong>
                     <span class="text-gray-500">| {{ a.phone }}</span>
-                    <span v-if="a.isDefault" class="sg-chip sg-chip-default"><i class="icon icon-check-circle-fill mr-1"></i>Mặc định</span>
+                    <span v-if="a.isDefault" class="sg-chip sg-chip-default"><Check :size="13" aria-hidden="true" /> Mặc định</span>
                   </div>
                   <div class="text-gray-600 mt-1 addr-detail-text">
                     {{ formatAddress(a) }}
                   </div>
                 </div>
                 <div class="addr-actions">
-                  <button v-if="!a.isDefault" class="link-btn set-def-btn" @click="setDefault(a.id)">Đặt mặc định</button>
-                  <button class="link-btn" @click="openEdit(a)"><i class="icon icon-pencil mr-1"></i>Sửa</button>
-                  <button class="link-btn danger" @click="deleteAddr(a.id)"><i class="icon icon-trash3 mr-1"></i>Xóa</button>
+                  <button v-if="!a.isDefault" type="button" class="link-btn set-def-btn" @click="setDefault(a.id)"><Star :size="15" aria-hidden="true" /> Đặt mặc định</button>
+                  <button type="button" class="link-btn" @click="openEdit(a)"><Pencil :size="15" aria-hidden="true" /> Sửa</button>
+                  <button type="button" class="link-btn danger" @click="deleteAddr(a.id)"><Trash2 :size="15" aria-hidden="true" /> Xóa</button>
                 </div>
               </div>
             </div>
@@ -592,7 +592,7 @@ const copyCoupon = async (code) => {
         <div class="sg-card modal-box" role="dialog" aria-modal="true" aria-labelledby="address-modal-title">
           <div class="flex justify-between items-center mb-3">
             <h2 id="address-modal-title" class="account-heading mb-0">{{ modal.editId ? 'Cập nhật địa chỉ' : 'Thêm địa chỉ mới' }}</h2>
-            <button class="btn-close-modal" aria-label="Đóng hộp thoại địa chỉ" @click="closeModal"><i class="icon icon-x-lg"></i></button>
+            <button type="button" class="btn-close-modal" aria-label="Đóng hộp thoại địa chỉ" @click="closeModal"><X :size="18" aria-hidden="true" /></button>
           </div>
           <div class="account-form-grid">
             <div class="account-field">
@@ -607,22 +607,22 @@ const copyCoupon = async (code) => {
               <label class="co-label">Tỉnh / Thành phố <span class="text-red-600">*</span></label>
               <div class="search-input-wrapper">
                 <input type="text" v-model="searchProvince" class="sg-input w-full pr-4" placeholder="Nhập để tìm Tỉnh/TP..." @focus="showProvinceDropdown = true" @blur="showProvinceDropdown = false" @input="showProvinceDropdown = true; modal.provinceId = ''" />
-                <i class="icon icon-chevron-down select-arrow"></i>
+                <ChevronDown :size="15" class="select-arrow" aria-hidden="true" />
               </div>
               <ul v-if="showProvinceDropdown" class="dropdown-search-list">
                 <li v-for="p in filteredProvinces" :key="p.code" :class="{ selected: String(modal.provinceId) === String(p.code) }" @mousedown.prevent="selectProvince(p)">{{ p.name }}</li>
-                <li v-if="filteredProvinces.length === 0" class="no-result">❌ Không tìm thấy tỉnh/thành phù hợp</li>
+                <li v-if="filteredProvinces.length === 0" class="no-result">Không tìm thấy tỉnh/thành phù hợp</li>
               </ul>
             </div>
             <div class="account-field relative">
               <label class="co-label">Phường / Xã <span class="text-red-600">*</span></label>
               <div class="search-input-wrapper">
                 <input type="text" v-model="searchCommune" class="sg-input w-full pr-4" :disabled="!modal.provinceId || loadingCommunes" :placeholder="loadingCommunes ? 'Đang tải dữ liệu...' : 'Nhập để tìm Phường/Xã...'" @focus="showCommuneDropdown = true" @blur="showCommuneDropdown = false" @input="showCommuneDropdown = true; modal.communeId = ''" />
-                <i class="icon icon-chevron-down select-arrow"></i>
+                <ChevronDown :size="15" class="select-arrow" aria-hidden="true" />
               </div>
               <ul v-if="showCommuneDropdown && modal.provinceId" class="dropdown-search-list">
                 <li v-for="w in filteredCommunes" :key="w.code" :class="{ selected: String(modal.communeId) === String(w.code) }" @mousedown.prevent="selectCommune(w)">{{ w.name }}</li>
-                <li v-if="filteredCommunes.length === 0 && !loadingCommunes" class="no-result">❌ Không tìm thấy phường/xã phù hợp</li>
+                <li v-if="filteredCommunes.length === 0 && !loadingCommunes" class="no-result">Không tìm thấy phường/xã phù hợp</li>
               </ul>
             </div>
             <div class="account-field account-field-full">
@@ -639,7 +639,7 @@ const copyCoupon = async (code) => {
           <div class="flex gap-2 mt-4 justify-end">
             <button class="btn-sg-outline" @click="closeModal">Hủy bỏ</button>
             <button class="btn-sg" :disabled="addressSaving" @click="saveAddr">
-              <i class="icon icon-check-lg mr-1"></i>{{ addressSaving ? 'Đang lưu…' : 'Lưu địa chỉ' }}
+              <Check :size="16" aria-hidden="true" /> {{ addressSaving ? 'Đang lưu…' : 'Lưu địa chỉ' }}
             </button>
           </div>
         </div>
@@ -719,6 +719,7 @@ const copyCoupon = async (code) => {
 .addr-detail-text { font-size: 14px; line-height: 1.6; color: var(--sg-muted); overflow-wrap: anywhere; }
 .sg-chip-default { background: var(--sg-primary-soft); color: var(--sg-primary-hover); font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: var(--sg-r-xs); display: inline-flex; align-items: center; }
 .addr-actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; flex-shrink: 0; }
+.addr-actions .link-btn { display: inline-flex; align-items: center; gap: 6px; }
 .link-btn { border: 0; background: transparent; font-weight: 500; font-size: 13px; color: var(--sg-muted); padding: 0; cursor: pointer; }
 .link-btn:hover { color: var(--sg-ink); }
 .link-btn.danger { color: #C0392B; }

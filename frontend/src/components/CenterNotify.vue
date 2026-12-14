@@ -1,5 +1,6 @@
 <!-- Cùng cách trình bày phản hồi thao tác, dùng màu của từng khu vực. -->
 <script setup>
+import { computed } from 'vue'
 import { CircleCheck, CircleX, Info, TriangleAlert, X } from 'lucide-vue-next'
 
 const icons = { success: CircleCheck, error: CircleX, warning: TriangleAlert, info: Info }
@@ -8,88 +9,78 @@ const props = defineProps({
   admin: { type: Boolean, default: false },
 })
 const emit = defineEmits(['dismiss'])
+const notice = computed(() => props.notices[0])
 </script>
 
 <template>
-  <TransitionGroup
-    tag="div"
-    name="notice"
+  <div
     class="notice-stack"
     :class="{ 'notice-stack-admin': props.admin }"
     role="region"
     aria-label="Thông báo thao tác"
   >
-    <div
-      v-for="notice in props.notices"
-      :key="notice.id"
-      class="notice-card"
-      :class="'notice-' + notice.type"
-      :role="notice.type === 'error' ? 'alert' : 'status'"
-    >
-      <span class="notice-symbol"><component :is="icons[notice.type] || Info" :size="19" aria-hidden="true" /></span>
-      <div class="notice-text">
-        <strong v-if="notice.title">{{ notice.title }}</strong>
-        <p v-if="notice.message">{{ notice.message }}</p>
+    <Transition name="notice" mode="out-in">
+      <div v-if="notice" :key="notice.id" class="notice-line" :class="'notice-' + notice.type">
+        <component :is="icons[notice.type] || Info" class="notice-symbol" :size="16" aria-hidden="true" />
+        <p class="notice-text" :role="notice.type === 'error' ? 'alert' : 'status'">
+          <strong v-if="notice.title">{{ notice.title }}</strong>
+          <span v-if="notice.title && notice.message" aria-hidden="true"> · </span>
+          <span v-if="notice.message">{{ notice.message }}</span>
+        </p>
+        <button type="button" class="notice-close" aria-label="Đóng thông báo" @click="emit('dismiss', notice.id)">
+          <X :size="14" aria-hidden="true" />
+        </button>
       </div>
-      <button type="button" class="notice-close" aria-label="Đóng thông báo" @click="emit('dismiss', notice.id)">
-        <X :size="16" aria-hidden="true" />
-      </button>
-    </div>
-  </TransitionGroup>
+    </Transition>
+  </div>
 </template>
 
 <style scoped>
 .notice-stack {
   --notice-border: var(--sg-line);
-  --notice-radius: var(--sg-r-lg);
   --notice-ink: var(--sg-ink);
   --notice-muted: var(--sg-muted);
   --notice-accent: var(--sg-primary);
   --notice-accent-soft: var(--sg-primary-soft);
   position: fixed;
-  top: calc(var(--sg-header-height, 68px) + 12px);
-  right: clamp(12px, 2vw, 24px);
+  top: max(7px, env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
   z-index: 10010;
-  display: grid;
-  gap: 8px;
-  width: min(360px, calc(100vw - 24px));
+  width: max-content;
+  max-width: min(620px, calc(100vw - 20px));
   pointer-events: none;
 }
 .notice-stack-admin {
   --notice-border: var(--admin-line, #dedde7);
-  --notice-radius: 9px;
   --notice-ink: var(--admin-ink, #292936);
   --notice-muted: var(--admin-muted, #585865);
   --notice-accent: var(--admin-accent, #55588c);
   --notice-accent-soft: var(--admin-accent-soft, #eeedf7);
-  top: 72px;
 }
-.notice-card {
+.notice-line {
   --tone: var(--notice-accent);
-  --wash: var(--notice-accent-soft);
   display: grid;
-  grid-template-columns: 33px minmax(0, 1fr) 28px;
-  gap: 9px;
-  align-items: start;
-  padding: 10px;
+  grid-template-columns: 16px minmax(0, 1fr) 25px;
+  gap: 7px;
+  align-items: center;
+  padding: 4px 5px 4px 10px;
   background: #fff;
   border: 1px solid var(--notice-border);
-  border-radius: var(--notice-radius);
-  box-shadow: 0 10px 24px #17263816;
-  pointer-events: auto;
+  border-radius: 8px;
+  box-shadow: 0 5px 16px #17263822;
 }
-.notice-success { --tone: #246445; --wash: #eaf5ee; }
-.notice-warning { --tone: #805213; --wash: #fff5e3; }
-.notice-error { --tone: #963045; --wash: #fff0f1; }
-.notice-symbol { display: grid; place-items: center; width: 33px; height: 33px; border-radius: 8px; background: var(--wash); color: var(--tone); }
-.notice-text { display: grid; gap: 2px; align-self: center; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-.notice-text strong { font-size: 13px; color: var(--notice-ink); font-weight: 650; }
-.notice-text p { margin: 0; color: var(--notice-muted); }
-.notice-close { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--notice-muted); cursor: pointer; }
+.notice-success { --tone: #246445; }
+.notice-warning { --tone: #805213; }
+.notice-error { --tone: #963045; }
+.notice-symbol { color: var(--tone); }
+.notice-text { margin: 0; font-size: 13px; line-height: 1.4; color: var(--notice-muted); overflow-wrap: anywhere; }
+.notice-text strong { color: var(--notice-ink); font-weight: 650; }
+.notice-close { display: grid; place-items: center; width: 25px; height: 25px; border: 0; border-radius: 5px; background: transparent; color: var(--notice-muted); cursor: pointer; pointer-events: auto; }
 .notice-close:hover { background: var(--notice-accent-soft); color: var(--notice-accent); }
 .notice-close:focus-visible { outline: 2px solid var(--notice-accent); }
 .notice-enter-active, .notice-leave-active { transition: transform .18s ease, opacity .18s ease; }
-.notice-enter-from, .notice-leave-to { transform: translateY(-5px); opacity: 0; }
+.notice-enter-from, .notice-leave-to { transform: translateY(-12px); opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
   .notice-enter-active, .notice-leave-active { transition: none; }
 }

@@ -654,7 +654,7 @@ test('checkout blocks double click before stock preflight resolves', async () =>
   assert.equal(checkout.placing.value, false);
 });
 
-function loadCheckoutSubmission(apiClient, { user = vue.ref({ id_user: 1 }), clearCart = () => {}, navigation = [], notices = [] } = {}) {
+function loadCheckoutSubmission(apiClient, { user = vue.ref({ id_user: 1 }), clearCart = () => {}, navigation = [], notices = [], confirmations = [] } = {}) {
   const page = load('src/views/CheckoutView.vue', {
     '../components/StoreIllustration.vue': {},
     'vue-router': { useRouter: () => ({ push: value => navigation.push(value), replace: value => { navigation.push(value); return Promise.resolve(); } }) },
@@ -669,21 +669,32 @@ function loadCheckoutSubmission(apiClient, { user = vue.ref({ id_user: 1 }), cle
     '../services/apiClient': { api: apiClient },
     '../services/addressService': { addressBookApi: {}, formatAddress: address => address?.line || '', vietnamAddressApi: {} },
     '../services/shippingService': { shippingApi: {} },
-    '../services/checkoutAttempt': { getCheckoutAttempt: () => ({ key: 'audit-checkout' }), clearCheckoutAttempt() {} },
+    '../services/checkoutAttempt': {
+      getCheckoutAttempt: () => ({ key: 'audit-checkout' }),
+      clearCheckoutAttempt() {},
+      rememberCheckoutConfirmation: order => confirmations.push(order),
+    },
   }, {}, ['placeOrder', 'placing', 'paymentCode', 'savedAddresses', 'selectedAddressId']);
   page.savedAddresses.value = [{ id: 4, recipient: 'Khách thử', phone: '0912345678', line: 'Địa chỉ thử' }];
   page.selectedAddressId.value = 4;
   return page;
 }
 
-test('both checkout methods create the order once and open its receipt', async () => {
+test('checkout opens the confirmed order before clearing the cart', async () => {
   for (const method of ['BANK', 'COD']) {
-    const calls = [], navigation = [];
+    const calls = [], navigation = [], confirmations = [];
     let clears = 0;
     const page = loadCheckoutSubmission({ post: async (...args) => {
       calls.push(args);
-      return { orderId: 25 };
-    } }, { clearCart: () => clears++, navigation });
+      return { orderId: 25, totalAmount: 521000, paymentStatus: method === 'BANK' ? 'Đã thanh toán' : 'Chưa thanh toán' };
+    } }, {
+      clearCart: () => {
+        assert.equal(navigation[0]?.name, 'order-success');
+        clears++;
+      },
+      navigation,
+      confirmations,
+    });
     page.paymentCode.value = method;
     await page.placeOrder();
     assert.equal(calls.length, 1);
@@ -693,7 +704,19 @@ test('both checkout methods create the order once and open its receipt', async (
     assert.equal(clears, 1);
     assert.equal(navigation[0].name, 'order-success');
     assert.equal(navigation[0].query.orderId, '25');
+    assert.equal(confirmations[0].total, 521000);
+    assert.equal(confirmations[0].userId, 1);
   }
+});
+
+test('the immediate checkout confirmation can only be read once by the order owner', () => {
+  const store = load('src/services/checkoutAttempt.js');
+  const confirmation = { id: '25', userId: 1, total: 521000 };
+  store.rememberCheckoutConfirmation(confirmation);
+  assert.equal(store.takeCheckoutConfirmation(2, '25'), null);
+  store.rememberCheckoutConfirmation(confirmation);
+  assert.deepEqual(store.takeCheckoutConfirmation(1, '25'), confirmation);
+  assert.equal(store.takeCheckoutConfirmation(1, '25'), null);
 });
 
 test('checkout keeps the cart when the server response is lost', async () => {

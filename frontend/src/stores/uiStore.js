@@ -17,6 +17,7 @@ export const uiState = reactive({
 });
 
 let notifyId = 0;
+let notifyTimer;
 
 /**
  * Show a notification in the storefront.
@@ -30,14 +31,10 @@ export const notify = (payload) => {
     message: payload.message || "",
     duration: payload.duration ?? 3200,
   };
-  const last = uiState.notifications.at(-1);
-  if (last?.type === item.type && last.title === item.title && last.message === item.message) {
-    dismissNotify(last.id);
-  }
-  uiState.notifications.push(item);
-  if (uiState.notifications.length > 4) uiState.notifications.shift();
+  clearTimeout(notifyTimer);
+  uiState.notifications.splice(0, uiState.notifications.length, item);
   if (item.duration > 0) {
-    setTimeout(() => dismissNotify(item.id), item.duration);
+    notifyTimer = setTimeout(() => dismissNotify(item.id), item.duration);
   }
   return item.id;
 };

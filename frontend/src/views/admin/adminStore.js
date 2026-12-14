@@ -52,19 +52,14 @@ export const db = reactive({
 /* ---------------- TOASTS (thay thế alert) ---------------- */
 export const toasts = ref([]);
 let toastSeq = 0;
-export const TOAST_DURATION = 5000;
-export const TOAST_MAX = 4;
+let toastTimer;
+const TOAST_DURATION = 5000;
 export function notify(message, type = "info") {
   const id = ++toastSeq;
   const text = String(message == null ? "" : message);
-  const last = toasts.value[toasts.value.length - 1];
-  if (last && last.message === text && last.type === type) {
-    toasts.value = toasts.value.filter((t) => t.id !== last.id);
-  }
-  toasts.value = [...toasts.value, { id, message: text, type }].slice(-TOAST_MAX);
-  setTimeout(() => {
-    toasts.value = toasts.value.filter((t) => t.id !== id);
-  }, TOAST_DURATION);
+  clearTimeout(toastTimer);
+  toasts.value = [{ id, message: text, type }];
+  toastTimer = setTimeout(() => dismissToast(id), TOAST_DURATION);
 }
 export function dismissToast(id) {
   toasts.value = toasts.value.filter((t) => t.id !== id);
@@ -1362,11 +1357,11 @@ export function printInvoice(o) {
     "<style>" +
     "*{box-sizing:border-box;font-family:Arial,Helvetica,sans-serif;} " +
     "body{margin:0;padding:18px;color:#26323d;background:#f3f5f7;font-variant-numeric:tabular-nums;} " +
-    ".inv{max-width:400px;margin:0 auto;padding:20px;background:white;border:1px solid #d7dce4;border-top:2px solid #53578a;} " +
+    ".inv{max-width:500px;margin:0 auto;padding:20px;background:white;border:1px solid #d7dce4;border-top:2px solid #53578a;} " +
     ".top{text-align:center;} " +
     ".brand{font-size:17px;font-weight:800;letter-spacing:.05em;} " +
     ".muted{color:#566371;font-size:11px;} " +
-    "h1{font-size:19px;text-align:center;margin:7px 0 4px;} " +
+    "h1{font-size:22px;text-align:center;margin:7px 0 4px;} " +
     ".meta{border-block:1px solid #d7dce4;padding-block:9px;font-size:13px;line-height:1.6;margin:12px 0 0;overflow-wrap:anywhere;} " +
     "table{width:100%;border-collapse:collapse;margin-top:5px;font-size:13px;} " +
     "th,td{border-bottom:1px solid #d7dce4;padding:6px 4px;vertical-align:top;} " +
@@ -1423,7 +1418,7 @@ export function printInvoice(o) {
     "</tbody></table>" +
     "<div class='noprint'><button class='btn' onclick='window.print()'>In / Lưu PDF</button></div>" +
     "</div></body></html>";
-  const win = window.open("", "_blank", "width=520,height=720");
+  const win = window.open("", "_blank", "width=560,height=720");
   if (!win) {
     notify(
       "Trình duyệt đang chặn cửa sổ in. Vui lòng cho phép popup.",

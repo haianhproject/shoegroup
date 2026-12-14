@@ -34,6 +34,7 @@ const router = createRouter({
   ],
   scrollBehavior(to, from, savedPosition) {
     if (savedPosition) return savedPosition;
+    if (to.name === "order-success" && from.name === "checkout") return { top: 0, behavior: "instant" };
     if (to.path === from.path) return false;
     return { top: 0 };
   },

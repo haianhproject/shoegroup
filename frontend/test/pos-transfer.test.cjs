@@ -54,7 +54,7 @@ test('POS invoice uses one scrollable body and keeps its action footer visible',
   assert.match(view, /class="pos-invoice-body"/);
   assert.match(view, /pos-invoice-footer/);
   assert.doesNotMatch(view, /max-height:72vh/);
-  assert.match(theme, /\.custom-modal-box\.pos-invoice-dialog[^}]*max-width:\s*400px[^}]*overflow:\s*hidden/);
+  assert.match(theme, /\.custom-modal-box\.pos-invoice-dialog[^}]*max-width:\s*500px[^}]*overflow:\s*hidden/);
   assert.match(theme, /\.pos-invoice-body[^}]*overflow-y:\s*auto/);
 });
 
