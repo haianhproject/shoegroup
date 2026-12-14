@@ -28,6 +28,9 @@ test('POS requires a customer name and valid Vietnamese mobile number', async ()
   assert.equal(validatePosCustomer({ customer_name: '', customer_phone: '0901234567' }).ok, false);
   assert.equal(validatePosCustomer({ customer_name: 'Nguyễn An', customer_phone: '' }).ok, false);
   assert.equal(validatePosCustomer({ customer_name: 'Nguyễn An', customer_phone: '0123456789' }).ok, false);
+  const account = { customer_type: 'Có tài khoản', customer_name: 'Nguyễn An', customer_phone: '0901234567' };
+  assert.equal(validatePosCustomer(account).ok, false);
+  assert.equal(validatePosCustomer({ ...account, customer_id: 7 }).ok, true);
   assert.deepEqual(validatePosCustomer({
     customer_name: '  Nguyễn   An  ',
     customer_phone: '090 123 4567',

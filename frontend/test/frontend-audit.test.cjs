@@ -1789,8 +1789,11 @@ test('POS walk-in customers never become synthetic login accounts', () => {
   const admin = fs.readFileSync(path.join(root, 'src/views/admin/adminStore.js'), 'utf8');
   assert.doesNotMatch(server, /@walkin\.local/);
   assert.match(server, /UserID:\s*null[\s\S]*is_walkin:\s*true/);
-  assert.match(admin, /o\.customer_id = c\.is_walkin/);
   assert.match(admin, /is_walkin:\s*Boolean\(c\.IsWalkIn \?\? c\.is_walkin\)/);
+  const state = loadAdminRealtime();
+  state.setPosCustomerType('Có tài khoản');
+  state.pickPosCustomer({ id: 7, name: 'Khách lẻ', phone: '0901111111', is_walkin: true });
+  assert.equal(state.activePosOrder.value.customer_id, null);
 });
 
 test('home hero serializes rapid navigation and resets clones without animation', () => {

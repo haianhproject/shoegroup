@@ -11,7 +11,8 @@ import {
   posSearch, posVariants, addToCart, removeCartItem,
   posSizeFilter, posColorFilter, posSizeOptions, posColorOptions,
   posSubtotal, posDiscountAmount, posGrandTotal, posChange, getDisplayName,
-  posCustomerSearch, posCustomerResults, pickPosCustomer,
+  posCustomerSearch, posCustomerResults, selectedPosCustomer, setPosCustomerType, pickPosCustomer,
+  posCustomerSaving, savePosCustomerPhone,
   checkoutPos, confirmPosCheckout, posConfirmModal, formatPrice, formatDate, validateCartItemQty, posSubmitting,
   posInvoiceModal, posInvoiceCompletedAt, closePosInvoice, openLastPosInvoice, printPosInvoice,
   posCartBusy, posCartReady, loadPosCart, posCartItemMax, fetchAllData,
@@ -21,7 +22,8 @@ import {
 const qtyInputs = ref({})
 const posInitialized = ref(false)
 const closingCart = ref(null)
-const posControlsLocked = computed(() => !posInitialized.value || posCartBusy.value || posSubmitting.value || posConfirmModal.open || !!closingCart.value || !posCartReady.value)
+const posControlsLocked = computed(() => !posInitialized.value || posCartBusy.value || posSubmitting.value || posCustomerSaving.value || posConfirmModal.open || !!closingCart.value || !posCartReady.value)
+const needsCustomerPhone = computed(() => selectedPosCustomer.value && !String(selectedPosCustomer.value.phone || '').trim())
 const activeInvoiceCode = computed(() => posPendingCarts.value.find(cart => String(cart.id) === String(posCartId.value))?.code || '')
 const receiptItems = computed(() => posInvoiceModal.items.map(item => ({
   key: item.product_variant_id,
@@ -67,7 +69,9 @@ function imageError(event) {
   event.target.src = productPlaceholder
 }
 function updateCustomerPhone(event) {
-  activePosOrder.value.customer_phone = event.target.value.replace(/\D/g, '').slice(0, 10)
+  const phone = event.target.value.replace(/\D/g, '').slice(0, 10)
+  activePosOrder.value.customer_phone = phone
+  event.target.value = phone
 }
 watch(posVariants, variants => {
   for (const v of variants) {
@@ -108,38 +112,38 @@ onUnmounted(()=>clearInterval(cartRefresh))
             <h6 class="font-bold mb-0 text-gray-900"><i class="icon icon-person-circle mr-2"></i>Khách hàng</h6>
           </div>
           <div class="flex gap-2 mb-3">
-            <button @click="activePosOrder.customer_type = 'Có tài khoản'" class="btn btn-sm rounded-1 px-3 border" :class="activePosOrder.customer_type === 'Có tài khoản' ? 'btn-dark text-white border-dark' : 'btn-white text-gray-600'">Có tài khoản</button>
-            <button @click="activePosOrder.customer_type = 'Khách lẻ'" class="btn btn-sm rounded-1 px-3 border" :class="activePosOrder.customer_type === 'Khách lẻ' ? 'btn-dark text-white border-dark' : 'btn-white text-gray-600'">Khách lẻ</button>
+            <button type="button" @click="setPosCustomerType('Có tài khoản')" :disabled="posControlsLocked" :aria-pressed="activePosOrder.customer_type === 'Có tài khoản'" class="btn btn-sm rounded-1 px-3 border" :class="activePosOrder.customer_type === 'Có tài khoản' ? 'btn-dark text-white border-dark' : 'btn-white text-gray-600'">Có tài khoản</button>
+            <button type="button" @click="setPosCustomerType('Khách lẻ')" :disabled="posControlsLocked" :aria-pressed="activePosOrder.customer_type === 'Khách lẻ'" class="btn btn-sm rounded-1 px-3 border" :class="activePosOrder.customer_type === 'Khách lẻ' ? 'btn-dark text-white border-dark' : 'btn-white text-gray-600'">Khách lẻ</button>
           </div>
 
           <!-- Khách lẻ: không cần nút lưu thủ công, hệ thống tự động lưu đơn hàng khi thanh toán -->
           <div v-if="activePosOrder.customer_type === 'Khách lẻ'" class="grid grid-cols-12 gap-3">
             <div class="col-span-12 md:col-span-6">
               <label class="block text-sm font-medium uppercase text-gray-600">Tên khách hàng <span class="text-red-600">*</span></label>
-              <input v-model="activePosOrder.customer_name" type="text" class="sg-input rounded-2" placeholder="Nhập tên khách hàng" maxlength="100" autocomplete="name" required>
+              <input v-model="activePosOrder.customer_name" type="text" class="sg-input rounded-2" placeholder="Nhập tên khách hàng" maxlength="100" autocomplete="name" :disabled="posControlsLocked" required>
             </div>
             <div class="col-span-12 md:col-span-6">
               <label class="block text-sm font-medium uppercase text-gray-600">Số điện thoại <span class="text-red-600">*</span></label>
-              <input :value="activePosOrder.customer_phone" @input="updateCustomerPhone" type="tel" inputmode="numeric" class="sg-input rounded-2" placeholder="VD: 0901234567" maxlength="10" autocomplete="tel" required>
+              <input :value="activePosOrder.customer_phone" @input="updateCustomerPhone" type="tel" inputmode="numeric" class="sg-input rounded-2" placeholder="VD: 0901234567" maxlength="10" autocomplete="tel" :disabled="posControlsLocked" required>
             </div>
           </div>
 
           <!-- Có tài khoản: chỉ hiện danh sách KHI ĐÃ TÌM KIẾM -->
           <div v-else>
-            <label class="block text-sm font-medium uppercase text-gray-600">Tìm khách hàng</label>
+            <label for="pos-customer-search" class="block text-sm font-medium uppercase text-gray-600">Tìm khách hàng</label>
             <div class="relative mb-2">
               <i class="icon icon-search absolute text-gray-600" style="left:12px;top:50%;transform:translateY(-50%);"></i>
-              <input v-model="posCustomerSearch" type="text" class="sg-input rounded-2 pl-5" placeholder="Nhập tên hoặc SĐT để tìm...">
+              <input id="pos-customer-search" v-model="posCustomerSearch" type="search" class="sg-input rounded-2 pl-5" placeholder="Nhập tên hoặc SĐT để tìm..." :disabled="posControlsLocked">
             </div>
             <!-- Chưa gõ gì: ẩn hoàn toàn danh sách khách hàng -->
-            <p v-if="!posCustomerSearch.trim()" class="text-gray-600 text-sm fst-italic mb-0">
+            <p v-if="!posCustomerSearch.trim() && !selectedPosCustomer" class="text-gray-600 text-sm fst-italic mb-0">
               Nhập từ khóa để hiển thị danh sách khách hàng có tên gần giống.
             </p>
-            <template v-else>
+            <template v-if="posCustomerSearch.trim()">
               <!-- Khung cuộn cao vừa đủ 3 khách hàng gần nhất -->
               <div class="border rounded-2" style="max-height:159px;overflow-y:auto;">
                 <div v-if="posCustomerResults.length === 0" class="text-center text-gray-600 text-sm py-3">Không có khách phù hợp.</div>
-                <button v-for="c in posCustomerResults" :key="c.id" @click="pickPosCustomer(c)" class="btn w-full text-start flex items-center gap-2 border-0 border-b rounded-0 py-2" style="height:53px;" :class="String(activePosOrder.customer_id) === String(c.id) ? 'bg-light-gray' : 'bg-white'">
+                <button v-for="c in posCustomerResults" :key="c.id" type="button" @click="pickPosCustomer(c)" :disabled="posControlsLocked" :aria-pressed="String(activePosOrder.customer_id) === String(c.id)" class="btn w-full text-start flex items-center gap-2 border-0 border-b rounded-0 py-2" style="height:53px;" :class="String(activePosOrder.customer_id) === String(c.id) ? 'bg-light-gray' : 'bg-white'">
                   <span class="rounded-full bg-light-gray inline-flex items-center justify-center shrink-0" style="width:34px;height:34px;"><i class="icon icon-person text-gray-600"></i></span>
                   <span class="grow overflow-hidden">
                     <span class="block text-sm font-medium text-gray-900 text-truncate" v-text="c.name"></span>
@@ -152,6 +156,17 @@ onUnmounted(()=>clearInterval(cartRefresh))
                 Cuộn để xem thêm (<span v-text="posCustomerResults.length"></span> kết quả)
               </p>
             </template>
+            <div v-if="selectedPosCustomer" class="pos-selected-customer">
+              <strong class="text-sm font-medium text-gray-900">{{ selectedPosCustomer.name }}</strong>
+              <form v-if="needsCustomerPhone" class="mt-2" @submit.prevent="savePosCustomerPhone">
+                <label for="pos-customer-phone" class="block text-sm font-medium text-gray-600">Số điện thoại</label>
+                <input id="pos-customer-phone" :value="activePosOrder.customer_phone" @input="updateCustomerPhone" type="tel" inputmode="numeric" class="sg-input rounded-2" placeholder="VD: 0901234567" maxlength="10" autocomplete="tel" :disabled="posControlsLocked" required>
+                <button type="submit" class="btn btn-sm btn-dark rounded-2 mt-2" :disabled="posControlsLocked">
+                  {{ posCustomerSaving ? 'Đang lưu…' : 'Lưu số điện thoại' }}
+                </button>
+              </form>
+              <p v-else class="text-gray-600 text-sm mb-0">{{ selectedPosCustomer.phone }}</p>
+            </div>
           </div>
         </div>
 
@@ -359,6 +374,7 @@ onUnmounted(()=>clearInterval(cartRefresh))
 .pos-pending-label { padding: 7px 4px 7px 12px; font-size: 13px; font-weight: 650; white-space: nowrap; }
 .pos-pending-close { width: 32px; margin: 2px; min-height: 32px; border-radius: 6px; opacity: .75; }
 .pos-pending-close:hover:not(:disabled) { background: var(--admin-canvas); opacity: 1; }
+.pos-selected-customer { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--admin-line); }
 .pos-pending-tab.is-active .pos-pending-close:hover:not(:disabled) { background: var(--admin-accent-line); }
 .pos-pending-label:focus-visible, .pos-pending-close:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
 .pos-pending-label:disabled, .pos-pending-close:disabled { cursor: not-allowed; opacity: .55; }

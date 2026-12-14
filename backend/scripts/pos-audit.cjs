@@ -167,9 +167,10 @@ async function main(){
     ok(await request('/variantDiscounts/'+discount,'PUT',{active:false}));
     assert.equal((await pool.request().query(`SELECT DiscountValue,IsActive FROM VariantDiscounts WHERE VariantDiscountID=${Number(discount)}`)).recordset[0].DiscountValue,10);
   });
-  await check('employee has real POS access but no catalog/account/report administration',async()=>{
+  let employee;
+  await check('employee can complete a POS sale and fill the customer phone only after payment',async()=>{
     ok(await request('/accounts','POST',{username:'employee-audit@example.test',name:'Employee audit',password:'employee-audit-password',role_id:3}));
-    const employee={id:(await pool.request().query("SELECT UserID FROM Users WHERE Email='employee-audit@example.test'")).recordset[0].UserID,email:'employee-audit@example.test',role:'Employee'};
+    employee={id:(await pool.request().query("SELECT UserID FROM Users WHERE Email='employee-audit@example.test'")).recordset[0].UserID,email:'employee-audit@example.test',role:'Employee'};
     ok(await request('/orders','GET',undefined,employee));ok(await request('/inventory','GET',undefined,employee));
     ok(await request('/accounts','GET',undefined,employee),403);
     ok(await request('/v2/dashboard/summary','GET',undefined,employee),403);
@@ -181,19 +182,48 @@ async function main(){
     const row=ok(await request('/products')).find(p=>p.id===product).variants.find(v=>v.id===v2.id);
     ok(await request('/products/'+product+'/variants/'+v2.id+'/status','PUT',{active:true,version:row.version}));
     ok(await request('/variantDiscounts/'+discount,'PUT',{active:true}));
+    const customer=ok(await request('/register','POST',{
+      fullName:'POS checkout customer',email:'pos-checkout-audit@example.test',password:'Audit-Only-Password-2026'
+    },null)).user;
+    assert.equal(customer.phone,null);
     let cart=ok(await request('/pos/cart','GET',undefined,employee));
     cart=ok(await request('/pos/cart/items/'+v2.id,'PUT',{cart_id:cart.cart_id,revision:cart.revision,quantity:1},employee));
-    const body={pos_cart_id:cart.cart_id,pos_cart_revision:cart.revision,customer_name:'Staff buyer',customer_phone:'0901234567',payment_method:'Tiền mặt',cash_given:500000,payment_status:'Đã thanh toán',status:'Đã nhận hàng',total:315000,products:[{product_id:product,product_variant_id:v2.id,quantity:1,price:1}]};
+    const body={pos_cart_id:cart.cart_id,pos_cart_revision:cart.revision,user_id:customer.id_user,customer_name:customer.full_name,customer_phone:'0901234567',payment_method:'Tiền mặt',cash_given:500000,payment_status:'Đã thanh toán',status:'Đã nhận hàng',total:315000,products:[{product_id:product,product_variant_id:v2.id,quantity:1,price:1}]};
+    ok(await request('/orders','POST',{...body,cash_given:1},employee),400);
+    const readCustomer=async()=>ok(await request('/customers','GET',undefined,employee)).find(row=>Number(row.id)===customer.id_user);
+    assert.equal((await readCustomer()).phone,null);
     const first=ok(await api('/orders',{user:employee,method:'POST',body,headers:{'Idempotency-Key':'employee-pos-audit'}}));
     const again=ok(await api('/orders',{user:employee,method:'POST',body,headers:{'Idempotency-Key':'employee-pos-audit'}}));assert.equal(first.orderId,again.orderId);
+    assert.equal(first.customerProfilePhone,body.customer_phone);
+    assert.equal((await readCustomer()).phone,body.customer_phone);
     const saved=(await pool.request().query(`SELECT o.HandledBy,d.UnitPrice FROM Orders o JOIN OrderDetails d ON d.OrderID=o.OrderID WHERE o.OrderID=${Number(first.orderId)}`)).recordset[0];
     assert.equal(saved.UnitPrice,315000);assert.ok(String(saved.HandledBy).includes('Employee audit'));
     assert.equal(first.cashGiven,500000);assert.equal(first.changeAmount,185000);
     const receipt=ok(await request('/orders','GET',undefined,employee)).find(o=>o.id===first.orderId);
     assert.equal(receipt.cash_given,500000);assert.equal(receipt.handled_by_user_id,employee.id);assert.equal(receipt.products[0].sku,v2.sku);
+    assert.equal(receipt.customer_phone,body.customer_phone);
     ok(await request('/orders/'+first.orderId+'/payment','PUT',{payment_status:'Đã thanh toán',amount:315000,currency:'VND'},employee));
     ok(await request('/orders/'+first.orderId+'/status','PUT',{status:'Đã nhận hàng'},employee));
     assert.equal((await pool.request().query(`SELECT StockQuantity FROM ProductVariants WHERE ProductVariantID=${Number(v2.id)}`)).recordset[0].StockQuantity,9);
+  });
+  await check('manual POS phone saves require staff and preserve the first number during concurrent writes',async()=>{
+    const customer=ok(await request('/register','POST',{
+      fullName:'POS manual save customer',email:'pos-phone-audit@example.test',password:'Audit-Only-Password-2026'
+    },null)).user;
+    const route=`/pos/customers/${customer.id_user}/phone`;
+    const phone='0911234567', other='0921234567';
+    ok(await request(route,'PUT',{phone},users[0]),403);
+    ok(await request(route,'PUT',{phone:'123'},employee),400);
+    ok(await request(`/pos/customers/${employee.id}/phone`,'PUT',{phone},employee),404);
+    const saves=await Promise.all([
+      request(route,'PUT',{phone:'091 123 4567'},employee),
+      request(route,'PUT',{phone:other},admin),
+    ]);
+    const saved=ok(saves[0]).phone;
+    assert.ok([phone,other].includes(saved));
+    assert.equal(ok(saves[1]).phone,saved);
+    const row=ok(await request('/customers','GET',undefined,employee)).find(c=>Number(c.id)===customer.id_user);
+    assert.equal(row.phone,saved);
   });
   await check('coupon toggles preserve amounts and expired coupons are immutable',async()=>{
     const body={code:'MERGE-AUDIT',name:'Coupon audit',discount_type:'Phần trăm',value:10,quantity:5,start_date:'2099-01-01',expiry:'2099-01-01',active:true};

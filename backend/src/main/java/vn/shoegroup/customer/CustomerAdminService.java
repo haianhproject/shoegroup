@@ -19,6 +19,27 @@ public class CustomerAdminService {
     this.passwords = passwords;
   }
 
+  @Transactional
+  public Map<String, Object> savePhone(int userId, Object value) {
+    String phone = Values.string(value).replaceAll("\\s+", "");
+    if (!phone.matches("0[35789]\\d{8}"))
+      throw new ApiException(400, "Số điện thoại phải có 10 số và bắt đầu bằng 03, 05, 07, 08 hoặc 09.");
+    String saved = fillMissingPhone(userId, phone);
+    if (saved == null) throw new ApiException(404, "Không tìm thấy tài khoản khách hàng đang hoạt động.");
+    return Map.of("success", true, "phone", saved);
+  }
+
+  // The conditional update gives simultaneous saves the same stored phone without overwriting it.
+  public String fillMissingPhone(int userId, String phone) {
+    int updated = jdbc.update("""
+        UPDATE Users SET Phone=?
+        WHERE UserID=? AND RoleID=2 AND IsActive=1 AND NULLIF(LTRIM(RTRIM(Phone)), '') IS NULL
+        """, phone, userId);
+    if (updated == 1) return phone;
+    return jdbc.query("SELECT Phone FROM Users WHERE UserID=? AND RoleID=2 AND IsActive=1",
+        rs -> rs.next() ? rs.getString("Phone") : null, userId);
+  }
+
   @Transactional(isolation = Isolation.SERIALIZABLE)
   public Map<String, Object> create(Map<String, Object> body) {
     String name = Values.text(Values.first(body, "Khach le", "FullName", "name", "full_name"), 101);

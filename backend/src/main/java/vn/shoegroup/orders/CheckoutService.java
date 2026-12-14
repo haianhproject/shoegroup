@@ -16,6 +16,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.shoegroup.api.*;
+import vn.shoegroup.customer.CustomerAdminService;
 import vn.shoegroup.security.ApiUser;
 import vn.shoegroup.shipping.ShippingService;
 import vn.shoegroup.catalog.CatalogIdentityService;
@@ -29,18 +30,22 @@ public class CheckoutService {
   private final ObjectMapper mapper;
   private final TransactionTemplate transaction;
   private final CatalogIdentityService identity;
+  private final CustomerAdminService customers;
 
   public CheckoutService(
       OrderSql sql,
       ShippingService shipping,
       OrderEffects effects,
       ObjectMapper mapper,
-      PlatformTransactionManager manager, CatalogIdentityService identity) {
+      PlatformTransactionManager manager,
+      CatalogIdentityService identity,
+      CustomerAdminService customers) {
     this.sql = sql;
     this.shipping = shipping;
     this.effects = effects;
     this.mapper = mapper;
     this.identity=identity;
+    this.customers = customers;
     transaction = new TransactionTemplate(manager);
     transaction.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
   }
@@ -449,6 +454,10 @@ public class CheckoutService {
             quote.get("distanceKm"),
             "eta",
             quote.get("eta"));
+    if (user.staff() && uid != null && aid == null && paid(payment)) {
+      String profilePhone = customers.fillMissingPhone(uid, phone);
+      if (profilePhone != null) response.put("customerProfilePhone", profilePhone);
+    }
     sql.history(id, "", status, "Tạo đơn hàng", user.id());
     if (key != null) {
       try {

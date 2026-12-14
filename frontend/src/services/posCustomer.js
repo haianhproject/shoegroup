@@ -7,6 +7,9 @@ export function validatePosCustomer(customer = {}) {
     .replace(/\s+/g, " ");
   const phone = String(customer.customer_phone || "").replace(/\D/g, "");
 
+  if (customer.customer_type === "Có tài khoản" && !/^[1-9]\d*$/.test(String(customer.customer_id))) {
+    return { ok: false, name, phone, message: "Vui lòng chọn khách hàng trong kết quả tìm kiếm." };
+  }
   if (!name) {
     return {
       ok: false,

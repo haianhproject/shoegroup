@@ -1873,9 +1873,26 @@ export function clearPosCoupon() {
   activePosOrder.value.coupon_code = "";
 }
 export const posCustomerSearch = ref("");
+export const posCustomerSaving = ref(false);
+export const selectedPosCustomer = computed(() => {
+  const order = activePosOrder.value;
+  if (order.customer_type !== "Có tài khoản" || !order.customer_id) return null;
+  return db.customers.find((c) => !c.is_walkin && String(c.id) === String(order.customer_id)) ?? null;
+});
 export const posCustomerReady = computed(
   () => validatePosCustomer(activePosOrder.value).ok,
 );
+
+watch(() => [activePosOrder.value, selectedPosCustomer.value?.phone], ([order, phone]) => {
+  if (String(phone || "").trim()) order.customer_phone = phone;
+}, { flush: "sync" });
+
+export function setPosCustomerType(type) {
+  const order = activePosOrder.value;
+  if (order.customer_type === type) return;
+  Object.assign(order, { customer_type: type, customer_id: null, customer_name: "", customer_phone: "" });
+  posCustomerSearch.value = "";
+}
 
 function ensurePosCustomerReady() {
   const result = validatePosCustomer(activePosOrder.value);
@@ -1903,6 +1920,7 @@ export const posCustomerResults = computed(() => {
   const digits = q.replace(/\D/g, "");
   return db.customers
     .filter((c) => {
+      if (c.is_walkin) return false;
       const name = plainText(c.name);
       const phone = String(c.phone || "");
       return (
@@ -1917,91 +1935,45 @@ export const posCustomerResults = computed(() => {
 export function pickPosCustomer(c) {
   const o = activePosOrder.value;
   const numericId = Number(c.id);
-  o.customer_id = c.is_walkin || !Number.isInteger(numericId) || numericId <= 0
-    ? null
-    : numericId;
+  if (c.is_walkin || !Number.isInteger(numericId) || numericId <= 0 || Number(o.customer_id) === numericId) return;
+  o.customer_id = numericId;
   o.customer_name = c.name;
   o.customer_phone = c.phone || "";
 }
-export async function ensureWalkInCustomer(name, phone) {
-  const nm = (name || "").trim();
-  const ph = (phone || "").trim();
-  if (!nm && !ph) return { ok: false, id: null, saved: false };
-  const existing = db.customers.find(
-    (c) => ph && String(c.phone) === String(ph),
-  );
-  if (existing) {
-    if (nm) existing.name = nm;
-    const numericId = Number(existing.id);
-    const memberId = !existing.is_walkin && Number.isInteger(numericId) && numericId > 0
-      ? numericId
-      : null;
-    return { ok: true, id: memberId, saved: true, existed: true };
-  }
-  const payload = {
-    name: nm || "Khách lẻ",
-    full_name: nm || "Khách lẻ",
-    phone: ph,
-    source: "POS",
-  };
-  const res = await apiWrite("/customers", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const newId =
-    (res &&
-      res.data &&
-      (res.data.id || res.data.CustomerID || res.data.UserID)) ||
-    null;
-  db.customers.unshift({
-    id: newId || "walkin:" + (ph || Date.now()),
-    name: nm || "Khách lẻ",
-    phone: ph,
-    email: "",
-    address: "",
-    spent: 0,
-    order_count: 0,
-    created_at: new Date().toISOString(),
-    source: "Vãng lai",
-    is_walkin: true,
-  });
-  return {
-    ok: true,
-    id: newId,
-    saved: !!(res && res.ok),
-    status: res && res.status,
-  };
+
+function cachePosCustomerPhone(customerId, phone) {
+  if (!customerId || typeof phone !== "string" || !phone.trim()) return;
+  const customer = db.customers.find((c) => !c.is_walkin && String(c.id) === String(customerId));
+  if (customer && !String(customer.phone || "").trim()) customer.phone = phone;
 }
-export async function savePosCustomer() {
-  const o = activePosOrder.value;
-  if (o.customer_id) {
-    notify("Khách đã có tài khoản trong hệ thống", "warning");
-    return;
+
+export async function savePosCustomerPhone() {
+  const customer = selectedPosCustomer.value;
+  if (!customer || String(customer.phone || "").trim() || posCustomerSaving.value || posSubmitting.value || posConfirmModal.open) return false;
+  const result = validatePosCustomer(activePosOrder.value);
+  if (!result.ok) {
+    notify(result.message, "error");
+    return false;
   }
-  const nm = (o.customer_name || "").trim();
-  const ph = (o.customer_phone || "").replace(/\s/g, "").trim();
-  if (!nm && !ph) {
-    notify("Nhập tên hoặc SĐT khách để lưu", "error");
-    return;
-  }
-  if (ph && !/^0(?:3|5|7|8|9)[0-9]{8}$/.test(ph)) {
-    notify("Số điện thoại không hợp lệ (10 số, bắt đầu 03/05/07/08/09)", "error");
-    return;
-  }
-  const res = await ensureWalkInCustomer(nm, ph);
-  if (res.id) o.customer_id = res.id;
-  if (!res.ok) {
-    notify(
-      "Lưu khách thất bại (máy chủ không phản hồi). Kiểm tra API /customers.",
-      "error",
-    );
-    return;
-  }
-  if (res.existed) {
-    notify("Khách đã tồn tại trong danh sách", "info");
-  } else {
-    notify("Đã lưu khách vào danh sách khách hàng", "success");
+
+  posCustomerSaving.value = true;
+  try {
+    const response = await apiWrite(`/pos/customers/${customer.id}/phone`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ phone: result.phone }),
+    });
+    const saved = response.data?.phone;
+    if (!response.ok || typeof saved !== "string" || !saved.trim()) {
+      notify(response.data?.message || "Chưa lưu được số điện thoại. Vui lòng thử lại.", "error");
+      return false;
+    }
+    cachePosCustomerPhone(customer.id, saved);
+    if (saved === result.phone) notify("Đã lưu số điện thoại cho khách hàng", "success");
+    else notify("Tài khoản đã có số điện thoại", "info");
+    return true;
+  } finally {
+    posCustomerSaving.value = false;
   }
 }
 export const posSubmitting = ref(false);
@@ -2021,12 +1993,12 @@ function validPosPayment() {
   return true;
 }
 export function checkoutPos() {
-  if (posSubmitting.value || posCartBusy.value || !posCartReady.value || posConfirmModal.open) return;
+  if (posSubmitting.value || posCustomerSaving.value || posCartBusy.value || !posCartReady.value || posConfirmModal.open) return;
   if (validPosPayment()) posConfirmModal.open = true;
 }
 
 export async function confirmPosCheckout() {
-  if (!posConfirmModal.open || posSubmitting.value || posCartBusy.value || !posCartReady.value) return false;
+  if (!posConfirmModal.open || posSubmitting.value || posCustomerSaving.value || posCartBusy.value || !posCartReady.value) return false;
   posConfirmModal.open = false;
   if (!validPosPayment()) return false;
 
@@ -2037,7 +2009,7 @@ export async function confirmPosCheckout() {
     const payload = {
       pos_cart_revision: posCartRevision.value,
       pos_cart_id: posCartId.value,
-      user_id: order.customer_id || null,
+      user_id: order.customer_type === "Có tài khoản" ? order.customer_id : null,
       customer_name: order.customer_name,
       customer_phone: order.customer_phone,
       payment_method: order.payment_method,
@@ -2080,6 +2052,7 @@ export async function confirmPosCheckout() {
       return false;
     }
     clearCheckoutAttempt(attempt.key);
+    cachePosCustomerPhone(payload.user_id, created.customerProfilePhone);
 
     const createdAt = created.createdAt ?? null;
     const completedAt = created.paymentConfirmedAt ?? null;

@@ -142,7 +142,7 @@ test('POS checkout sends the reservation revision and never deducts local stock 
     if (url === '/api/orders') {
       payload = JSON.parse(options.body);
       completed = true;
-      return json({ orderId: 88, totalAmount: 600000, createdAt, paymentConfirmedAt });
+      return json({ orderId: 88, totalAmount: 600000, createdAt, paymentConfirmedAt, customerProfilePhone: '0901234567' });
     }
     return json(completed ? { success: true, revision: 2, items: [] } : snapshot(2, 1));
   }, undefined, { window: { open: () => ({
@@ -150,13 +150,18 @@ test('POS checkout sends the reservation revision and never deducts local stock 
     focus() {},
   }) } });
   await state.loadPosCart();
-  state.activePosOrder.value.customer_id = 2;
+  state.db.customers = [{ id: 2, name: 'Khách thử', phone: '' }];
+  state.setPosCustomerType('Có tài khoản');
+  state.pickPosCustomer(state.db.customers[0]);
+  state.activePosOrder.value.customer_phone = '0901234567';
   state.activePosOrder.value.created_at = '2026-12-09T13:00:00';
   state.activePosOrder.value.cash_given = 700000;
   await state.checkoutPos();
   assert.equal(payload,undefined);assert.equal(state.posConfirmModal.open,true);
   await state.confirmPosCheckout();
   assert.equal(payload.pos_cart_revision, 1);
+  assert.equal(payload.user_id, 2);
+  assert.equal(state.db.customers[0].phone, '0901234567');
   assert.equal(payload.products[0].quantity, 2);
   assert.equal(state.db.inventory[0].stock, 1);
   assert.equal(state.activePosOrder.value.cart.length, 0);
@@ -171,6 +176,37 @@ test('POS checkout sends the reservation revision and never deducts local stock 
   state.printPosInvoice();
   assert.ok(printedInvoice.includes('Hoàn tất lúc</b> ' + state.formatDate(paymentConfirmedAt)));
   assert.ok(!printedInvoice.includes(state.formatDate(createdAt)));
+});
+
+test('POS saves a missing account phone without checking out, and keeps guests unlinked', async () => {
+  const calls = [];
+  const state = store(async (url, options) => {
+    calls.push({ url, method: options.method, ...JSON.parse(options.body) });
+    return json({ success: true, phone: '0901234567' });
+  });
+  state.db.customers = [
+    { id: '2', name: 'Khách thử', phone: '' },
+    { id: 'walkin:0901111111', name: 'Khách thử', phone: '0901111111', is_walkin: true },
+  ];
+  state.setPosCustomerType('Có tài khoản');
+  state.posCustomerSearch.value = 'Khách thử';
+  assert.equal(state.posCustomerResults.value.length, 1);
+  state.pickPosCustomer(state.posCustomerResults.value[0]);
+  state.activePosOrder.value.customer_phone = '0901234567';
+
+  const saving = state.savePosCustomerPhone();
+  assert.equal(state.posCustomerSaving.value, true);
+  assert.equal(await state.savePosCustomerPhone(), false);
+  assert.equal(await saving, true);
+  assert.deepEqual(calls, [{ url: '/api/pos/customers/2/phone', method: 'PUT', phone: '0901234567' }]);
+  assert.equal(state.selectedPosCustomer.value.phone, '0901234567');
+  assert.equal(state.posCustomerSaving.value, false);
+
+  state.setPosCustomerType('Khách lẻ');
+  assert.equal(state.activePosOrder.value.customer_id, null);
+  assert.equal(state.activePosOrder.value.customer_phone, '');
+  assert.equal(state.selectedPosCustomer.value, null);
+  assert.equal(await state.savePosCustomerPhone(), false);
 });
 
 test('legacy POS checkout reads a recorded payment time when the response only contains the order date', async () => {
