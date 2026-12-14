@@ -22,7 +22,6 @@ function store(fetch, sessionStorage = {getItem(){return null},setItem(){}}, glo
     vue,
     '@/services/checkoutAttempt': { getCheckoutAttempt: () => ({ key: 'pos-test-key' }), clearCheckoutAttempt() {} },
     '@/services/revenue': { recognizedOrderRevenue: () => 0 },
-    '@/services/vietQr': {},
     '@/services/posCustomer': { validatePosCustomer: () => ({ ok: true, name: 'Khách thử', phone: '0901234567' }) },
     '@/services/orderCode': orderCodes.exports,
     '@/services/orderQueue': orderQueue.exports,
@@ -187,6 +186,42 @@ test('legacy POS checkout reads a recorded payment time when the response only c
   await state.confirmPosCheckout();
   await state.refreshOrders();
   assert.equal(state.posInvoiceCompletedAt.value, paymentConfirmedAt);
+});
+
+test('one transfer confirmation saves one order and opens its invoice without a QR request', async () => {
+  const requests = [];
+  let finishOrder;
+  const recordedAt = '2026-12-14T18:12:00';
+  const state = store((url, options) => {
+    requests.push(url);
+    if (url !== '/api/orders') return json(snapshot(requests.length === 1 ? 1 : 0, 1));
+    assert.equal(options.method, 'POST');
+    assert.equal(options.headers['Idempotency-Key'], 'pos-test-key');
+    const order = JSON.parse(options.body);
+    assert.equal(order.payment_method, 'Chuyển khoản');
+    assert.equal(order.cash_given, null);
+    return new Promise(resolve => { finishOrder = resolve; });
+  });
+  await state.loadPosCart();
+  state.activePosOrder.value.payment_method = 'Chuyển khoản';
+  state.checkoutPos();
+  assert.equal(state.posConfirmModal.open, true);
+  assert.equal(state.posInvoiceModal.open, false);
+
+  const saving = state.confirmPosCheckout();
+  assert.equal(await state.confirmPosCheckout(), false);
+  assert.equal(state.posInvoiceModal.open, false);
+  finishOrder(json({
+    orderId: 91, orderCode: 'SGVN2612140091M2', totalAmount: 275000,
+    subtotalAmount: 300000, discountAmount: 25000, paymentConfirmedAt: recordedAt,
+  }));
+  assert.equal(await saving, true);
+  assert.equal(state.posInvoiceModal.open, true);
+  assert.equal(state.posInvoiceModal.payment_method, 'Chuyển khoản');
+  assert.equal(state.posInvoiceModal.discount, 25000);
+  assert.equal(state.posInvoiceModal.total, 275000);
+  assert.equal(state.posInvoiceModal.completed_at, recordedAt);
+  assert.deepEqual(requests, ['/api/pos/cart', '/api/orders', '/api/pos/cart']);
 });
 
 test('older stock events cannot overwrite a newer reservation response', () => {

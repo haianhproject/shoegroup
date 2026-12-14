@@ -211,8 +211,8 @@
 .admin-shell .custom-modal-box { width: 100%; max-width: 560px; max-height: calc(100dvh - 48px); overflow: auto; border: 1px solid var(--admin-line); border-radius: var(--admin-radius-panel); background: #fff; box-shadow: 0 24px 80px rgb(15 23 42 / 18%); }
 .admin-shell .custom-modal-box :is(.border-b, .border-t) { border-color: var(--admin-line); }
 .admin-shell .custom-modal-box label.block { margin-bottom: 6px; }
-.admin-shell .custom-modal-box.pos-invoice-dialog { display: flex; flex-direction: column; max-width: 660px; overflow: hidden; }
-.admin-shell .pos-invoice-header, .admin-shell .pos-invoice-footer { flex: 0 0 auto; }
+.admin-shell .custom-modal-box.pos-invoice-dialog { display: flex; flex-direction: column; max-width: 400px; overflow: hidden; border-top: 2px solid var(--admin-accent); }
+.admin-shell .pos-invoice-footer { flex: 0 0 auto; }
 .admin-shell .pos-invoice-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .admin-shell .pos-invoice-footer .btn { min-height: 37px; }
 .admin-shell .fade-in { opacity: 1; animation: none; }

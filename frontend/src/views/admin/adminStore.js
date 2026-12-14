@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Mục đích: Kho trạng thái và nghiệp vụ dùng chung cho các trang quản trị.
  * adminStore.js
  * ------------------------------------------------------------------
@@ -18,7 +18,6 @@ import { ref, reactive, computed, watch } from "vue";
 import { getCheckoutAttempt, clearCheckoutAttempt } from '@/services/checkoutAttempt';
 import { recognizedOrderRevenue } from '@/services/revenue';
 import { isOrderInProgress } from '@/services/orderQueue';
-import { buildPosPaymentQrUrl, buildVietQrUrl, createPosTransferContent, normalizePosBankConfig } from '@/services/vietQr';
 import { validatePosCustomer } from '@/services/posCustomer';
 import { formatOrderCode } from '@/services/orderCode';
 import { currentUser, logout, isEmployee } from "@/stores/authStore";
@@ -332,8 +331,9 @@ export function handleLogout() {
   posDrafts.clear();
   clearPosOrderLocally();
   posCartReady.value = false;
-  posPayModal.open = false;
   posConfirmModal.open = false;
+  posInvoiceModal.open = false;
+  posInvoiceModal.orderId = null;
   if (typeof logout === "function") logout();
   notify("Đã đăng xuất", "info");
   return true;
@@ -1320,7 +1320,7 @@ export function printInvoice(o) {
         p.color || p.size
           ? "<div class='muted'>" +
             escHtml(p.color) +
-            (p.size ? " / Size " + escHtml(p.size) : "") +
+            (p.size ? " · Cỡ " + escHtml(p.size) : "") +
             "</div>"
           : "";
       return (
@@ -1344,6 +1344,7 @@ export function printInvoice(o) {
     })
     .join("");
   const grand = Number(o.total) || 0;
+  subtotal = Number(o.subtotal ?? subtotal) || 0;
   const shipping = Number(o.shipping_fee ?? o.shippingFee ?? o.ShippingFee) || 0;
   const calculatedDiscount = Math.max(0, subtotal + shipping - grand);
   const discount = Math.max(0, Number(o.discount ?? o.discount_amount ?? o.DiscountAmount ?? calculatedDiscount) || 0);
@@ -1360,25 +1361,24 @@ export function printInvoice(o) {
   const style =
     "<style>" +
     "*{box-sizing:border-box;font-family:Arial,Helvetica,sans-serif;} " +
-    "body{margin:0;padding:28px;color:#111;} " +
-    ".inv{max-width:720px;margin:0 auto;} " +
-    ".top{border-bottom:2px solid #111;padding-bottom:14px;} " +
-    ".brand{font-size:20px;font-weight:800;letter-spacing:1px;} " +
-    ".muted{color:#888;font-size:12px;} " +
-    "h1{font-size:22px;text-align:center;margin:18px 0 4px;letter-spacing:1px;} " +
-    ".meta{display:flex;justify-content:space-between;font-size:13px;margin:14px 0;} " +
-    ".meta div{line-height:1.7;} " +
-    "table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px;} " +
-    "th,td{border:1px solid #ddd;padding:8px;} " +
-    "th{background:#111;color:#fff;font-size:12px;text-transform:uppercase;} " +
+    "body{margin:0;padding:18px;color:#26323d;background:#f3f5f7;font-variant-numeric:tabular-nums;} " +
+    ".inv{max-width:400px;margin:0 auto;padding:20px;background:white;border:1px solid #d7dce4;border-top:2px solid #53578a;} " +
+    ".top{text-align:center;} " +
+    ".brand{font-size:17px;font-weight:800;letter-spacing:.05em;} " +
+    ".muted{color:#566371;font-size:11px;} " +
+    "h1{font-size:19px;text-align:center;margin:7px 0 4px;} " +
+    ".meta{border-block:1px solid #d7dce4;padding-block:9px;font-size:13px;line-height:1.6;margin:12px 0 0;overflow-wrap:anywhere;} " +
+    "table{width:100%;border-collapse:collapse;margin-top:5px;font-size:13px;} " +
+    "th,td{border-bottom:1px solid #d7dce4;padding:6px 4px;vertical-align:top;} " +
+    "th{color:#566371;font-size:11px;text-align:left;} " +
     ".c{text-align:center;} .r{text-align:right;} " +
-    ".sum{margin-top:12px;width:280px;margin-left:auto;font-size:13px;} " +
-    ".sum td{border:none;padding:4px 8px;} " +
-    ".sum .grand{font-weight:800;font-size:16px;border-top:2px solid #111;} " +
-    ".thanks{text-align:center;margin-top:20px;font-style:italic;color:#555;} " +
-    "@media print { body { padding:0; } .noprint { display:none; } } " +
-    ".noprint{text-align:center;margin-top:18px;} " +
-    ".btn{background:#111;color:#fff;border:none;padding:10px 22px;border-radius:6px;cursor:pointer;font-size:14px;} " +
+    "table .r{white-space:nowrap;} " +
+    ".sum{margin-top:8px;font-size:13px;} " +
+    ".sum td{border:none;padding:4px 0;} " +
+    ".sum .grand{font-weight:750;font-size:17px;border-top:1px dashed #b8c1ce;} " +
+    "@page{margin:12mm;} @media print{body{padding:0;background:#fff;}.inv{border:0;padding:0;}.noprint{display:none;}tr,.sum{break-inside:avoid;}} " +
+    ".noprint{text-align:center;margin-top:14px;} " +
+    ".btn{background:#53578a;color:#fff;border:none;padding:9px 18px;border-radius:6px;cursor:pointer;font-size:13px;} " +
     "</style>";
   const html =
     "<!doctype html><html lang='vi'><head><meta charset='utf-8'><title>Hóa đơn " +
@@ -1391,8 +1391,8 @@ export function printInvoice(o) {
     "</div><div class='muted'>" +
     escHtml(SHOP_INFO.tagline) +
     "</div></div></div>" +
-    "<h1>HÓA ĐƠN BÁN HÀNG</h1>" +
-    "<div class='muted' style='text-align:center'>Mã hóa đơn: " +
+    "<h1>Hóa đơn bán hàng</h1>" +
+    "<div class='muted' style='text-align:center'>#" +
     escHtml(code) +
     "</div>" +
     "<div class='meta'><div><b>Khách hàng:</b> " +
@@ -1400,7 +1400,7 @@ export function printInvoice(o) {
     "<br><b>SĐT:</b> " +
     escHtml(o.customer_phone || "—") +
     addressLine +
-    "</div><div style='text-align:right'>" +
+    "</div><div>" +
     invoiceDateLine +
     "<b>Thanh toán:</b> " +
     escHtml(o.payment_method || "—") +
@@ -1414,23 +1414,16 @@ export function printInvoice(o) {
     "<tr><td>Tổng tiền hàng</td><td class='r'>" +
     formatPrice(subtotal) +
     "</td></tr>" +
-    "<tr><td>Giảm giá</td><td class='r'>- " +
-    formatPrice(discount) +
-    "</td></tr>" +
-    "<tr><td>Phí giao hàng</td><td class='r'>" +
-    formatPrice(shipping) +
-    "</td></tr>" +
-    "<tr class='grand'><td>Tổng cần thanh toán</td><td class='r'>" +
+    (discount > 0 ? "<tr><td>Giảm giá</td><td class='r'>−" + formatPrice(discount) + "</td></tr>" : "") +
+    (channel === "Online" || shipping > 0 ? "<tr><td>Phí giao hàng</td><td class='r'>" + formatPrice(shipping) + "</td></tr>" : "") +
+    "<tr class='grand'><td>Tổng thanh toán</td><td class='r'>" +
     formatPrice(grand) +
     "</td></tr>" +
     (o.cash_given==null?"":"<tr><td>Tiền khách đưa</td><td class='r'>"+formatPrice(o.cash_given)+"</td></tr><tr><td>Trả lại khách</td><td class='r'>"+formatPrice(Number(o.cash_given)-grand)+"</td></tr>") +
     "</tbody></table>" +
-    "<div class='thanks'>Cảm ơn quý khách! Hẹn gặp lại tại " +
-    escHtml(SHOP_INFO.name) +
-    ".</div>" +
     "<div class='noprint'><button class='btn' onclick='window.print()'>In / Lưu PDF</button></div>" +
     "</div></body></html>";
-  const win = window.open("", "_blank", "width=860,height=760");
+  const win = window.open("", "_blank", "width=520,height=720");
   if (!win) {
     notify(
       "Trình duyệt đang chặn cửa sổ in. Vui lòng cho phép popup.",
@@ -1561,14 +1554,14 @@ async function readPosCart() {
 }
 
 export async function loadPosCart() {
-  if (posCartBusy.value || posSubmitting.value || posPayModal.open) return;
+  if (posCartBusy.value || posSubmitting.value) return;
   posCartBusy.value = true;
   try { return await readPosCart(); }
   finally { posCartBusy.value = false; }
 }
 
 async function writePosCart(path, method, data = {}) {
-  if (posCartBusy.value || posSubmitting.value || posPayModal.open || !posCartReady.value) return false;
+  if (posCartBusy.value || posSubmitting.value || !posCartReady.value) return false;
   posCartBusy.value = true;
   try {
     const result = await apiWrite(path, {
@@ -1592,7 +1585,7 @@ export async function resetPosOrder() {
   if (await writePosCart("/pos/cart", "DELETE")) clearPosOrderLocally();
 }
 export async function switchPosCart(id) {
-  if(posCartBusy.value || posSubmitting.value || posPayModal.open || String(id)===String(posCartId.value)) return;
+  if(posCartBusy.value || posSubmitting.value || String(id)===String(posCartId.value)) return;
   rememberPosDrafts();
   posCartId.value=id;
   posOrder.value=restorePosDraft(id);
@@ -1600,7 +1593,7 @@ export async function switchPosCart(id) {
   await loadPosCart();
 }
 export async function addPendingPosCart() {
-  if(posCartBusy.value || posSubmitting.value || posPayModal.open) return;
+  if(posCartBusy.value || posSubmitting.value) return;
   posCartBusy.value=true;
   try {
     const result=await apiWrite("/pos/carts",{method:"POST"});
@@ -1610,7 +1603,7 @@ export async function addPendingPosCart() {
   } finally { posCartBusy.value=false; }
 }
 export async function closePendingPosCart(id) {
-  if (posCartBusy.value || posSubmitting.value || posPayModal.open || posConfirmModal.open || !posCartReady.value) return false;
+  if (posCartBusy.value || posSubmitting.value || posConfirmModal.open || !posCartReady.value) return false;
   const cart = posPendingCarts.value.find(row => String(row.id) === String(id));
   if (!cart) return false;
   posCartBusy.value = true;
@@ -1633,37 +1626,6 @@ export async function closePendingPosCart(id) {
     return true;
   } finally { posCartBusy.value = false; }
 }
-export const posPayModal = reactive({
-  open: false,
-  qr: "",
-  qrFailed: false,
-  bankConfigured: false,
-  amount: 0,
-  bankName: "",
-  accountNo: "",
-  accountName: "",
-  transferContent: "",
-});
-export function cancelPosPay() {
-  if (posSubmitting.value) return;
-  posPayModal.open = false;
-}
-export async function confirmPosPaid() {
-  if (posSubmitting.value) return;
-  const completed = await finalizePosOrder();
-  if (completed) posPayModal.open = false;
-}
-export function markPosQrFailed() {
-  if (posPayModal.qrFailed) return;
-  posPayModal.qrFailed = true;
-  notify(
-    posPayModal.bankConfigured
-      ? "Không tải được VietQR. Hãy chuyển khoản theo thông tin bên dưới."
-      : "Không tải được mã QR. Vẫn có thể bấm Hoàn thành để ghi nhận thanh toán.",
-    "warning",
-  );
-}
-
 export const posInvoiceModal = reactive({
   open: false,
   orderId: null,
@@ -1703,6 +1665,8 @@ export function printPosInvoice() {
     customer_phone: posInvoiceModal.customer_phone,
     payment_method: posInvoiceModal.payment_method,
     total: posInvoiceModal.total,
+    subtotal: posInvoiceModal.subtotal,
+    discount: posInvoiceModal.discount,
     products: posInvoiceModal.items,
     channel: 'Offline',
     handled_by: posInvoiceModal.handled_by,
@@ -2061,185 +2025,125 @@ function validPosPayment() {
   }
   return true;
 }
-export async function checkoutPos() {
-  if (posSubmitting.value || posCartBusy.value || !posCartReady.value || posPayModal.open || posConfirmModal.open) return;
-  if(validPosPayment()) posConfirmModal.open=true;
+export function checkoutPos() {
+  if (posSubmitting.value || posCartBusy.value || !posCartReady.value || posConfirmModal.open) return;
+  if (validPosPayment()) posConfirmModal.open = true;
 }
+
 export async function confirmPosCheckout() {
-  if(!posConfirmModal.open || posSubmitting.value || posCartBusy.value || !posCartReady.value) return;
-  if(!validPosPayment()) { posConfirmModal.open=false;return; }
-  posConfirmModal.open=false;
-  const o = activePosOrder.value;
-  if (o.cart.length === 0) {
-    notify("Chưa có sản phẩm trong đơn", "error");
-    return;
-  }
-  if (!ensurePosCustomerReady()) return;
-  if (o.payment_method === "Chuyển khoản") {
-    posSubmitting.value = true;
-    try {
-      let response = {};
-      try {
-        response = await api("/pos/payment-config");
-      } catch (_) {
-        response = {};
-      }
-      const bank = normalizePosBankConfig(response);
-      const amount = posGrandTotal.value;
-      const transferContent = createPosTransferContent(o.code);
-      const qr = bank.configured
-        ? buildVietQrUrl(bank, amount, transferContent)
-        : buildPosPaymentQrUrl(amount, transferContent);
-      if (!qr) {
-        notify("Không thể tạo mã QR với số tiền hiện tại.", "error");
-        return;
-      }
-      Object.assign(posPayModal, {
-        open: true,
-        qr,
-        qrFailed: false,
-        bankConfigured: bank.configured,
-        amount,
-        bankName: bank.bankName,
-        accountNo: bank.accountNo,
-        accountName: bank.accountName,
-        transferContent,
-      });
-    } finally {
-      posSubmitting.value = false;
-    }
-    return;
-  }
-  await finalizePosOrder();
-}
-async function finalizePosOrder() {
-  if (posSubmitting.value || posCartBusy.value || !posCartReady.value) return false;
+  if (!posConfirmModal.open || posSubmitting.value || posCartBusy.value || !posCartReady.value) return false;
+  posConfirmModal.open = false;
   if (!validPosPayment()) return false;
+
   posSubmitting.value = true;
   try {
-  const o = activePosOrder.value;
-  if (o.cart.length === 0) {
-    notify("Chưa có sản phẩm trong đơn", "error");
-    return false;
-  }
-  const payload = {
-    pos_cart_revision: posCartRevision.value,
-    pos_cart_id: posCartId.value,
-    user_id: o.customer_id || null,
-    customer_name: o.customer_name,
-    customer_phone: o.customer_phone,
-    payment_method: o.payment_method,
-    payment_status: "Đã thanh toán",
-    status: "Đã nhận hàng",
-    handled_by: getDisplayName.value || "Quầy",
-    order_note: o.customer_note || "",
-    coupon_code: o.coupon_code || null,
-    discount_amount: posDiscountAmount.value,
-    total: posGrandTotal.value,
-    cash_given: o.payment_method==='Tiền mặt'?Number(o.cash_given):null,
-    products: o.cart.map((c) => ({
-      product_variant_id: c.variant_id,
-      product_id: c.product_id,
-      name: c.name,
-      color: c.color,
-      size: c.size,
-      quantity: c.quantity,
-      price: c.price,
-      sku:c.sku,
-    })),
-  };
-  const attempt = getCheckoutAttempt(payload);
-  const res = await apiWrite("/orders", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", 'Idempotency-Key': attempt.key },
-    body: JSON.stringify(payload),
-  });
+    const order = activePosOrder.value;
+    const subtotal = posSubtotal.value;
+    const payload = {
+      pos_cart_revision: posCartRevision.value,
+      pos_cart_id: posCartId.value,
+      user_id: order.customer_id || null,
+      customer_name: order.customer_name,
+      customer_phone: order.customer_phone,
+      payment_method: order.payment_method,
+      payment_status: "Đã thanh toán",
+      status: "Đã nhận hàng",
+      handled_by: getDisplayName.value || "Quầy",
+      order_note: order.customer_note || "",
+      coupon_code: order.coupon_code || null,
+      discount_amount: posDiscountAmount.value,
+      total: posGrandTotal.value,
+      cash_given: order.payment_method === "Tiền mặt" ? Number(order.cash_given) : null,
+      products: order.cart.map(item => ({
+        product_variant_id: item.variant_id,
+        product_id: item.product_id,
+        name: item.name,
+        color: item.color,
+        size: item.size,
+        quantity: item.quantity,
+        price: item.price,
+        sku: item.sku,
+      })),
+    };
+    const attempt = getCheckoutAttempt(payload);
+    const result = await apiWrite("/orders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": attempt.key },
+      body: JSON.stringify(payload),
+    });
 
-  if (!res.ok) {
-     const msg = res.data && res.data.message ? res.data.message : "Không thể tạo đơn hàng tại quầy.";
-     notify(msg, "error");
-     if (res.data?.code === "POS_CART_CONFLICT") {
-       posPayModal.open = false;
-       await readPosCart();
-     }
-     return false;
-  }
-  
-  const created = res.data;
-  clearCheckoutAttempt();
+    if (!result.ok) {
+      notify(result.data?.message || "Không thể tạo đơn hàng tại quầy.", "error");
+      if (result.data?.code === "POS_CART_CONFLICT") await readPosCart();
+      return false;
+    }
 
-  const newId =
-    (created && (created.OrderID || created.id || created.order_id || created.orderId)) ||
-    "POS-" + Date.now();
-  const createdAt = created.createdAt ?? null;
-  const completedAt = created.paymentConfirmedAt ?? null;
-  db.orders.unshift({
-    id: newId,
-    user_id: payload.customer_id ?? null,
-    date: createdAt ?? completedAt,
-    total: created.totalAmount,
-    status: "Đã nhận hàng",
-    customer_name: payload.customer_name,
-    customer_phone: payload.customer_phone,
-    customer_address: "",
-    cancel_reason: "",
-    payment_status: "Đã thanh toán",
-    payment_confirmed_at: completedAt,
-    payment_method: payload.payment_method,
-    handled_by: created.handledBy || getDisplayName.value || "Quầy",
-    cash_given: created.cashGiven ?? null,
-    channel: "Offline",
-    tracking_code: "",
-    products: payload.products.map((p) => ({
-      name: p.name,
-      color: p.color,
-      size: p.size,
-      quantity: p.quantity,
-      price: p.price,
-      image: "",
-      product_id:p.product_id,
-      sku:p.sku,
-    })),
-    isExpanded: false,
-    _history: [
-      { status: "Đã nhận hàng", date: completedAt, note: "Bán tại quầy" },
-    ],
-  });
-  notify(payload.payment_method==='Tiền mặt'?'Thanh toán thành công! Trả khách '+formatPrice(created.changeAmount ?? posChange.value):'Thanh toán thành công!', "success");
-  Object.assign(posInvoiceModal, {
-    open: true,
-    orderId: newId,
-    code: created.orderCode || created.order_code || formatOrderCode(newId, createdAt || completedAt),
-    customer_name: payload.customer_name,
-    customer_phone: payload.customer_phone || "",
-    payment_method: payload.payment_method,
-    items: payload.products.map((p) => ({
-      name: p.name,
-      color: p.color,
-      size: p.size,
-      quantity: p.quantity,
-      price: p.price,
-      product_id:p.product_id,
-      sku:p.sku,
-    })),
-    subtotal: posSubtotal.value,
-    discount: posDiscountAmount.value,
-    total: created.totalAmount ?? posGrandTotal.value,
-    cash_given: created.cashGiven ?? payload.cash_given,
-    change: created.changeAmount ?? (payload.cash_given==null?null:payload.cash_given-posGrandTotal.value),
-    handled_by: created.handledBy || getDisplayName.value || "Quầy",
-    completed_at: completedAt,
-  });
-  clearPosOrderLocally();
-  // Máy chủ cũ có thể chưa gửi mốc xác nhận trong phản hồi thanh toán.
-  if (!posInvoiceCompletedAt.value) void refreshOrders();
-  await readPosCart();
-  return true;
+    const created = result.data || {};
+    const id = created.orderId ?? created.OrderID ?? created.id ?? created.order_id;
+    if (!id) {
+      notify("Máy chủ chưa trả mã hóa đơn. Vui lòng kiểm tra đơn hàng.", "error");
+      return false;
+    }
+    clearCheckoutAttempt(attempt.key);
+
+    const createdAt = created.createdAt ?? null;
+    const completedAt = created.paymentConfirmedAt ?? null;
+    const code = created.orderCode || created.order_code || formatOrderCode(id, createdAt || completedAt);
+    const total = created.totalAmount ?? payload.total;
+    const discount = created.discountAmount ?? payload.discount_amount;
+    const cashGiven = created.cashGiven ?? payload.cash_given;
+    const handledBy = created.handledBy || payload.handled_by;
+    const products = payload.products.map(item => ({ ...item, image: "" }));
+
+    db.orders.unshift({
+      id,
+      user_id: payload.user_id,
+      date: createdAt ?? completedAt,
+      total,
+      discount,
+      status: payload.status,
+      customer_name: payload.customer_name,
+      customer_phone: payload.customer_phone,
+      customer_address: "",
+      cancel_reason: "",
+      payment_status: payload.payment_status,
+      payment_confirmed_at: completedAt,
+      payment_method: payload.payment_method,
+      handled_by: handledBy,
+      cash_given: cashGiven,
+      channel: "Offline",
+      tracking_code: code,
+      products,
+      isExpanded: false,
+      _history: [{ status: payload.status, date: completedAt, note: "Bán tại quầy" }],
+    });
+    Object.assign(posInvoiceModal, {
+      open: true,
+      orderId: id,
+      code,
+      customer_name: payload.customer_name,
+      customer_phone: payload.customer_phone,
+      payment_method: payload.payment_method,
+      items: products,
+      subtotal: created.subtotalAmount ?? subtotal,
+      discount,
+      total,
+      cash_given: cashGiven,
+      change: cashGiven == null ? null : (created.changeAmount ?? cashGiven - total),
+      handled_by: handledBy,
+      completed_at: completedAt,
+    });
+    clearPosOrderLocally();
+    if (!posInvoiceCompletedAt.value) void refreshOrders();
+    await readPosCart();
+    return true;
   } catch (error) {
     console.error("Không thể hoàn tất đơn tại quầy:", error);
     notify("Không thể hoàn tất đơn tại quầy. Vui lòng thử lại.", "error");
     return false;
-  } finally { posSubmitting.value = false; }
+  } finally {
+    posSubmitting.value = false;
+  }
 }
 
 /* ---------------- PRODUCTS ---------------- */

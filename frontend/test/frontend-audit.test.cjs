@@ -242,7 +242,6 @@ function load(relative, mocks = {}, globals = {}, expose = []) {
       if (name === '@/services/orderCode' || name === '../services/orderCode') return load('src/services/orderCode.js');
       if (name === '@/services/orderQueue') return load('src/services/orderQueue.js');
       if (name === '../services/coupons') return load('src/services/coupons.js');
-      if (name === '../services/vietQr') return load('src/services/vietQr.js');
       if (name === '../services/scrollLock') return load('src/services/scrollLock.js');
       if (name === '../directives/dialogFocus') return load('src/directives/dialogFocus.js');
       if (name === 'vue') return { ...vue, onMounted() {}, onUnmounted() {}, onBeforeUnmount() {} };
@@ -742,7 +741,6 @@ function loadAdminImages(employee = vue.ref(false)) {
   return load('src/views/admin/adminStore.js', {
     '@/services/checkoutAttempt': {},
     '@/services/revenue': { recognizedOrderRevenue: () => 0 },
-    '@/services/vietQr': {},
     '@/services/posCustomer': { validatePosCustomer: () => ({ ok: true, name: '', phone: '', message: '' }) },
     '@/stores/authStore': { currentUser: vue.ref(null), isEmployee:employee, logout() {} },
     '../../services/apiClient': { API_BASE_URL: 'http://localhost:5000/api', getToken: () => null },
@@ -1248,7 +1246,6 @@ function loadAdminRealtime(globals = {}, getToken = () => 'admin-token', revenue
   return load('src/views/admin/adminStore.js', {
     '@/services/checkoutAttempt': {},
     '@/services/revenue': revenue,
-    '@/services/vietQr': {},
     '@/services/posCustomer': { validatePosCustomer: () => ({ ok: true, name: '', phone: '', message: '' }) },
     '@/stores/authStore': { currentUser: vue.ref(null), isEmployee:vue.ref(false), logout() {} },
     '../../services/apiClient': { API_BASE_URL: 'http://localhost:5000/api', getToken },
