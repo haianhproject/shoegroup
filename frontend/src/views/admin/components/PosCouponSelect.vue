@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { ChevronDown } from 'lucide-vue-next'
 import { activePosOrder, applyPosCoupon, clearPosCoupon, formatDiscountValue, posCouponList } from '../adminStore'
 
-const props = defineProps({ disabled: Boolean })
+const props = defineProps({ disabled: Boolean, dropUp: Boolean, compact: Boolean })
 const appliedCode = computed(() => activePosOrder.value.coupon_code || '')
 const input = ref(null)
 const text = ref(appliedCode.value)
@@ -82,7 +82,7 @@ async function moveHighlight(direction) {
 </script>
 
 <template>
-  <div class="pos-coupon" @focusout="onFocusOut">
+  <div class="pos-coupon" :class="{ 'is-compact': compact, 'is-drop-up': dropUp }" @focusout="onFocusOut">
     <label for="pos-coupon-input">Ưu đãi</label>
     <div class="pos-coupon-control">
       <input
@@ -120,9 +120,13 @@ async function moveHighlight(direction) {
 
 <style scoped>
 .pos-coupon { margin-bottom: 12px; }
+.pos-coupon.is-compact { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 10px; margin-bottom: 8px; }
 .pos-coupon label { display: block; margin-bottom: 6px; color: var(--admin-muted); font-size: 11px; text-transform: uppercase; }
-.pos-coupon-control { position: relative; }
+.pos-coupon.is-compact label { margin-bottom: 0; font-size: 11.5px; font-weight: 600; letter-spacing: .02em; white-space: nowrap; }
+.pos-coupon.is-compact p { grid-column: 1 / -1; margin-top: 2px; }
+.pos-coupon-control { position: relative; min-width: 0; }
 .pos-coupon-control input.sg-input { padding-right: 40px; }
+.pos-coupon.is-compact .pos-coupon-control input.sg-input { min-height: 34px; height: 34px; padding: 6px 36px 6px 10px; font-size: 12.5px; }
 .pos-coupon-toggle {
   position: absolute;
   top: 1px;
@@ -135,10 +139,11 @@ async function moveHighlight(direction) {
   color: var(--admin-muted);
   cursor: pointer;
 }
+.pos-coupon.is-compact .pos-coupon-toggle { width: 32px; }
 .pos-coupon-toggle:hover { color: var(--admin-ink); background: var(--admin-canvas); }
 .pos-coupon-list {
   position: absolute;
-  z-index: 5;
+  z-index: 25;
   inset: calc(100% + 4px) 0 auto;
   max-height: min(210px, 36vh);
   margin: 0;
@@ -150,6 +155,7 @@ async function moveHighlight(direction) {
   background: #fff;
   box-shadow: 0 8px 20px #0f172a15;
 }
+.pos-coupon.is-drop-up .pos-coupon-list { inset: auto 0 calc(100% + 4px); box-shadow: 0 -8px 24px #0f172a18; }
 .pos-coupon-list li {
   display: flex;
   flex-wrap: wrap;
