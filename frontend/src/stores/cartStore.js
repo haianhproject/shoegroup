@@ -332,9 +332,21 @@ const refreshCartStockFromServer = async () => {
   );
   isCheckingCartStock.value = true;
   try {
-    const products = await api.get("/products");
-    if (!Array.isArray(products)) {
-      throw new Error("Du lieu ton kho khong hop le.");
+    const lines = [...requestedItems.values()];
+    const products = [];
+    const ids = [...new Set(lines.map(item =>
+      Number(item.id_product ?? item.product?.id_product ?? item.product_id)
+    ).filter(id => Number.isSafeInteger(id) && id > 0))];
+    for (let start = 0; start < ids.length; start += 80) {
+      const batch = ids.slice(start, start + 80);
+      const variants = lines.filter(item => batch.includes(Number(item.id_product ?? item.product?.id_product ?? item.product_id)))
+        .map(item => Number(item.variant_id));
+      // Older carts have no variant ID. Request all sizes of the affected products for exact lookup.
+      const exact = variants.length <= 100 && variants.every(id => Number.isSafeInteger(id) && id > 0);
+      const rows = await api.get("/v2/products/stock?ids=" + batch.join(",") +
+        (exact ? "&variantIds=" + variants.join(",") : ""));
+      if (!Array.isArray(rows)) throw new Error("Dữ liệu tồn kho không hợp lệ.");
+      products.push(...rows);
     }
     // Tai khoan co the dang xuat/dang nhap trong luc request dang chay.
     // Khong duoc ap ket qua cua gio cu sang gio cua tai khoan moi.
@@ -383,33 +395,19 @@ const refreshCartStockFromServer = async () => {
         const wantedColor = normalizeVariantText(
           item.color?.color_label ?? item.color?.color_name ?? item.color,
         );
-        variant = variants.find(
+        const matches = variants.filter(
           (candidate) =>
             normalizeVariantText(candidate.size ?? candidate.Size) === wantedSize &&
-            normalizeVariantText(candidate.color ?? candidate.ColorName) === wantedColor,
+            normalizeVariantText(candidate.color ?? candidate.ColorName) === wantedColor &&
+            (!item.size?.standard || candidate.standard === item.size.standard),
         );
+        // Old lines without a standard must not silently switch between EU, UK and US.
+        if (matches.length === 1) variant = matches[0];
       }
 
       const variantActive = variant && isEnabled(variant.active ?? variant.IsActive);
-      const serverStock = Math.max(
-        0,
-        Number(
-          variant?.stock ??
-            variant?.StockQuantity ??
-            (variants.length === 0
-              ? product?.total_stock ?? product?.stock_quantity ?? product?.stock
-              : 0),
-        ) || 0,
-      );
-      // Giỏ không giữ tồn, vì vậy giới hạn luôn dùng đúng lượng kho hiện tại.
-      const stock = serverStock;
-      const variantFound = Boolean(variant) || Boolean(product && variants.length === 0);
-      const isOutOfStock =
-        !product ||
-        !productActive ||
-        !variantFound ||
-        (!variantActive && variants.length > 0) ||
-        stock <= 0;
+      const stock = Math.max(0, Number(variant?.stock ?? variant?.StockQuantity) || 0);
+      const isOutOfStock = !productActive || !variantActive || stock <= 0;
       const hasInsufficientStock =
         !isOutOfStock && Number(item.quantity || 0) > stock;
       const nextStatus = isOutOfStock
@@ -424,37 +422,33 @@ const refreshCartStockFromServer = async () => {
       item.hasInsufficientStock = hasInsufficientStock;
       item.stockAvailability = nextStatus;
       item.stockCheckedAt = checkedAt;
-      if (variant?.standard && typeof item.size === 'object') item.size.standard = variant.standard;
 
-      // Đồng bộ ảnh biến thể và màu mới nhất từ server nếu admin vừa cập nhật
-      if (product) {
-        // Giá trong giỏ bám theo đúng biến thể màu; trường sale_price ở cấp
-        // sản phẩm chỉ là giá tối thiểu để hiển thị danh sách.
-        const basePrice = Number(variant?.price ?? product.price ?? product.BasePrice);
-        const salePrice = Number(variant?.sale_price ?? (variants.length ? 0 : product.sale_price) ?? 0);
-        const currentPrice = salePrice > 0 ? salePrice : basePrice;
-        if (Number.isFinite(currentPrice) && currentPrice >= 0 && item.unitPrice !== currentPrice) {
+      // Keep the last known price and image if the selected SKU disappeared.
+      if (productActive && variantActive) {
+        const basePrice = Number(variant.price ?? product.price ?? product.BasePrice);
+        const salePrice = Number(variant.sale_price || 0);
+        const currentPrice = salePrice > 0 && salePrice < basePrice ? salePrice : basePrice;
+        if (Number.isFinite(currentPrice) && currentPrice > 0 && item.unitPrice !== currentPrice) {
           priceChanged.push({ id: item.id_product_detail, previousPrice: item.unitPrice, currentPrice });
           item.unitPrice = currentPrice;
         }
-        if (product.name && item.product) {
-          item.product.product_name = product.name;
+        if (variant.size != null) {
+          item.size = { size_name: String(variant.size), standard: variant.standard || item.size?.standard };
         }
-        if (product.image_url && item.product) {
-          item.product.image_url = product.image_url;
-        }
-        const colorName = item.color?.color_label || item.color?.color_name || variant?.color;
+        const colorName = variant.color || item.color?.color_label || item.color?.color_name;
+        const color = (product.colors || []).find(c =>
+          normalizeVariantText(c.name || c.ColorName) === normalizeVariantText(colorName));
+        const image = color?.image || color?.ImageURL || variant.image || product.image_url || item.color?.image;
         if (colorName) {
-          const colorObj = (product.colors || []).find(
-            (c) => normalizeVariantText(c.name || c.ColorName) === normalizeVariantText(colorName),
-          );
-          const freshImg = colorObj?.image || colorObj?.ImageURL || variant?.image || product.image_url;
-          if (freshImg) {
-            if (!item.color) item.color = {};
-            item.color.image = freshImg;
-            if (colorObj?.name) item.color.color_label = colorObj.name;
-            if (colorObj?.hex) item.color.hex = colorObj.hex;
-          }
+          item.color = {
+            color_name: colorName, color_label: colorName, image,
+            color_hex: color?.hex || variant.hex || item.color?.color_hex,
+          };
+        }
+        if (item.product) {
+          if (product.name) item.product.product_name = product.name;
+          if (image) item.product.image_url = image;
+          item.product.price = item.unitPrice;
         }
       }
 
@@ -769,13 +763,16 @@ export const addToCart = async (payload) => {
 
     existingItem.variant_id = numericVariantId;
     existingItem.stockReserved = false;
-    if (!existingItem.stockQuantity) existingItem.stockQuantity = currentStock;
+    existingItem.stockQuantity = currentStock;
 
     existingItem.isOutOfStock = false;
     existingItem.hasInsufficientStock = false;
     existingItem.stockAvailability = "available";
     existingItem.stockCheckedAt = Date.now();
-    if (size.standard) existingItem.size.standard = size.standard;
+    existingItem.size = { size_name: String(sizeName), standard: size.standard || existingItem.size?.standard };
+    existingItem.color = {
+      color_label: colorName, color_name: colorName, color_hex: colorHex, image: productImage,
+    };
 
     existingItem.unitPrice =
       productPrice;
@@ -859,6 +856,7 @@ export const addToCart = async (payload) => {
 
     // Color
     color: {
+      image: productImage,
       color_label:
         colorName,
 

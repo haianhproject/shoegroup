@@ -13,6 +13,7 @@ import {
 import { notify } from '../stores/uiStore'
 import { isAuthenticated } from '../stores/authStore'
 import { api } from '../services/apiClient'
+import { effectivePrice, normalizeProduct } from '../composables/useProductVariants'
 
 const router = useRouter()
 const route = useRoute()
@@ -34,7 +35,7 @@ const checkCartStock = async ({ announceCurrent = false } = {}) => {
   const shouldAnnounce = unavailable.length > 0 && (announceCurrent || result.newlyUnavailable.length > 0) && signature !== lastUnavailableSignature
   if (shouldAnnounce) {
     if (result.outOfStock.length > 0) {
-      notify({ type: 'error', title: 'Sản phẩm vừa hết hàng', message: `${result.outOfStock.length} sản phẩm trong giỏ đã hết do khách khác mua trước.` })
+      notify({ type: 'error', title: 'Sản phẩm vừa hết hàng', message: `${result.outOfStock.length} sản phẩm trong giỏ hiện không còn bán hoặc đã hết hàng.` })
     } else {
       notify({ type: 'warning', title: 'Số lượng trong kho đã thay đổi', message: 'Một số sản phẩm không còn đủ số lượng. Vui lòng giảm số lượng.' })
     }
@@ -77,6 +78,11 @@ const goCheckout = async () => {
   router.push('/checkout')
 }
 
+const productLink = item => ({
+  name: 'ProductDetail',
+  params: { id: item.id_product },
+  query: { color: item.color?.color_label || item.color?.color_name },
+})
 const attrsOf = (item) => {
   return [{ label: 'Cỡ', value: [item.size?.standard,item.size?.size_name].filter(Boolean).join(' ') }, { label: 'Màu', value: item.color?.color_label }].filter(x => x.value)
 }
@@ -84,32 +90,32 @@ const handleIncrease = async (item) => { const r = await increaseQuantity(item.i
 const handleDecrease = async (id) => { const r = await decreaseQuantity(id); if (!r.ok && r.message !== 'Số lượng tối thiểu là 1') notify({ type: 'warning', message: r.message }) }
 const handleRemove = async (item) => { const r = await removeFromCart(item.id_product_detail); if (!r.ok) notify({ type: 'warning', message: r.message }) }
 
-// Suggestions: 3 sản phẩm đầu trang
-const suggestions = ref([])
+// Gợi ý mẫu còn hàng ngoài giỏ hiện tại.
+const featured = ref([])
+const suggestions = computed(() => featured.value
+  .filter(p => !cartState.items?.some(item => Number(item.id_product) === Number(p.id)))
+  .slice(0, 3))
 const fetchSuggestions = async () => {
-  if (suggestions.value.length) return
+  if (featured.value.length) return
   try {
-    const products = await api.get('/products')
+    const result = await api.get('/v2/products/featured?limit=4')
+    const products = result.data || result
     if (Array.isArray(products)) {
-      suggestions.value = products
+      featured.value = products
+        .filter(p => p.in_stock !== false)
         .filter(p => ![false, 0, '0'].includes(p.active ?? p.IsActive))
-        .slice(0, 3).map(p => ({
-        id: p.id ?? p.ProductID ?? p.product_id,
-        name: p.product_name ?? p.name ?? p.ProductName ?? 'Sản phẩm',
-        price: Number(p.sale_price ?? p.SalePrice ?? 0) > 0
-          ? Number(p.sale_price ?? p.SalePrice)
-          : Number(p.price ?? p.BasePrice ?? 0),
-        image: p.image_url ?? p.ImageURL ?? p.image ?? '',
-        brand: p.brand_name ?? p.BrandName ?? p.brand ?? 'ShoeGroup',
-      }))
+        .map(normalizeProduct).map(p => ({
+          id: p.id_product, name: p.product_name, image: p.cover, variable: p.variablePrice,
+          price: effectivePrice(p.preview || p), color: p.preview?.color,
+        }))
     }
-  } catch { suggestions.value = [] }
+  } catch { featured.value = [] }
 }
 
 const addSuggestedToCart = async (p) => {
   // điều hướng sang chi tiết để chọn size/màu đầy đủ
   hideDrawer()
-  router.push(`/product/${p.id}`)
+  router.push({ name: 'ProductDetail', params: {id: p.id}, query: {color:p.color} })
 }
 </script>
 
@@ -140,14 +146,14 @@ const addSuggestedToCart = async (p) => {
 
             <div v-else class="cart-compact-list">
               <div class="cart-compact-item" :class="{ 'is-unavailable': item.isOutOfStock || item.hasInsufficientStock }" v-for="item in cartItems" :key="item.id_product_detail">
-                <router-link :to="`/product/${item.id_product}`" class="cc-img" @click="close">
+                <router-link :to="productLink(item)" class="cc-img" @click="close">
                   <img :src="item.color?.image || item.product?.image_url" :alt="item.product?.product_name">
                   <span v-if="item.isOutOfStock" class="cc-oos">HẾT HÀNG</span>
                 </router-link>
                 <div class="cc-info">
                   <div class="cc-heading">
                     <div class="cc-heading-copy">
-                      <router-link :to="`/product/${item.id_product}`" class="cc-name" @click="close">{{ item.product?.product_name }}</router-link>
+                      <router-link :to="productLink(item)" class="cc-name" @click="close">{{ item.product?.product_name }}</router-link>
                       <div class="cc-variant">{{ attrsOf(item).map(a=>a.value).join(' / ') || '—' }}</div>
                     </div>
                     <div class="cc-price">{{ formatCurrency(item.subtotal) }}</div>
@@ -156,7 +162,7 @@ const addSuggestedToCart = async (p) => {
                   <div v-else-if="item.hasInsufficientStock" class="cc-alert warn">Kho chỉ còn {{ item.stockQuantity }}.</div>
                   <router-link
                     v-if="item.isOutOfStock || item.hasInsufficientStock"
-                    :to="`/product/${item.id_product}`"
+                    :to="productLink(item)"
                     class="cc-choose-variant"
                     @click="close"
                   ><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="mr-1 inline-block"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>Chọn biến thể khác</router-link>
@@ -171,7 +177,7 @@ const addSuggestedToCart = async (p) => {
                       </button>
                     </div>
                     <div class="cc-unit-actions">
-                      <span class="cc-unit">{{ formatCurrency(item.unitPrice) }} / sp</span>
+                      <span v-if="item.quantity > 1" class="cc-unit">{{ formatCurrency(item.unitPrice) }} / đôi</span>
                       <button class="cc-remove" @click="handleRemove(item)" :aria-label="`Xóa ${item.product?.product_name}`" title="Xóa">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></svg>
                       </button>
@@ -194,7 +200,7 @@ const addSuggestedToCart = async (p) => {
                       <img :src="p.image" :alt="p.name" />
                     </span>
                     <span class="suggest-name">{{ p.name }}</span>
-                    <span class="suggest-price">{{ formatCurrency(p.price) }}</span>
+                    <span class="suggest-price">{{ p.variable ? 'Từ ' : '' }}{{ formatCurrency(p.price) }}</span>
                   </button>
                 </div>
                 <div v-else class="suggest-grid">
@@ -202,7 +208,7 @@ const addSuggestedToCart = async (p) => {
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
                     <span>Khám phá thêm</span>
                   </router-link>
-                  <router-link to="/products" class="suggest-card" @click="close">
+                  <router-link to="/products?filter=new" class="suggest-card" @click="close">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
                     <span>Sản phẩm mới</span>
                   </router-link>
@@ -224,7 +230,7 @@ const addSuggestedToCart = async (p) => {
             <button class="btn-checkout" :disabled="isCheckingCartStock || cartHasUnavailableItems" @click="goCheckout">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-2 inline-block"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>{{ isCheckingCartStock ? 'ĐANG KIỂM TRA...' : 'Tiếp tục thanh toán' }}
             </button>
-            <p class="footer-hint">Nhập coupon và chọn hình thức nhận hàng ở bước thanh toán</p>
+            <p class="footer-hint">Nhập mã giảm giá và chọn cách nhận hàng khi thanh toán.</p>
           </div>
         </aside>
       </div>
@@ -260,7 +266,7 @@ const addSuggestedToCart = async (p) => {
 .drawer-fade-leave-to .cart-drawer { transform: translateX(100%); }
 
 .drawer-header { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px; border-bottom: 1px solid #E5E5E5; flex-shrink: 0; }
-.drawer-title { font-family: "Barlow Condensed", "Be Vietnam Pro", sans-serif; font-weight: 600; font-size: 1.25rem; letter-spacing: -.025em; text-transform: uppercase; margin: 0; color: #0E0E0E; }
+.drawer-title { font-family: var(--sg-body); font-weight: 700; font-size: 20px; letter-spacing: -.025em; margin: 0; color: #0E0E0E; }
 .drawer-close { width: 36px; height: 36px; border: 0; background: #F0F0F0; border-radius: 999px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #0E0E0E; transition: background .2s ease; }
 .drawer-close:hover { background: #E5E5E5; }
 
@@ -269,7 +275,7 @@ const addSuggestedToCart = async (p) => {
 .drawer-body::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 999px; }
 .empty-state { text-align: center; padding: 96px 24px; color: #737373; }
 .empty-state i { font-size: 2.2rem; color: #ccc; display: block; margin-bottom: 12px; }
-.empty-state h3 { font-family: "Barlow Condensed", "Be Vietnam Pro", sans-serif; font-size: 1.25rem; font-weight: 500; color: #0E0E0E; margin: 0 0 4px; }
+.empty-state h3 { font-family: var(--sg-body); font-size: 1.25rem; font-weight: 500; color: #0E0E0E; margin: 0 0 4px; }
 .empty-state p { font-size: .875rem; margin: 0 0 20px; }
 .btn-sg-dark { background: #0E0E0E; color: #fff; border: 1px solid #0E0E0E; padding: 12px 24px; border-radius: 8px; font-weight: 600; font-size: .8125rem; text-decoration: none; display: inline-block; transition: background .2s ease; }
 .btn-sg-dark:hover { background: #333; }
@@ -278,18 +284,18 @@ const addSuggestedToCart = async (p) => {
 .cart-compact-item { display: flex; gap: 14px; padding: 20px 0; border-bottom: 1px solid #E5E5E5; }
 .cart-compact-item.is-unavailable { opacity: .6; background: #FAFAFA; margin: 0 -24px; padding-left: 24px; padding-right: 24px; }
 .cc-img { width: 80px; height: 80px; background: #F0F0F0; border: 0; border-radius: 8px; overflow: hidden; flex-shrink: 0; position: relative; display: block; }
-.cc-img img { width: 100%; height: 100%; object-fit: cover; }
+.cc-img img { width: 100%; height: 100%; object-fit: cover; object-position:var(--shoe-focus,50% 50%); }
 .cc-oos { position: absolute; inset: 50% auto auto 50%; transform: translate(-50%,-50%); background: #0A0A0A; color: #fff; font-size: .6rem; font-weight: 800; padding: 3px 6px; white-space: nowrap; }
 .cc-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .cc-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .cc-heading-copy { min-width: 0; }
-.cc-name { font-family: "Barlow Condensed", "Be Vietnam Pro", sans-serif; font-weight: 600; font-size: .98rem; color: #0E0E0E; text-decoration: none; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cc-name { font-family: var(--sg-body); font-weight: 650; font-size: 14px; overflow-wrap:anywhere; color: #0E0E0E; text-decoration: none; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .cc-variant { font-size: .75rem; color: #737373; margin-top: 3px; }
 .cc-alert { font-size: .74rem; font-weight: 700; color: #0A0A0A; background: #f5f5f5; border-left: 2px solid #0A0A0A; padding: 4px 8px; }
 .cc-alert.warn { border-color: #f59e0b; background: #fffbeb; color: #92400e; }
 .cc-choose-variant { align-self: flex-start; color: #0A0A0A; font-size: .73rem; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
 .cc-choose-variant:hover { color: #b91c1c; }
-.cc-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.cc-actions { display: flex; flex-wrap:wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
 .qty-compact { display: inline-flex; align-items: center; border: 1px solid #E5E5E5; border-radius: 8px; overflow: hidden; background: #fff; }
 .qty-compact button { width: 28px; height: 28px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #0A0A0A; }
 .qty-compact button:disabled { opacity: .3; cursor: not-allowed; }
@@ -308,10 +314,10 @@ const addSuggestedToCart = async (p) => {
 .suggest-link { font-size: .76rem; font-weight: 600; color: #0A0A0A; text-decoration: underline; }
 .suggest-grid-3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; }
 .suggest-card-3 { background: transparent; border: 0; border-radius: 0; overflow: hidden; padding: 0; display: flex; flex-direction: column; text-align: left; cursor: pointer; }
-.suggest-img { position: relative; display: block; aspect-ratio: 1; background: #f9fafb; overflow: hidden; }
-.suggest-img img { width: 100%; height: 100%; object-fit: cover; }
-.suggest-name { font-family: "Barlow Condensed", "Be Vietnam Pro", sans-serif; font-size: .75rem; font-weight: 500; color: #0E0E0E; padding: 6px 0 0; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.5em; }
-.suggest-price { font-size: .75rem; font-weight: 500; color: #737373; padding: 2px 0 0; }
+.suggest-img { width:100%; border-radius:8px; position: relative; display: block; aspect-ratio: 1; background: #f9fafb; overflow: hidden; }
+.suggest-img img { width: 100%; height: 100%; object-fit: cover; object-position:var(--shoe-focus,50% 50%); }
+.suggest-name { font-family: var(--sg-body); font-size: .75rem; font-weight: 500; color: #0E0E0E; padding: 6px 0 0; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.5em; }
+.suggest-price { font-size: .75rem; font-weight: 600; margin-top:auto; color: var(--sg-primary); overflow-wrap:anywhere; padding: 2px 0 0; }
 .suggest-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .suggest-card { border: 1px dashed #d1d5db; border-radius: 6px; background: #fff; height: 72px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; color: #0A0A0A; font-size: .78rem; font-weight: 600; }
 
@@ -323,5 +329,21 @@ const addSuggestedToCart = async (p) => {
 .btn-checkout:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
 .footer-hint { text-align: center; font-size: .6875rem; color: #737373; margin: 12px 0 0; }
 
-@media (max-width: 480px) { .cart-drawer { width: 100vw; } }
+@media (max-width: 480px) {
+  .cart-drawer { width:100vw }
+  .drawer-header { padding:10px 16px }
+  .drawer-close, .cc-remove, .qty-compact button { width:44px; height:44px }
+  .cc-remove { color:var(--sg-muted) }
+  .drawer-footer { padding:14px 16px max(14px,env(safe-area-inset-bottom)) }
+  .cart-compact-list { padding:0 16px }
+  .cart-compact-item.is-unavailable { margin:0 -16px; padding-inline:16px }
+  .cc-heading { flex-wrap:wrap }
+  .cc-price { color:var(--sg-primary) }
+  .suggest-box { padding:12px }
+  .cc-unit { display:none }
+  .cc-actions { margin-top:6px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cart-drawer, .cart-drawer-overlay { animation:none; transition:none }
+}
 </style>

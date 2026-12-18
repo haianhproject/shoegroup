@@ -15,6 +15,8 @@ async function main() {
     testPool = await new sql.ConnectionPool({ ...config.db, database }).connect();
     await testPool.request().batch(fs.readFileSync(path.join(root, 'backend/src/test/resources/sqlserver-test-schema.sql'), 'utf8'));
     await testPool.request().batch(fs.readFileSync(path.join(root, 'database/migrations/20261016_catalog_name_uniqueness.sql'), 'utf8'));
+    const draftMigration = fs.readFileSync(path.join(root, 'database/migrations/20261218_pos_draft_key.sql'), 'utf8');
+    for (const batch of draftMigration.split(/^GO\s*$/mi)) await testPool.request().batch(batch);
     await testPool.close(); testPool = null;
     const host = config.db.server;
     const location = config.db.options.instanceName ? `${host};instanceName=${config.db.options.instanceName}` : `${host}:${config.db.port || 1433}`;

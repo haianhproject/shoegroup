@@ -53,7 +53,6 @@ watch([owner, reference, retry], async ([userId, orderId], _previous, onCleanup)
       eta: order.shippingMethod.eta,
       total: order.total,
       method: bank ? 'Chuyển khoản' : 'Thanh toán khi nhận hàng (COD)',
-      paymentStatus: order.payment_status,
     }
   } catch {
     if (!request.signal.aborted) error.value = true
@@ -63,7 +62,6 @@ watch([owner, reference, retry], async ([userId, orderId], _previous, onCleanup)
 }, { immediate: true, flush: 'sync' })
 
 const closed = computed(() => ['CANCELLED', 'RETURNED'].includes(confirmation.value?.status))
-const paid = computed(() => confirmation.value?.paymentStatus === 'Đã thanh toán')
 const waitingForDelivery = computed(() => ['PENDING', 'CONFIRMED', 'SHIPPING'].includes(confirmation.value?.status))
 </script>
 
@@ -105,11 +103,8 @@ const waitingForDelivery = computed(() => ['PENDING', 'CONFIRMED', 'SHIPPING'].i
           </dd>
         </div>
         <div class="confirmation-detail">
-          <dt>Thanh toán</dt>
-          <dd>
-            {{ confirmation.method }}
-            <small v-if="confirmation.paymentStatus" :class="{ 'is-paid': paid }">{{ confirmation.paymentStatus }}</small>
-          </dd>
+          <dt>Phương thức thanh toán</dt>
+          <dd>{{ confirmation.method }}</dd>
         </div>
       </dl>
 
@@ -205,7 +200,6 @@ const waitingForDelivery = computed(() => ['PENDING', 'CONFIRMED', 'SHIPPING'].i
   border-top: 1px solid var(--sg-line);
 }
 .confirmation-detail small { display: block; margin-top: 3px; font-size: 12px; }
-.confirmation-detail small.is-paid { color: #246147; font-weight: 600; }
 
 .confirmation-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 18px; margin-top: 20px; }
 .confirmation-actions .btn-sg { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; gap: 8px; }

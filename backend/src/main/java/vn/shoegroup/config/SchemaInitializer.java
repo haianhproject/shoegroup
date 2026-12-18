@@ -35,7 +35,8 @@ public class SchemaInitializer {
           "20261127_return_workflow.sql", "20261127_simple_refunds.sql",
           "20261203_schema_integrity.sql",
           "20261209_product_codes.sql",
-          "20261210_business_reference_codes.sql");
+          "20261210_business_reference_codes.sql",
+          "20261218_pos_draft_key.sql");
   private final JdbcTemplate jdbc;
 
   public SchemaInitializer(JdbcTemplate jdbc) {

@@ -2,11 +2,12 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowRight, Search, ShoppingCart, UserRound } from '@lucide/vue'
-import { api } from '../../../services/apiClient'
+import { ArrowRight, Menu, X, Search, ShoppingCart, UserRound } from '@lucide/vue'
+import { productsApi } from '../../../services/apiClient'
 import { cartCount, formatCurrency, showDrawer } from '../../../stores/cartStore'
 import { isAuthenticated } from '../../../stores/authStore'
-import { catalogSearchText, normalizeCatalogText } from '../../../utils/catalogSearch'
+import { normalizeCatalogText } from '../../../utils/catalogSearch'
+import { effectivePrice, normalizeProduct } from '../../../composables/useProductVariants'
 import BrandLogo from '../../BrandLogo.vue'
 
 const route = useRoute()
@@ -17,41 +18,24 @@ const searchInput = ref(null)
 const searchSuggestions = ref(null)
 const searchOpen = ref(false)
 const searchQuery = ref('')
-const rows = ref([])
+const menuOpen = ref(false)
+const menuButton = ref(null)
+const links = [
+  ['Tất cả giày', '/products'],
+  ['Hàng mới', '/products?filter=new'],
+  ['Thương hiệu', '/products#brands'],
+  ['Chạy bộ', '/products?filter=running'],
+  ['Bóng rổ', '/products?filter=basketball'],
+  ['Sale', '/products?filter=sale'],
+]
+function closeMenu() {
+  menuOpen.value = false
+  menuButton.value?.focus()
+}
+const keyword = computed(() => normalizeCatalogText(searchQuery.value))
+const suggestions = ref([])
 const isSearching = ref(false)
 const searchFailed = ref(false)
-let refreshedAt = 0
-
-const keyword = computed(() => normalizeCatalogText(searchQuery.value))
-const suggestions = computed(() => keyword.value
-  ? rows.value.filter(product => product.searchText.includes(keyword.value)).slice(0, 5)
-  : [])
-
-async function loadSearchProducts() {
-  if (isSearching.value || Date.now() - refreshedAt < 30_000) return
-  isSearching.value = true
-  searchFailed.value = false
-  try {
-    const result = await api.get('/products')
-    const products = Array.isArray(result) ? result : result?.products ?? result?.data ?? []
-    rows.value = products
-      .filter(product => ![false, 0, '0'].includes(product.active ?? product.IsActive))
-      .map(product => ({
-        id: product.id_product ?? product.id,
-        name: product.product_name ?? product.name,
-        brand: product.brand_name ?? product.brand,
-        image: product.image_url ?? product.image,
-        price: product.sale_price || product.price || 0,
-        searchText: catalogSearchText(product),
-      }))
-      .filter(product => product.id != null && product.name)
-    refreshedAt = Date.now()
-  } catch {
-    searchFailed.value = true
-  } finally {
-    isSearching.value = false
-  }
-}
 
 function closeSearch(event) {
   if (!event.currentTarget.contains(event.relatedTarget)) searchOpen.value = false
@@ -78,12 +62,31 @@ function submitSearch() {
 }
 
 watch([keyword, searchOpen], ([text, open], _, onCleanup) => {
+  suggestions.value = []
+  isSearching.value = !!text && open
+  searchFailed.value = false
   if (!text || !open) return
-  const delay = setTimeout(loadSearchProducts, 180)
-  onCleanup(() => clearTimeout(delay))
+  const controller = new AbortController()
+  const { signal } = controller
+  const delay = setTimeout(async () => {
+    try {
+      const result = await productsApi.list({ q: text, limit: 5, sort: 'featured' }, { signal })
+      if (signal.aborted) return
+      suggestions.value = result.data.map(normalizeProduct).map(p => ({
+        id: p.id, name: p.name, brand: p.brand, image: p.cover, color: p.preview?.color,
+        price: effectivePrice(p.preview || p), variable: p.variablePrice,
+      }))
+    } catch {
+      if (!signal.aborted) searchFailed.value = true
+    } finally {
+      if (!signal.aborted) isSearching.value = false
+    }
+  }, 180)
+  onCleanup(() => { clearTimeout(delay); controller.abort() })
 })
 
 watch(() => route.fullPath, () => {
+  menuOpen.value = false
   searchOpen.value = false
   searchQuery.value = onCatalog.value
     ? String([route.query.search ?? route.query.q].flat().find(Boolean) ?? '')
@@ -97,6 +100,16 @@ watch(() => route.fullPath, () => {
       <router-link to="/" class="store-header-logo" aria-label="ShoeGroup — Trang chủ">
         <BrandLogo :size="26" inverse monochrome />
       </router-link>
+
+      <div class="shop-links" @keydown.esc="closeMenu" @focusout="!$event.currentTarget.contains($event.relatedTarget) && (menuOpen = false)">
+        <button type="button" ref="menuButton" class="store-icon-button shop-menu" aria-label="Danh mục giày"
+          :aria-expanded="menuOpen" aria-controls="shop-nav" @click="menuOpen = !menuOpen">
+          <X v-if="menuOpen" :size="21"/><Menu v-else :size="21"/>
+        </button>
+        <nav id="shop-nav" aria-label="Mua sắm" :class="{ expanded: menuOpen }">
+          <router-link v-for="[name, path] in links" :key="path" :to="path" @click="menuOpen = false">{{ name }}</router-link>
+        </nav>
+      </div>
 
       <form class="store-search" role="search" @submit.prevent="submitSearch" @focusout="closeSearch" @keydown.esc.stop="dismissSearch">
         <div class="store-search-field">
@@ -116,10 +129,10 @@ watch(() => route.fullPath, () => {
             <p v-if="keyword && isSearching && !suggestions.length" role="status">Đang tìm sản phẩm…</p>
             <ul v-if="suggestions.length" aria-label="Sản phẩm gợi ý">
               <li v-for="product in suggestions" :key="product.id">
-                <router-link :to="{ name: 'ProductDetail', params: { id: product.id } }" class="store-search-product">
+                <router-link :to="{ name: 'ProductDetail', params: { id: product.id }, query: {color: product.color} }" class="store-search-product">
                   <img v-if="product.image" :src="product.image" alt="" width="40" height="40" decoding="async">
                   <span><small v-if="product.brand">{{ product.brand }}</small><strong>{{ product.name }}</strong></span>
-                  <span v-if="product.price" class="store-search-price">{{ formatCurrency(product.price) }}</span>
+                  <span v-if="product.price" class="store-search-price">{{ product.variable ? 'Từ ' : '' }}{{ formatCurrency(product.price) }}</span>
                 </router-link>
               </li>
             </ul>

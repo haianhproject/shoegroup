@@ -23,6 +23,8 @@ npm run test:spring:sql
 
 Nguồn giao diện nằm trong `frontend/src`, API trong `backend/src/main` và migration trong `database/migrations`. Các kiểm thử tương thích dùng `backend/legacy-express`.
 
+Chạy `npm run test:storefront` khi ứng dụng đang mở trên máy có Chrome và Playwright. Có thể đặt `CODEX_NODE_MODULES` trỏ đến thư mục node_modules chứa Playwright. Bài kiểm tra dùng giỏ khách riêng trên ba kích thước màn hình và chặn các yêu cầu ghi API. Mặc định dùng sản phẩm 12. Đặt `UI_PRODUCT_ID` để thử mẫu khác có ít nhất hai màu và một cỡ chỉ còn hàng ở một màu.
+
 ## Database hiện có
 
 Spring áp dụng các migration thông thường khi khởi động. Để dọn schema trên một database đã có dữ liệu, chạy `npm run db:cleanup -- --rehearse` để kiểm tra trên bản sao. Chạy `npm run db:cleanup -- --apply` sau khi dừng Spring. Công cụ kiểm tra bản sao lưu trước khi áp dụng migration.

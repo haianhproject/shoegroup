@@ -40,7 +40,7 @@ const adminRoutes = [
         path: "payments",
         name: "admin-payments",
         component: () => import("./pages/PaymentsPage.vue"),
-        meta: { title: "Xác Nhận Thanh Toán" },
+        meta: { title: "Đơn hàng & thanh toán" },
       },
       {
         path: "returns",

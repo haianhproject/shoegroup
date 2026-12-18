@@ -68,6 +68,50 @@ class SqlServerIntegrationTest {
     }
     String token(int id, int role) { return tokens.issue(Map.of("id_user", id, "email", "test@example.com", "full_name", "Test", "role_id", role, "role", role == 1 ? "Admin" : "Customer")); }
     int stock() { return jdbc.queryForObject("SELECT StockQuantity FROM ProductVariants WHERE ProductVariantID=?", Integer.class, variant); }
+    @Test void storefrontRequiresAStockedVariantMatchingBothFacets() throws Exception {
+        int id = jdbc.queryForObject("SELECT ProductID FROM ProductVariants WHERE ProductVariantID=?", Integer.class, variant);
+        int color = jdbc.queryForObject("INSERT Colors(ColorName,ColorHex,IsActive) OUTPUT INSERTED.ColorID VALUES(N'Trắng','#ffffff',1)",Integer.class);
+        int white = jdbc.queryForObject("INSERT ProductVariants(ProductID,SizeID,ColorID,StockQuantity,SalePrice) OUTPUT INSERTED.ProductVariantID SELECT ?,SizeID,?,2,300000 FROM Sizes WHERE SizeName='40'",Integer.class,id,color);
+        mvc.perform(get("/api/v2/products").param("color","Trắng").param("size","42"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.pagination.total").value(0));
+        mvc.perform(get("/api/v2/products").param("color","Trắng").param("size","40","42").param("q","trang"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].preview_id").value(white))
+            .andExpect(jsonPath("$.data[0].price").value(300000));
+        mvc.perform(get("/api/v2/products").param("size","UK 40"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.pagination.total").value(0));
+        mvc.perform(get("/api/v2/products").param("size","EU 40"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].preview_id").value(white));
+        mvc.perform(get("/api/v2/products/stock").param("ids",String.valueOf(id)).param("variantIds",String.valueOf(white)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].variants.length()").value(1))
+            .andExpect(jsonPath("$[0].variants[0].price").value(300000));
+        mvc.perform(get("/api/v2/products/"+id)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.variants.length()").value(2))
+            .andExpect(jsonPath("$.price").value(100000)).andExpect(jsonPath("$.preview_id").value(variant));
+        jdbc.update("UPDATE ProductVariants SET StockQuantity=0 WHERE ProductVariantID=?",white);
+        mvc.perform(get("/api/v2/products").param("color","Trắng"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.pagination.total").value(0));
+        mvc.perform(get("/api/v2/products/facets")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.colors.length()").value(1));
+        jdbc.update("UPDATE Products SET IsActive=0");
+        mvc.perform(get("/api/v2/products/"+id)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v2/products/stock").param("ids",String.valueOf(id)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test void storefrontPagesSellableProductsBeforeSoldOutAndSkipsUnpricedItems() throws Exception {
+        int id = jdbc.queryForObject("SELECT ProductID FROM ProductVariants WHERE ProductVariantID=?", Integer.class, variant);
+        jdbc.update("INSERT Products(ProductName,IsActive) VALUES ('No price',1)");
+        int sold = jdbc.queryForObject("INSERT Products(ProductName,IsActive,IsFeatured) OUTPUT INSERTED.ProductID VALUES ('Sold',1,1)", Integer.class);
+        jdbc.update("INSERT ProductVariants(ProductID,ColorID,SizeID,SalePrice,StockQuantity) SELECT ?,ColorID,SizeID,500,0 FROM ProductVariants WHERE ProductVariantID=?",sold,variant);
+        mvc.perform(get("/api/v2/products").param("sort","price-asc").param("limit","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.pagination.total").value(2))
+            .andExpect(jsonPath("$.data[0].id").value(id));
+        mvc.perform(get("/api/v2/products").param("sort","featured").param("limit","1").param("page","2"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].id").value(sold));
+        mvc.perform(get("/api/v2/products/featured")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.length()").value(1)).andExpect(jsonPath("$.data[0].id").value(id));
+    }
+
     @Test void nativeProductWritesProtectStockAndRollbackProductChanges() throws Exception {
         int product = jdbc.queryForObject("SELECT ProductID FROM ProductVariants WHERE ProductVariantID=?", Integer.class, variant);
         var body = new java.util.HashMap<String, Object>(Map.of("name", "Changed shoe", "price", 200000, "variants", List.of(Map.of("id", variant, "color", "Black", "size", "42", "stock", 3, "version", 0))));
@@ -190,13 +234,48 @@ class SqlServerIntegrationTest {
         assertThat(stock()).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM PosCarts WHERE UserID=?", Integer.class, first)).isZero();
     }
+    @Test void emptyPosRequestsAndClosingLastCartDoNotAllocateCodes() {
+        for(int i=0;i<3;i++){
+            assertThat(carts.handle(first,null,null,Map.of()).get("cart_id")).isNull();
+            assertThat(carts.handle(first,"create",null,Map.of()).get("carts")).isEqualTo(List.of());
+        }
+        carts.handle(first,"clear",null,Map.of("revision",0));
+        carts.handle(first,"item",variant,Map.of("quantity",0,"revision",0));
+        assertThatThrownBy(()->carts.handle(first,"item",variant,Map.of("quantity",2,"revision",0))).isInstanceOf(ApiException.class);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM PosCarts",Integer.class)).isZero();
+        var saved=carts.handle(first,"item",variant,Map.of("quantity",1,"revision",0));
+        var closed=carts.handle(first,"close",null,Map.of("cart_id",saved.get("cart_id"),"revision",1));
+        assertThat(closed.get("cart_id")).isNull();
+        assertThat(closed.get("carts")).isEqualTo(List.of());
+        assertThat(stock()).isOne();
+        assertThat(carts.handle(first,null,null,Map.of()).get("cart_id")).isNull();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM PosCarts",Integer.class)).isOne();
+        assertThat(jdbc.queryForObject("SELECT Status FROM PosCarts",String.class)).isEqualTo("Closed");
+    }
+    @Test void firstReservationIsRecoverableWithoutDuplicatingStockOrCart() throws Exception {
+        jdbc.update("UPDATE ProductVariants SET StockQuantity=5 WHERE ProductVariantID=?",variant);
+        var key=java.util.UUID.randomUUID().toString();
+        var path="/api/pos/cart/drafts/"+key+"/items/"+variant;
+        var bearer="Bearer "+token(first,1);
+        var body="{\"revision\":0,\"quantity\":2}";
+        mvc.perform(put(path).header("Authorization",bearer).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1))
+            .andExpect(jsonPath("$.carts[0].draft_key").value(key));
+        mvc.perform(put(path).header("Authorization",bearer).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isConflict());
+        assertThat(stock()).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM PosCarts",Integer.class)).isOne();
+    }
     @Test void pendingInvoicesAreIndependentAndExpireOnlyOnce() {
         jdbc.update("UPDATE ProductVariants SET StockQuantity=10 WHERE ProductVariantID=?",variant);
-        var a=carts.handle(first,null,null,Map.of());
-        var b=carts.handle(first,"create",null,Map.of());
+        var a=carts.handle(first,"item",variant,Map.of("revision",0,"quantity",2));
+        var draft=new java.util.HashMap<String,Object>();
+        draft.put("cart_id",null);
+        draft.put("revision",0);
+        draft.put("quantity",3);
+        var b=carts.handle(first,"item",variant,draft);
         int ca=((Number)a.get("cart_id")).intValue(),cb=((Number)b.get("cart_id")).intValue();
-        carts.handle(first,"item",variant,Map.of("cart_id",ca,"revision",0,"quantity",2));
-        carts.handle(first,"item",variant,Map.of("cart_id",cb,"revision",0,"quantity",3));
+        assertThat(ca).isNotEqualTo(cb);
         assertThat(stock()).isEqualTo(5);
         assertThatThrownBy(()->carts.handle(second,"item",variant,Map.of("cart_id",ca,"revision",1,"quantity",1))).isInstanceOf(ApiException.class);
         assertThat(stock()).isEqualTo(5);

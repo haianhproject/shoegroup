@@ -116,12 +116,16 @@ export const api = {
 
 /* ---------- Cac API moi (nhanh hon, co phan trang) ---------- */
 export const productsApi = {
-  list: (params = {}) => {
-    const q = new URLSearchParams(
-      Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ""),
-    ).toString();
-    return api.get(`/v2/products${q ? `?${q}` : ""}`);
+  list: (params = {}, options) => {
+    const query = new URLSearchParams()
+    for (const [key, raw] of Object.entries(params)) {
+      for (const value of [raw].flat()) {
+        if (value != null && value !== '') query.append(key, value)
+      }
+    }
+    return api.get('/v2/products?' + query, options)
   },
+  facets: () => api.get('/v2/products/facets'),
   featured: (limit = 8) => api.get(`/v2/products/featured?limit=${limit}`),
 };
 

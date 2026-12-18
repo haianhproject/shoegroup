@@ -136,9 +136,8 @@ module.exports = async function salesDemoAudit({ api, pool, admin, users, check 
 
   await check('DEMO transfer ownership, cancellation and one pending refund preserve stock', async () => {
     const id = ok(await checkout(secondVariant, 1, { paymentMethod: 'BANK' })).orderId;
-    ok(await change(id, 'Đã xác nhận'), 409);
+    assert.equal((await order(id)).PaymentStatus, 'Đã thanh toán');
     ok(await request(`/orders/${id}/payment`, 'PUT', { payment_status: 'Đã thanh toán' }, users[1]), 403);
-    ok(await request(`/orders/${id}/payment`, 'PUT', { payment_status: 'Đã thanh toán' }, customer));
     ok(await change(id, 'Đã xác nhận'));
     assert.equal(await stock(secondVariant), 7);
     ok(await change(id, 'Đã hủy'));

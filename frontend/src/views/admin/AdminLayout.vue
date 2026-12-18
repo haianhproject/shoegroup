@@ -100,7 +100,7 @@ const searchItems = computed(() => visibleSections.value.flatMap(section =>
   section.items.map(item => ({ ...item, section: section.title }))));
 const homePath = computed(() => isEmployee.value ? '/admin/panel/pos' : '/admin/panel/dashboard');
 const activeTabTitle = computed(() => sections.flatMap(section => section.items).find(item => item.to === route.path)?.label || route.meta.title || 'Tổng quan');
-const hasOwnPageHeading = computed(() => ['admin-dashboard', 'admin-products','admin-accounts','admin-brands','admin-colors','admin-materials','admin-categories','admin-sizes','admin-discounts','admin-variant-discounts','admin-returns'].includes(route.name));
+const hasOwnPageHeading = computed(() => ['admin-dashboard', 'admin-payments', 'admin-products','admin-accounts','admin-brands','admin-colors','admin-materials','admin-categories','admin-sizes','admin-discounts','admin-variant-discounts','admin-returns'].includes(route.name));
 
 function sectionOpen(section) {
   return !section.icon || expandedSections.value.has(section.id);

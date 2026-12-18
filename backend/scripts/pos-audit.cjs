@@ -104,6 +104,11 @@ async function main(){
     const p=ok(await request('/products')).find(p=>p.id===product);assert.equal(p.variants[0].color,'Black renamed');assert.equal(p.variants[0].sale_price,180000);assert.equal(p.colors[0].image,'https://example.test/black.png');
   });
   let c1=ok(await request('/pos/cart')),c2=ok(await request('/pos/carts','POST'));
+  await check('opening and refreshing empty tabs does not allocate POS rows',async()=>{
+    assert.equal(c1.cart_id,null);assert.equal(c2.cart_id,null);
+    assert.equal(ok(await request('/pos/cart')).carts.length,0);
+    assert.equal((await pool.request().query('SELECT COUNT(*) AS n FROM PosCarts')).recordset[0].n,0);
+  });
   await check('each pending invoice holds its own items and revision',async()=>{
     c1=ok(await request('/pos/cart/items/'+v1.id,'PUT',{cart_id:c1.cart_id,revision:c1.revision,quantity:2}));
     c2=ok(await request('/pos/cart/items/'+v2.id,'PUT',{cart_id:c2.cart_id,revision:c2.revision,quantity:3}));
@@ -134,7 +139,11 @@ async function main(){
     assert.equal((await pool.request().query(`SELECT StockQuantity FROM ProductVariants WHERE ProductVariantID=${Number(v2.id)}`)).recordset[0].StockQuantity,10);
   });
   await check('closing a reserved invoice releases stock once and preserves another active invoice',async()=>{
-    const selected=ok(await request('/pos/cart'));
+    const draft=require('node:crypto').randomUUID();
+    const reserve='/pos/cart/drafts/'+draft+'/items/'+v1.id;
+    const selected=ok(await request(reserve,'PUT',{revision:0,quantity:1}));
+    assert.equal(selected.carts[0].draft_key,draft);
+    ok(await request(reserve,'PUT',{revision:0,quantity:1}),409);
     let closing=ok(await request('/pos/carts','POST'));
     closing=ok(await request('/pos/cart/items/'+v2.id,'PUT',{cart_id:closing.cart_id,revision:closing.revision,quantity:2}));
     assert.equal(closing.carts.find(c=>c.id===closing.cart_id).item_count,1);
@@ -145,6 +154,7 @@ async function main(){
     assert.equal(await stock(),8);
     ok(await request('/accounts','POST',{username:'close-employee@example.test',name:'Close employee',password:'close-employee-password',role_id:3}));
     const employee={id:(await pool.request().query("SELECT UserID FROM Users WHERE Email='close-employee@example.test'")).recordset[0].UserID,email:'close-employee@example.test',role:'Employee'};
+    ok(await request('/pos/cart?cart_id='+selected.cart_id,'GET',undefined,employee),409);
     ok(await request(route,'DELETE',body,employee),409);
     assert.equal(await stock(),8);
     const result=ok(await request(route,'DELETE',body));
@@ -153,11 +163,14 @@ async function main(){
     assert.equal((await pool.request().query(`SELECT Status FROM PosCarts WHERE PosCartID=${Number(closing.cart_id)}`)).recordset[0].Status,'Closed');
     ok(await request('/pos/carts/'+c1.cart_id,'DELETE',{revision:c1.revision}),409);
     assert.equal((await pool.request().query(`SELECT COUNT(*) n FROM Orders WHERE OrderID=${Number(oid)}`)).recordset[0].n,1);
-    const own=ok(await request('/pos/cart','GET',undefined,employee));
+    const last=ok(await request('/pos/carts/'+selected.cart_id,'DELETE',{revision:selected.revision}));
+    assert.equal(last.cart_id,null);assert.equal(last.carts.length,0);
+    const own=ok(await request('/pos/cart/items/'+v2.id,'PUT',{cart_id:null,revision:0,quantity:1},employee));
     const fresh=ok(await request('/pos/carts/'+own.cart_id,'DELETE',{revision:own.revision,current_cart_id:own.cart_id},employee));
-    assert.equal(fresh.carts.length,1);assert.equal(fresh.items.length,0);assert.notEqual(fresh.cart_id,own.cart_id);
+    assert.equal(fresh.carts.length,0);assert.equal(fresh.items.length,0);assert.equal(fresh.cart_id,null);
     const again=ok(await request('/pos/carts/'+own.cart_id,'DELETE',{revision:own.revision,current_cart_id:fresh.cart_id},employee));
-    assert.equal(again.cart_id,fresh.cart_id);assert.equal(again.carts.length,1);
+    assert.equal(again.cart_id,null);assert.equal(again.carts.length,0);assert.equal(await stock(),10);
+    assert.equal((await pool.request().query("SELECT COUNT(*) AS n FROM PosCarts WHERE Status='Open'")).recordset[0].n,0);
   });
   await check('parent inactive disables children, history price remains',async()=>{
     ok(await request('/products/'+product+'/status','PUT',{active:false}));
@@ -176,8 +189,6 @@ async function main(){
     ok(await request('/v2/dashboard/summary','GET',undefined,employee),403);
     ok(await request('/products','POST',productBody,employee),403);
     ok(await request('/accounts/'+employee.id,'PUT',{role_id:1},employee),403);
-    const owned=ok(await request('/pos/carts','POST'));
-    ok(await request('/pos/cart?cart_id='+owned.cart_id,'GET',undefined,employee),409);
     ok(await request('/products/'+product+'/restore','PUT'));
     const row=ok(await request('/products')).find(p=>p.id===product).variants.find(v=>v.id===v2.id);
     ok(await request('/products/'+product+'/variants/'+v2.id+'/status','PUT',{active:true,version:row.version}));

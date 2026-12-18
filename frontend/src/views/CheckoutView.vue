@@ -43,18 +43,8 @@ const paymentCode = ref('COD')
 const placing = ref(false)
 
 const payments = [
-  {
-    code: 'BANK',
-    name: 'Chuyển khoản',
-    desc: 'Đơn demo ghi nhận thanh toán ngay khi đặt.',
-    method: 'Chuyển khoản ngân hàng (VietQR)',
-  },
-  {
-    code: 'COD',
-    name: 'Thanh toán khi nhận hàng (COD)',
-    desc: '',
-    method: 'Thanh toán khi nhận hàng (COD)',
-  },
+  { code: 'BANK', name: 'Chuyển khoản', method: 'Chuyển khoản ngân hàng' },
+  { code: 'COD', name: 'Thanh toán khi nhận hàng (COD)', method: 'Thanh toán khi nhận hàng (COD)' },
 ]
 
 // BỘ LỌC PHONE NGHIÊM NGẶT
@@ -452,7 +442,6 @@ const placeOrder = async () => {
       shippingFee: shippingFee.value,
       discountAmount: discountAmount.value,
       paymentMethod: payment.method,
-      paymentStatus: 'Chưa thanh toán',
       status: 'Chờ xác nhận',
       note: '',
       couponCode: appliedCoupon.value?.code || null,
@@ -484,7 +473,6 @@ const placeOrder = async () => {
         eta: data.eta || etaText.value,
         total: data.totalAmount ?? payload.totalAmount,
         method: payment.name,
-        paymentStatus: data.paymentStatus,
       })
       await router.replace({ name: 'order-success', query: { orderId } })
     }
@@ -623,10 +611,7 @@ const placeOrder = async () => {
             <div class="checkout-payments">
               <label v-for="payment in payments" :key="payment.code" class="checkout-payment-option">
                 <input v-model="paymentCode" type="radio" name="payment-method" :value="payment.code" :disabled="placing" />
-                <span>
-                  <strong>{{ payment.name }}</strong>
-                  <small v-if="payment.desc">{{ payment.desc }}</small>
-                </span>
+                <strong>{{ payment.name }}</strong>
               </label>
             </div>
           </section>
@@ -860,7 +845,6 @@ const placeOrder = async () => {
 .checkout-payment-option { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--sg-line); border-radius: var(--sg-r); cursor: pointer; font-size: 13px; }
 .checkout-payment-option:has(input:checked) { background: var(--sg-primary-soft); border-color: var(--sg-primary); }
 .checkout-payment-option input { accent-color: var(--sg-primary); }
-.checkout-payment-option small { display: block; color: var(--sg-muted); line-height: 1.55; }
 .checkout-items { max-height: 205px; overflow-y: auto; padding: 8px 7px 3px 0; }
 .checkout-total { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-block: 12px; border-top: 1px solid var(--sg-line); font-size: 14px; font-weight: 600; }
 .checkout-total strong { font-size: 22px; color: var(--sg-primary); white-space: nowrap; }

@@ -1,12 +1,13 @@
 <!-- Mục đích: Trang sản phẩm, tìm kiếm, lọc, sắp xếp và phân trang. -->
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, watch, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ChevronDown, ChevronLeft, ChevronRight, House, SlidersHorizontal, X } from '@lucide/vue'
 import FigmaProductCard from '../components/figma/product/FigmaProductCard.vue'
 import FigmaProductGrid from '../components/figma/product/FigmaProductGrid.vue'
-import { api } from '../services/apiClient'
-import { catalogSearchText, normalizeCatalogText as filterText } from '../utils/catalogSearch'
+import { productsApi } from '../services/apiClient'
+import { variantSizeLabel } from '../services/variantSize'
+import { normalizeCatalogText as filterText } from '../utils/catalogSearch'
 
 const route = useRoute()
 const router = useRouter()
@@ -21,8 +22,7 @@ const loadFailed = ref(false)
 const filtersOpen = ref(false)
 const filterToggle = ref(null)
 
-const pageSize = 8
-const isActive = entry => ![false, 0, '0'].includes(entry.active)
+const pageSize = 9
 const sports = computed(() => [...new Set(categories.value.map(category => category.sport).filter(Boolean))])
 const collections = [
   { value: '', label: 'Tất cả' },
@@ -44,56 +44,22 @@ const sportAliases = {
   tennis: ['tennis'],
 }
 
-async function fetchAll() {
-  isLoading.value = true
-  loadFailed.value = false
-  try {
-    const [productRows, categoryRows, brandRows, colorRows, sizeRows, materialRows] = await Promise.all([
-      api.get('/products'), api.get('/categories'), api.get('/brands'),
-      api.get('/colors'), api.get('/sizes'), api.get('/materials'),
-    ])
-    const sportByCategory = new Map(categoryRows.map(category => [
-      String(category.id ?? category.id_category), (category.sport || '').trim(),
-    ]))
-    categories.value = categoryRows.filter(isActive).map(category => ({
-      id: String(category.id ?? category.id_category),
-      name: category.name ?? category.category_name,
-      sport: (category.sport || '').trim(),
-    }))
-    brands.value = (Array.isArray(brandRows) ? brandRows : []).filter(isActive).map(brand => ({
-      id: String(brand.id ?? brand.id_brand), name: brand.name ?? brand.brand_name,
-    }))
-    colors.value = colorRows.filter(isActive)
-    sizes.value = [...new Set(sizeRows.filter(isActive).map(size => String(size.name)))]
-      .sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }))
-    materials.value = materialRows.filter(isActive)
-    products.value = productRows.filter(isActive).map(product => ({
-      id_product: product.id ?? product.id_product,
-      product_name: product.name ?? product.product_name,
-      price: product.price,
-      sale_price: product.sale_price,
-      id_category: product.category_id ?? product.id_category,
-      category_name: product.category_name ?? product.category,
-      sport: sportByCategory.get(String(product.category_id ?? product.id_category)) ?? '',
-      is_new: product.is_new ?? product.isNew ?? product.new_arrival ?? product.is_featured ?? product.IsFeatured ?? false,
-      is_featured: product.is_featured ?? product.IsFeatured ?? false,
-      tag: product.tag,
-      material_id: product.material_id,
-      material_name: product.material_name || product.material || '',
-      f_sizes: (product.sizes || []).map(String),
-      f_colors: (product.colors || []).map(color => color.name ?? color.color_name ?? color.color_label ?? color).filter(Boolean),
-      image_url: product.image_url,
-      brand_name: product.brand_name || product.brand || '',
-      id_brand: product.id_brand ?? product.brand_id ?? null,
-      variants: product.variants || [],
-      colors: product.colors || [],
-      total_stock: product.total_stock ?? product.stock ?? null,
-    }))
-  } catch {
-    loadFailed.value = true
-  } finally {
-    isLoading.value = false
-  }
+const total = ref(0)
+const currentPage = ref(1)
+const retry = ref(0)
+let facets
+async function loadFacets() {
+  if (facets) return
+  const data = await productsApi.facets()
+  categories.value = data.categories.map(c => ({ ...c, id: String(c.id) }))
+  brands.value = data.brands.map(b => ({ ...b, id: String(b.id) }))
+  colors.value = data.colors
+  materials.value = data.materials
+  const mixedStandards = new Set(data.sizes.map(size => size.standard)).size > 1
+  sizes.value = [...new Set(data.sizes.map(size => mixedStandards
+    ? variantSizeLabel({ size: size.name, standard: size.standard }) : String(size.name)))]
+    .sort((a,b) => a.localeCompare(b, 'vi', { numeric: true }))
+  facets = data
 }
 
 const values = key => [route.query[key]].flat().filter(Boolean)
@@ -202,49 +168,58 @@ async function closeFilters() {
   filterToggle.value?.focus()
 }
 
-const filtered = computed(() => {
-  let list = [...products.value]
-  const keyword = filterText(search.value)
-  if (keyword) list = list.filter(product => catalogSearchText(product).includes(keyword))
-  if (category.value) list = list.filter(product => String(product.id_category) === category.value)
-  if (legacyFilter.value) list = list.filter(product => {
-    const content = filterText(`${product.category_name} ${product.sport} ${product.product_name}`)
-    return legacyAliases.value.some(alias => content.includes(filterText(alias)))
-  })
-  if (selectedBrand.value) {
-    list = list.filter(product => isSelectedBrand({ id: String(product.id_brand), name: product.brand_name }))
-  }
-  if (collection.value === 'sale') {
-    list = list.filter(product => Number(product.sale_price) > 0 && Number(product.sale_price) < Number(product.price))
-  }
-  if (collection.value === 'new') {
-    list = list.filter(product => product.is_new || product.is_featured || ['Mới', 'New'].includes(product.tag))
-  }
-  if (selectedSports.value.length) list = list.filter(product => selectedSports.value.includes(product.sport))
-  if (selectedColors.value.length) list = list.filter(product => product.f_colors.some(color => selectedColors.value.includes(color)))
-  if (selectedSizes.value.length) list = list.filter(product => product.f_sizes.some(size => selectedSizes.value.includes(size)))
-  if (selectedMaterials.value.length) list = list.filter(product => selectedMaterials.value.includes(String(product.material_id)))
-  if (sortBy.value === 'price-asc') list.sort((a, b) => a.price - b.price)
-  else if (sortBy.value === 'price-desc') list.sort((a, b) => b.price - a.price)
-  else if (sortBy.value === 'name') list.sort((a, b) => (a.product_name || '').localeCompare(b.product_name || '', 'vi'))
-  else list.sort((a, b) => Number(Boolean(b.is_featured)) - Number(Boolean(a.is_featured)))
-  return list
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
+const pages = computed(() => {
+  const start = Math.max(1, Math.min(currentPage.value - 2, totalPages.value - 4))
+  return Array.from({length: Math.min(5,totalPages.value)}, (_,i) => start + i)
+})
+watch(() => route.hash, hash => {
+  if (hash === '#brands') filtersOpen.value = false
 })
 
-const totalPages = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize)))
-const currentPage = computed(() => Math.min(totalPages.value, Math.max(1, Number.parseInt(first('page'), 10) || 1)))
-const paginatedProducts = computed(() => {
-  const start = (currentPage.value - 1) * pageSize
-  return filtered.value.slice(start, start + pageSize)
-})
+watch([() => route.fullPath.split('#')[0], retry], async (_, previous, cleanup) => {
+  const controller = new AbortController()
+  const { signal } = controller
+  cleanup(() => controller.abort())
+  isLoading.value = true
+  loadFailed.value = false
+  try {
+    await loadFacets()
+    if (signal.aborted) return
+    const brand = brands.value.find(isSelectedBrand)
+    if (selectedBrand.value && !brand) {
+      products.value = []
+      total.value = 0
+      currentPage.value = 1
+      return
+    }
+    const namedGroup = legacyFilter.value && sports.value.includes(selectedGroup.value)
+    const params = {
+      page: Math.min(100000, Math.max(1, parseInt(first('page'),10) || 1)),
+      limit: pageSize, sort: sortBy.value, categoryId: category.value,
+      brandId: brand?.id,
+      sport: namedGroup ? [selectedGroup.value] : selectedSports.value,
+      q: search.value || (namedGroup ? '' : legacyFilter.value),
+      filter: collection.value, color: selectedColors.value, size: selectedSizes.value,
+      material: selectedMaterials.value,
+    }
+    const result = await productsApi.list(params, { signal })
+    if (signal.aborted) return
+    products.value = result.data
+    total.value = result.pagination.total
+    currentPage.value = result.pagination.page
+  } catch {
+    if (!signal.aborted) loadFailed.value = true
+  } finally {
+    if (!signal.aborted) isLoading.value = false
+  }
+}, { immediate: true })
 
 async function updatePage(page) {
   const target = Math.min(Math.max(1, page), totalPages.value)
   await router.push({ path: route.path, query: { ...route.query, page: target === 1 ? undefined : String(target) } })
   window.scrollTo({ top: 0 })
 }
-
-onMounted(fetchAll)
 </script>
 
 <template>
@@ -264,7 +239,7 @@ onMounted(fetchAll)
     <div class="store-container catalog-inner">
       <div class="catalog-layout" :class="{ 'filters-open': filtersOpen }">
         <header class="catalog-header">
-          <h1>Sản phẩm</h1>
+          <h1>Sản phẩm <span v-if="!isLoading && !loadFailed" class="catalog-result-count" role="status">({{ total }})</span></h1>
           <div class="catalog-toolbar">
             <button
               ref="filterToggle" type="button" class="catalog-filter-toggle"
@@ -321,6 +296,7 @@ onMounted(fetchAll)
               {{ material.name }}
             </label>
           </details>
+          <button type="button" class="apply-filters" @click="closeFilters">Xem kết quả</button>
         </aside>
 
         <section class="catalog-results" aria-label="Kết quả sản phẩm" :aria-busy="isLoading">
@@ -332,7 +308,7 @@ onMounted(fetchAll)
                 @click="setCollection(option.value)"
               >{{ option.label }}</button>
             </div>
-            <div v-if="brands.length" class="catalog-brands" role="group" aria-label="Thương hiệu">
+            <div v-if="brands.length" id="brands" class="catalog-brands" role="group" aria-label="Thương hiệu">
               <button
                 v-for="brand in brands" :key="brand.id" type="button" :aria-pressed="isSelectedBrand(brand)"
                 @click="updateFilters({ brand: isSelectedBrand(brand) ? undefined : brand.id })"
@@ -340,36 +316,35 @@ onMounted(fetchAll)
             </div>
           </div>
 
-          <div v-if="activeFilters.length || (!isLoading && !loadFailed)" class="catalog-selection">
-            <div v-if="activeFilters.length" class="catalog-selection-items">
+          <div v-if="activeFilters.length" class="catalog-selection">
+            <div class="catalog-selection-items">
               <span>Đã lọc</span>
               <button
                 v-for="filter in activeFilters" :key="filter.key" type="button"
                 :aria-label="'Bỏ lọc ' + filter.label" @click="filter.clear"
               ><span>{{ filter.label }}</span><X :size="13" aria-hidden="true" /></button>
             </div>
-            <p v-if="!isLoading && !loadFailed" class="catalog-result-count" role="status"><strong>{{ filtered.length }}</strong> sản phẩm</p>
           </div>
 
           <p v-if="isLoading" class="catalog-message" role="status">Đang tải sản phẩm…</p>
           <div v-else-if="loadFailed" class="catalog-message" role="alert">
             <p>Chưa tải được sản phẩm.</p>
-            <button type="button" @click="fetchAll">Thử lại</button>
+            <button type="button" @click="retry++">Thử lại</button>
           </div>
-          <div v-else-if="!filtered.length" class="catalog-message">
+          <div v-else-if="!total" class="catalog-message">
             <p>Không tìm thấy sản phẩm.</p>
             <button v-if="hasFilters" type="button" @click="clearFilters">Xóa bộ lọc</button>
           </div>
           <FigmaProductGrid v-else class="catalog-grid">
-            <FigmaProductCard v-for="product in paginatedProducts" :key="product.id_product" :product="product" />
+            <FigmaProductCard v-for="product in products" :key="product.id" :product="product" />
           </FigmaProductGrid>
 
-          <nav v-if="totalPages > 1" class="catalog-pagination" aria-label="Phân trang sản phẩm">
+          <nav v-if="!loadFailed && !isLoading && totalPages > 1" class="catalog-pagination" aria-label="Phân trang sản phẩm">
             <button type="button" :disabled="currentPage === 1" aria-label="Trang trước" @click="updatePage(currentPage - 1)">
               <ChevronLeft :size="17" aria-hidden="true" />
             </button>
             <button
-              v-for="page in totalPages" :key="page" type="button"
+              v-for="page in pages" :key="page" type="button"
               :aria-current="page === currentPage ? 'page' : undefined" @click="updatePage(page)"
             >{{ page }}</button>
             <button type="button" :disabled="currentPage === totalPages" aria-label="Trang sau" @click="updatePage(currentPage + 1)">

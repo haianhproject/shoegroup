@@ -2,51 +2,30 @@
 <!-- Trang: Quản Lý Sản Phẩm (danh sách + form thêm/sửa) -->
 <script setup>
 import { vDialogFocus } from '../../../directives/dialogFocus'
+import { needsCatalogSetup } from '../../../stores/admin/productStore';
 import { canManageProducts } from '../../../stores/authStore';
 import ActivityStatus from '../components/ActivityStatus.vue';
 import AdminSearch from '../components/AdminSearch.vue';
-import { computed } from "vue";
+import { computed, nextTick, watch } from 'vue'
+import ProductEditor from '../components/ProductEditor.vue'
 import {
-  productSearch,
-  filterCategory,
-  filterProductState,
-  formatProductCode,
-  productNameLimit,
-  db,
-  activeProductCount,
-  openProductForm,
-  filteredProducts,
-  formatPrice,
-  onProductImageFile,
-  colorImageDraft,
-  onColorImageFile,
-  setColorImage,
-  onColorDraftImageFile,
-  changeColor,
-  activeCategories,
-  availableVariantSizes, availableSizesForColor, variantAdditionFieldError, addPendingVariants, removeDraftVariant,
-  changeVariantSize, setColorActive, productPriceLabel,
-  productFormOpen,
-  closeProductForm,
-  productForm,
-  colorDraft,
-  addColor,
-  removeColor,
-  requestSaveProduct, productSaving, productDirty, toggleProductStatus,
-  productFieldError, variantFieldError, productTouched,
-  productDetailModal,
-  openProductDetail,
-  closeProductDetail,
-  productVariants,
-  productVariantCount,
-  productStockTotal,
-  getMaterialName,
-  LOW_STOCK_THRESHOLD,
-  productFormVariantCount,
-  productFormStockTotal,
-  productFormColorCount,
-  colorStockTotal,
+  productSearch, filterCategory, filterProductState, formatProductCode, db, activeProductCount,
+  openProductForm, filteredProducts, formatPrice, activeCategories, productPriceLabel, productFormOpen, productForm,
+  toggleProductStatus, productDetailModal, openProductDetail, closeProductDetail, productVariants, productVariantCount,
+  productStockTotal, getMaterialName, LOW_STOCK_THRESHOLD,
 } from "../adminStore";
+
+// Trở về đúng dòng đang thao tác khi đóng trình chỉnh sửa.
+let listScrollTop = 0
+watch(productFormOpen, async open => {
+  const content = document.getElementById('admin-content')
+  if (!content) return
+  if (open) listScrollTop = content.scrollTop
+  else {
+    await nextTick()
+    content.scrollTop = listScrollTop
+  }
+})
 
 const featuredProductCount = computed(() => db.products.filter((p) => p.is_featured).length);
 const hasProductFilters = computed(() => Boolean(productSearch.value || filterCategory.value || filterProductState.value));
@@ -86,6 +65,7 @@ function onProductImageError(event) {
           <option value="available">Đang có hàng</option>
           <option value="low">Sắp hết hàng</option>
           <option value="out">Hết hàng</option>
+          <option value="unpublished">Chưa có biến thể hợp lệ</option>
           <option value="inactive">Ngừng hoạt động</option>
         </select>
         <button v-if="hasProductFilters" @click="resetProductFilters" type="button" class="admin-list-reset">Xóa bộ lọc</button>
@@ -126,6 +106,9 @@ function onProductImageError(event) {
               </td>
               <td class="products-price">
                 <strong>{{ productPriceLabel(p) }}</strong>
+                <small v-if="needsCatalogSetup(p)" class="products-setup-note">
+                  Chưa hiển thị trên cửa hàng. Cần một biến thể hoạt động có giá bán lớn hơn 0.
+                </small>
               </td>
               <td class="text-center">
                 <div class="products-inventory" :class="{ 'is-empty': productStockTotal(p.id) <= 0 }">
@@ -166,356 +149,7 @@ function onProductImageError(event) {
   </div>
 
   <!-- FORM THÊM/SỬA -->
-  <div v-else :key="productForm.id || 'new-product'" class="fade-in product-editor">
-    <header class="products-page-head product-editor-head">
-      <button @click="closeProductForm" type="button" class="btn btn-light border rounded-2 product-back" aria-label="Quay lại danh sách sản phẩm">
-        <i class="icon icon-arrow-left" aria-hidden="true"></i>
-      </button>
-      <div>
-        <h1>{{ productForm.id ? 'Chỉnh sửa sản phẩm' : 'Thêm sản phẩm mới' }}</h1>
-        <span v-if="productDirty" class="text-sm text-gray-600" role="status">Chưa lưu thay đổi</span>
-      </div>
-    </header>
-    <div class="grid grid-cols-12 gap-4 product-editor-grid">
-      <div class="col-span-12 lg:col-span-8">
-        <div class="product-form-panel mb-4">
-          <h2 class="product-panel-title">Thông tin cơ bản</h2>
-          <div class="mb-3">
-            <label for="product-name" class="block text-sm font-medium">Tên sản phẩm <span class="form-required" aria-hidden="true">*</span></label
-            ><input
-              id="product-name"
-              v-model="productForm.name"
-              @blur="productTouched.name=true" :aria-invalid="!!productFieldError('name')" aria-describedby="product-name-error"
-              type="text"
-              required :maxlength="productNameLimit"
-              class="sg-input rounded-2"
-              placeholder="Ví dụ: Giày Sneaker Classic"
-            />
-            <p v-if="productFieldError('name')" id="product-name-error" class="text-xs text-red-600 mt-1" role="alert">{{ productFieldError('name') }}</p>
-          </div>
-          <div class="mb-3">
-            <label for="product-description" class="block text-sm font-medium">Mô tả</label
-            ><textarea
-              id="product-description"
-              v-model="productForm.description"
-              rows="3"
-              class="sg-input rounded-2"
-              placeholder="Mô tả chi tiết sản phẩm..."
-            ></textarea>
-          </div>
-          <div class="grid grid-cols-12 gap-3">
-            <div class="col-span-12 md:col-span-6">
-            <label for="product-category" class="block text-sm font-medium">Danh mục <span class="form-required" aria-hidden="true">*</span></label
-              ><select
-                id="product-category"
-                v-model="productForm.category_id"
-                @blur="productTouched.category_id=true" :aria-invalid="!!productFieldError('category_id')" aria-describedby="product-category-error"
-                class="sg-input rounded-2"
-              >
-                <option value="">-- Chọn --</option>
-                <option
-                  v-for="c in activeCategories"
-                  :key="c.id"
-                  :value="c.id"
-                  v-text="c.name"
-                ></option>
-              </select>
-              <p v-if="productFieldError('category_id')" id="product-category-error" class="text-xs text-red-600 mt-1" role="alert">{{ productFieldError('category_id') }}</p>
-            </div>
-            <div class="col-span-12 md:col-span-6">
-              <label for="product-brand" class="block text-sm font-medium">Thương hiệu</label
-              ><select
-                id="product-brand"
-                v-model="productForm.brand_id"
-                class="sg-input rounded-2"
-              >
-                <option value="">-- Chọn --</option>
-                <option
-                  v-for="b in db.brands"
-                  :key="b.id"
-                  :value="b.id"
-                  v-text="b.name"
-                ></option>
-              </select>
-            </div>
-            <div class="col-span-12 md:col-span-6">
-              <label for="product-material" class="block text-sm font-medium">Chất liệu</label
-              ><select
-                id="product-material"
-                v-model="productForm.material_id"
-                class="sg-input rounded-2"
-              >
-                <option value="">-- Chọn --</option>
-                <option
-                  v-for="m in db.materials"
-                  :key="m.id"
-                  :value="m.id"
-                  v-text="m.name"
-                ></option>
-              </select>
-            </div>
-
-        </div>
-        </div>
-
-        <div class="product-form-panel">
-          <h2 class="product-panel-title">Biến thể sản phẩm</h2>
-
-          <!-- TONG HOP: tach theo bien the -->
-          <div class="flex flex-wrap gap-2 mb-3">
-            <span
-              class="badge rounded-1 bg-dark-subtle text-gray-900 border px-3 py-2"
-            >
-              <i class="icon icon-palette mr-1"></i>Số màu:
-              <b v-text="productFormColorCount"></b>
-            </span>
-            <span
-              class="badge rounded-1 bg-gray-100 text-gray-900 border px-3 py-2"
-            >
-              <i class="icon icon-diagram-3 mr-1"></i>Số biến thể:
-              <b v-text="productFormVariantCount"></b>
-            </span>
-            <span
-              class="badge rounded-1 bg-gray-100 text-gray-900 border px-3 py-2"
-            >
-              <i class="icon icon-box-seam mr-1"></i>Tổng tồn kho:
-              <b v-text="productFormStockTotal"></b>
-            </span>
-          </div>
-
-          <!-- MAU SAC: moi mau kem 1 anh -->
-          <label class="block text-sm font-medium text-sm font-medium"
-            >Màu sắc (mỗi màu kèm 1 ảnh)</label
-          >
-          <div class="flex flex-col gap-3 mb-3">
-            <div
-              v-for="(c, i) in productForm.colors"
-              :key="i"
-              class="color-editor border rounded-2 p-3 bg-white shadow-2xs"
-            >
-              <!-- Dòng tiêu đề màu -->
-              <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b">
-                <div class="flex items-center gap-2.5">
-                  <img
-                    :src="c.image || productImagePlaceholder"
-                    :alt="'Ảnh màu ' + c.name"
-                    class="rounded-2 border object-cover"
-                    style="width: 44px; height: 44px"
-                    @error="onProductImageError"
-                  />
-                  <div>
-                    <div class="flex items-center gap-2">
-                      <span class="color-dot" :style="{ background: c.hex }"></span>
-                      <span class="font-bold text-gray-900" v-text="c.name"></span>
-                      <span
-                        class="badge rounded-1 bg-gray-100 text-gray-600 border font-normal text-xs"
-                        v-text="
-                          (c.variants ? c.variants.length : 0) +
-                          ' size · ' +
-                          colorStockTotal(c) +
-                          ' sp'
-                        "
-                      ></span>
-                    </div>
-                  </div>
-                </div>
-                <label v-if="c.variants?.length" class="color-status flex items-center gap-2 text-xs">
-                  <input type="checkbox" role="switch" :checked="productForm.active && c.variants.every(v=>v.active!==false)" :indeterminate="productForm.active && c.variants.some(v=>v.active!==false) && !c.variants.every(v=>v.active!==false)" :disabled="!productForm.active" @change="setColorActive(i,$event.target.checked)" :aria-label="'Hoạt động màu '+c.name">
-                  {{ !productForm.active || c.variants.every(v=>v.active===false)?'Ngừng hoạt động':c.variants.every(v=>v.active!==false)?'Hoạt động':'Hoạt động một phần' }}
-                </label>
-                <button v-if="!(c.variants || []).some(v=>v.id)"
-                  type="button"
-                  @click="removeColor(i)"
-                  class="btn btn-sm btn-outline-danger rounded-2 py-1 px-2.5 text-xs ml-auto"
-                  title="Bỏ màu chưa lưu"
-                >
-                  Bỏ màu chưa lưu
-                </button>
-              </div>
-
-              <!-- Khu vực sửa ảnh và màu của biến thể -->
-              <div class="grid grid-cols-12 gap-2.5 p-2.5 rounded-2 bg-light-gray mb-3 text-xs">
-                <!-- Sửa Ảnh biến thể -->
-                <div class="col-span-12 sm:col-span-7">
-                  <label class="block font-semibold text-gray-700 mb-1">
-                    <i class="icon icon-image mr-1"></i>Ảnh biến thể
-                  </label>
-                  <div class="flex items-center gap-1.5">
-                    <input
-                      :value="c.image?.startsWith('data:')?'':c.image"
-                      @input="setColorImage(i, $event.target.value)"
-                      :aria-label="'Đường dẫn ảnh biến thể ' + c.name"
-                      type="text"
-                      class="sg-input sg-input-sm rounded-2 flex-1 text-xs"
-                      :placeholder="c.image?.startsWith('data:')?'Ảnh đã tải từ máy':'Đường dẫn ảnh'"
-                    />
-                    <label class="btn btn-sm btn-outline-dark rounded-2 mb-0 px-2 cursor-pointer" title="Chọn ảnh từ máy tính">
-                      <i class="icon icon-upload"></i>
-                      <input type="file" accept="image/*" class="hidden" @change="onColorImageFile($event, i)" />
-                    </label>
-                  </div>
-                </div>
-
-                <!-- Sửa Màu sắc -->
-                <div class="col-span-12 sm:col-span-5">
-                  <label class="block font-semibold text-gray-700 mb-1">
-                    <i class="icon icon-palette mr-1"></i>Đổi màu
-                  </label>
-                  <select
-                    :value="c.id"
-                    @change="changeColor(i, $event.target.value)"
-                    class="sg-input sg-input-sm rounded-2 w-full text-xs"
-                  >
-                    <option :value="c.id" v-text="c.name"></option>
-                    <option
-                      v-for="col in db.colors.filter(item => item.active && item.name !== c.name)"
-                      :key="col.id"
-                      :value="col.id"
-                      v-text="col.name"
-                    ></option>
-                  </select>
-                </div>
-              </div>
-
-              <!-- Chon kich co cho dot them moi; cac dong da co duoc sua rieng ben duoi. -->
-              <div class="pt-2 border-t">
-                <details class="mb-2 variant-size-picker" :open="!c.variants?.length || !!c.addition.selection_error">
-                  <summary class="text-sm font-medium cursor-pointer py-2">Thêm kích cỡ</summary>
-                  <div class="variant-add-fields">
-                    <label>Hệ kích cỡ<select v-model="c.addition.standard" @change="c.addition.size_ids=[];c.addition.selection_error=''" class="sg-input" :aria-label="'Hệ kích cỡ thêm cho '+c.name"><option>EU</option><option>US</option><option>UK</option></select></label>
-                    <label>Giá mỗi biến thể mới (VNĐ) <span class="form-required" aria-hidden="true">*</span><input v-model.number="c.addition.price" @blur="c.addition.touched.price=true" type="number" min="1" max="1000000000000" step="1" class="sg-input" :aria-label="'Giá biến thể thêm mới '+c.name" :aria-invalid="!!variantAdditionFieldError(c,'price')" :aria-describedby="'variant-add-price-error-'+i"><span v-if="variantAdditionFieldError(c,'price')" :id="'variant-add-price-error-'+i" class="variant-field-error" role="alert">{{ variantAdditionFieldError(c,'price') }}</span></label>
-                    <label>Tồn mỗi biến thể mới <span class="form-required" aria-hidden="true">*</span><input v-model.number="c.addition.stock" @blur="c.addition.touched.stock=true" type="number" min="0" max="1000000" step="1" class="sg-input" :aria-label="'Tồn biến thể thêm mới '+c.name" :aria-invalid="!!variantAdditionFieldError(c,'stock')" :aria-describedby="'variant-add-stock-error-'+i"><span v-if="variantAdditionFieldError(c,'stock')" :id="'variant-add-stock-error-'+i" class="variant-field-error" role="alert">{{ variantAdditionFieldError(c,'stock') }}</span></label>
-                  </div>
-                  <div class="variant-add-sizes" role="group" :aria-label="'Kích cỡ chưa có của '+c.name">
-                    <label v-for="size in availableSizesForColor(c)" :key="size.id" class="variant-size-choice" :class="{ 'is-selected':c.addition.size_ids.includes(size.id) }">
-                      <input v-model="c.addition.size_ids" :value="size.id" @change="c.addition.selection_error=''" type="checkbox" :aria-label="'Thêm '+size.standard+' '+size.name+' cho '+c.name">{{ size.standard }} {{ size.name }}
-                    </label>
-                    <span v-if="!availableSizesForColor(c).length" class="text-sm text-gray-600">Không còn kích cỡ {{ c.addition.standard }} hoạt động chưa có trong màu này.</span>
-                  </div>
-                  <p v-if="variantAdditionFieldError(c,'sizes')" class="variant-field-error" role="alert">{{ variantAdditionFieldError(c,'sizes') }}</p>
-                  <div class="variant-add-actions">
-                    <span v-if="c.addition.size_ids.length" class="text-xs text-gray-600" role="status">Đã chọn {{ c.addition.size_ids.length }} kích cỡ</span>
-                    <button type="button" @click="addPendingVariants(i)" :disabled="!availableSizesForColor(c).length" class="btn btn-sm btn-dark"><i class="icon icon-plus-lg" aria-hidden="true"></i> Thêm biến thể<span v-if="c.addition.size_ids.length"> ({{ c.addition.size_ids.length }})</span></button>
-                  </div>
-                </details>
-                  <table v-if="c.variants?.length" class="variant-editor-table">
-                    <colgroup><col class="variant-col-sku"><col class="variant-col-size"><col class="variant-col-price"><col class="variant-col-stock"><col class="variant-col-state"><col class="variant-col-remove"></colgroup>
-                    <thead><tr><th scope="col">SKU</th><th scope="col">Kích cỡ</th><th scope="col">Giá bán (VNĐ) <span class="form-required" aria-hidden="true">*</span></th><th scope="col">Tồn kho <span class="form-required" aria-hidden="true">*</span></th><th scope="col">Trạng thái</th><th scope="col"><span class="sr-only">Bỏ dòng mới</span></th></tr></thead>
-                    <tbody><tr v-for="sv in c.variants" :key="sv.id || sv.size_id || sv.size">
-                      <td data-label="SKU" class="variant-sku-cell"><span>{{ sv.sku || (productForm.id ? 'SKU-'+productForm.id+'-C'+c.id+'-S'+sv.size_id : 'Tự sinh khi lưu') }}</span><span v-if="!sv.id" class="variant-new-badge">Mới</span></td>
-                      <td data-label="Kích cỡ"><select :value="sv.size_id" @change="changeVariantSize(i,sv,$event.target.value,$event)" class="sg-input" :aria-label="'Kích cỡ '+(sv.sku || c.name+' '+sv.size)">
-                        <option v-if="!availableVariantSizes.some(s=>String(s.id)===String(sv.size_id))" :value="sv.size_id">{{ sv.standard || 'EU' }} {{ sv.size }}</option>
-                        <option v-for="s in availableVariantSizes" :key="s.id" :value="s.id" :disabled="c.variants.some(v=>v!==sv && String(v.size_id)===String(s.id))">{{ s.standard }} {{ s.name }}</option>
-                      </select><p v-if="variantFieldError(sv,'size')" class="text-xs text-red-600 mt-1 mb-0" role="alert">{{ variantFieldError(sv,'size') }}</p></td>
-                      <td data-label="Giá bán (VNĐ) *"><input v-model.number="sv.price" @blur="sv.touched={...sv.touched,price:true}" :aria-invalid="!!variantFieldError(sv,'price')" type="number" min="1" max="1000000000000" step="1" required class="sg-input" :aria-label="'Giá '+c.name+' '+sv.size"><p v-if="variantFieldError(sv,'price')" class="text-xs text-red-600 mt-1 mb-0" role="alert">{{ variantFieldError(sv,'price') }}</p></td>
-                      <td data-label="Tồn kho *"><input v-model.number="sv.stock" @blur="sv.touched={...sv.touched,stock:true}" :aria-invalid="!!variantFieldError(sv,'stock')" type="number" min="0" max="1000000" step="1" required class="sg-input" :aria-label="'Tồn kho '+c.name+' '+sv.size"><p v-if="variantFieldError(sv,'stock')" class="text-xs text-red-600 mt-1 mb-0" role="alert">{{ variantFieldError(sv,'stock') }}</p></td>
-                      <td data-label="Trạng thái" class="variant-state-cell"><label><input v-model="sv.active" :disabled="!productForm.active" type="checkbox" role="switch" :aria-label="'Hoạt động biến thể '+(sv.sku || c.name+' '+sv.size)"><span>{{ !productForm.active || sv.active === false ? 'Ngừng hoạt động' : 'Hoạt động' }}</span></label><span v-if="Number(sv.stock) === 0" class="variant-stock-note">Hết hàng</span></td>
-                      <td class="variant-remove-cell"><button v-if="!sv.id" type="button" @click="removeDraftVariant(i,sv)" class="products-action variant-remove" :aria-label="'Bỏ biến thể mới '+c.name+' '+sv.standard+' '+sv.size" title="Bỏ biến thể chưa lưu"><i class="icon icon-x-lg" aria-hidden="true"></i></button></td>
-                    </tr></tbody>
-                  </table>
-              </div>
-            </div>
-            <span
-              v-if="!productForm.colors.length"
-              class="text-gray-600 text-sm fst-italic"
-              >Chưa có màu nào.</span
-            >
-          </div>
-
-          <!-- 1 KHUNG: them mau + anh -->
-          <div class="border rounded-2 p-3 mb-3 bg-light-gray">
-            <div class="grid grid-cols-12 gap-2 items-end">
-              <div class="col-span-12 sm:col-span-3">
-                <label class="block text-sm font-medium text-sm font-medium mb-1">Màu</label>
-                <select
-                  v-model="colorDraft"
-                  class="sg-input sg-input rounded-2"
-                >
-                  <option value="">-- Chọn màu --</option>
-                  <option
-                    v-for="c in db.colors.filter(c => c.active)"
-                    :key="c.id"
-                    :value="c.id"
-                    v-text="c.name"
-                  ></option>
-                </select>
-              </div>
-              <div class="col-span-12 sm:col-span-7">
-                <label class="block text-sm font-medium text-sm font-medium mb-1"
-                  >Ảnh của màu</label
-                >
-                <div class="flex items-center gap-2">
-                  <img
-                    :src="colorImageDraft || productImagePlaceholder"
-                    alt="Ảnh màu mới"
-                    class="rounded-2 border"
-                    style="width: 40px; height: 40px; object-fit: cover"
-                    @error="onProductImageError"
-                  />
-                  <input
-                    :value="colorImageDraft.startsWith('data:')?'':colorImageDraft"
-                    @input="colorImageDraft=$event.target.value"
-                    type="text"
-                    class="sg-input sg-input rounded-2"
-                    :placeholder="colorImageDraft.startsWith('data:')?'Ảnh đã tải từ máy':'Đường dẫn ảnh'"
-                  />
-                  <label
-                    class="btn btn-sm btn-outline-dark rounded-2 mb-0"
-                    title="Chọn ảnh trên máy"
-                    ><i class="icon icon-upload"></i
-                    ><input
-                      type="file"
-                      accept="image/*"
-                      class="hidden"
-                      @change="onColorDraftImageFile"
-                  /></label>
-                </div>
-              </div>
-              <div class="col-span-12 sm:col-span-2 grid">
-                <button @click="addColor" class="btn btn-sm btn-dark rounded-2">
-                  Thêm màu
-                </button>
-              </div>
-            </div>
-          </div>
-
-        </div>
-      </div>
-
-      <div class="col-span-12 lg:col-span-4 product-editor-aside">
-        <div class="product-form-panel mb-4">
-          <h2 class="product-panel-title">Ảnh đại diện</h2>
-          <img :src="productForm.image_url || productImagePlaceholder" :alt="productForm.name || 'Ảnh đại diện sản phẩm'" class="product-cover-preview" @error="onProductImageError" />
-          <label for="product-image-url" class="block text-sm font-medium">Đường dẫn ảnh</label>
-          <input id="product-image-url" :value="productForm.image_url?.startsWith('data:')?'':productForm.image_url" @input="productForm.image_url=$event.target.value" type="text" inputmode="url" class="sg-input rounded-2" :placeholder="productForm.image_url?.startsWith('data:')?'Ảnh đã tải từ máy':'https://...'" />
-          <label class="btn btn-light border rounded-2 product-upload">
-            <i class="icon icon-upload" aria-hidden="true"></i> Tải ảnh từ thiết bị
-            <input type="file" accept="image/*" class="product-file-input" @change="onProductImageFile" />
-          </label>
-        </div>
-        <div class="product-form-panel">
-          <div class="flex justify-between items-center mb-3">
-            <h2 class="product-panel-title mb-0">Xuất bản</h2>
-            <ActivityStatus :active="productForm.active" />
-          </div>
-          <label class="product-publish-option">
-            <input v-model="productForm.active" type="checkbox" id="activeSwitch" role="switch" />
-            <span>Hoạt động</span>
-          </label>
-          <label class="product-publish-option">
-            <input v-model="productForm.is_featured" class="product-featured-check" type="checkbox" id="featSwitch" />
-            <span>Sản phẩm nổi bật</span>
-          </label>
-        </div>
-        <div class="product-editor-save">
-          <button @click="requestSaveProduct" :disabled="productSaving" type="button" class="btn btn-dark w-full rounded-2 font-bold py-2">
-            <i class="icon icon-check2-circle mr-2" aria-hidden="true"></i> Lưu sản phẩm
-          </button>
-          <button @click="closeProductForm" type="button" class="btn btn-light border w-full rounded-2">Hủy thay đổi</button>
-        </div>
-      </div>
-    </div>
-  </div>
+  <ProductEditor v-else :key="productForm.id || 'new-product'" />
 
   <!-- MODAL CHI TIẾT SẢN PHẨM (thông tin + biến thể + tồn kho trong một nơi) -->
   <div
@@ -628,8 +262,7 @@ function onProductImageError(event) {
 </template>
 
 <style scoped>
-.products-page,
-.product-editor {
+.products-page {
   min-width: 0;
   color: #0e0e0e;
 }
@@ -666,6 +299,7 @@ function onProductImageError(event) {
 .products-featured { display: inline-block; margin-top: 4px; padding: 2px 6px; border-radius: 4px; background: var(--admin-gold-soft); color: var(--admin-gold-ink); font-size: 10px; line-height: 1.35; }
 .products-price { white-space: normal; }
 .products-price strong { display: block; font-size: 12px; font-weight: 650; }
+.products-setup-note { display:block; margin-top:4px; line-height:1.5; font-size:11px; color:var(--admin-warning) }
 .products-price del { display: block; margin-top: 5px; color: #95959b; font-size: 10px; }
 .products-inventory { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 68px; min-height: 42px; vertical-align: middle; }
 .products-stock-value { display: flex; align-items: baseline; justify-content: center; gap: 5px; line-height: 1.2; }
@@ -695,71 +329,6 @@ function onProductImageError(event) {
 .products-empty p { margin: 0 0 20px; color: #818189; font-size: 12px; }
 .products-empty .btn { font-size: 12px; }
 
-.product-editor-head { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 12px; margin-bottom: 20px; }
-.product-editor-head h1 { margin: 0; }
-.product-back { flex-shrink: 0; width: 42px; height: 42px; }
-.product-editor .product-publish-option { display: flex; align-items: center; gap: 9px; min-height: 24px; margin: 0; cursor: pointer; }
-.product-publish-option + .product-publish-option { margin-top: 8px; }
-.product-featured-check { width: 16px; height: 16px; margin: 0; }
-.product-form-panel { padding: 24px; border: 1px solid #e5e5e5; border-radius: 12px; background: #fff; }
-.product-panel-title { margin: 0 0 20px; font-size: 14px; font-weight: 650; }
-.product-editor :deep(.sg-input) { min-width: 0; border-radius: 8px; font-size: 12px; }
-.product-editor label { margin-bottom: 7px; font-size: 11px; }
-.product-editor-grid > * { min-width: 0; }
-.color-editor { min-width: 0; container-type: inline-size; }
-.variant-add-fields { display: grid; grid-template-columns: 88px minmax(0, 1.4fr) minmax(0, 1fr); gap: 10px; margin-bottom: 10px; }
-.variant-add-fields > label { min-width: 0; }
-.variant-add-fields .sg-input { display: block; width: 100%; margin-top: 5px; }
-.variant-add-sizes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-.product-editor .variant-size-choice { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; margin: 0; padding: 5px 8px; border: 1px solid #dedee2; border-radius: 4px; cursor: pointer; }
-.variant-size-choice.is-selected { border-color: #29292d; background: #f0f6f2; }
-.variant-size-choice input { flex: 0 0 auto; }
-.variant-add-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding-bottom: 12px; }
-.variant-add-actions .btn { min-height: 34px; }
-.variant-field-error { display: block; margin: 5px 0 8px; color: #b91c1c; font-size: 11px; line-height: 1.5; }
-.variant-editor-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
-.variant-col-sku { width: 20%; }
-.variant-col-size { width: 17%; }
-.variant-col-price { width: 23%; }
-.variant-col-stock { width: 15%; }
-.variant-col-state { width: 20%; }
-.variant-col-remove { width: 5%; }
-.variant-editor-table th { padding: 11px 8px; border-bottom: 1px solid #e6e6e9; background: #f8f8f9; color: #6b6b73; font-size: 10px; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
-.variant-editor-table td { padding: 12px 8px; border-bottom: 1px solid #ededee; font-size: 12px; vertical-align: middle; overflow-wrap: anywhere; }
-.variant-editor-table .sg-input { width: 100%; height: 36px; padding: 7px 6px; font-size: 12px; }
-.variant-sku-cell > span:first-child { display: block; line-height: 1.5; }
-.variant-new-badge { display: inline-block; margin-top: 5px; padding: 2px 5px; border-radius: 4px; background: #e9f5ed; color: #226e40; font-size: 10px; }
-.product-editor .variant-state-cell label { display: flex; align-items: center; gap: 6px; margin: 0; line-height: 1.5; }
-.variant-state-cell input { flex: 0 0 15px; width: 15px; height: 15px; margin: 0; }
-.variant-stock-note { display: block; margin-top: 4px; color: var(--admin-danger); font-size: 10px; }
-.variant-editor-table .variant-remove-cell { padding-right: 0; padding-left: 0; }
-.variant-remove.products-action { width: 26px; height: 30px; }
-@container (max-width: 560px) {
-  .variant-editor-table, .variant-editor-table tbody { display: block; }
-  .variant-editor-table colgroup, .variant-editor-table thead { display: none; }
-  .variant-editor-table tr { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px 0; border-top: 1px solid #e6e6e9; }
-  .variant-editor-table td { display: block; min-width: 0; padding: 0; border: 0; }
-  .variant-editor-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 5px; color: #707078; font-size: 10px; }
-  .variant-editor-table .variant-sku-cell { grid-column: 1 / -1; padding-right: 38px; }
-  .variant-editor-table .variant-sku-cell > span:first-child { display: inline; }
-  .variant-new-badge { margin: 0 0 0 8px; }
-  .variant-editor-table .variant-state-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
-  .variant-editor-table .variant-state-cell::before { flex-basis: 100%; margin-bottom: 0; }
-  .variant-stock-note { margin: 0; }
-  .variant-editor-table .variant-remove-cell { position: absolute; top: 14px; right: 0; }
-}
-@container (max-width: 380px) {
-  .variant-add-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .variant-add-fields > label:first-child { grid-column: 1 / -1; }
-  .variant-add-fields > label:first-child .sg-input { max-width: 110px; }
-}
-.product-cover-preview { display: block; width: 100%; aspect-ratio: 1.25; margin-bottom: 20px; border: 1px solid #ededee; border-radius: 8px; object-fit: contain; background: #f7f7f8; }
-.product-upload { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 12px; min-height: 40px; cursor: pointer; }
-.product-file-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.product-upload:focus-within { outline: 2px solid #0e0e0e; outline-offset: 2px; }
-.product-help { margin: 11px 0 0; color: #85858c; font-size: 10px; line-height: 1.8; }
-.product-editor-save { display: grid; gap: 9px; margin-top: 16px; }
-.product-editor-save .btn { min-height: 42px; font-size: 12px; }
 
 .product-detail-overlay.custom-modal-overlay { overflow: hidden; }
 .product-detail-overlay > .product-detail-dialog {
@@ -845,18 +414,11 @@ function onProductImageError(event) {
 .product-detail-footer { display: flex; flex: 0 0 auto; justify-content: flex-end; gap: 9px; padding: 16px 26px; border-top: 1px solid #ededee; background: #fafafa; }
 .product-detail-footer .btn { min-height: 38px; padding: 8px 14px; font-size: 11px; }
 
-.products-page :is(button, input, select, [tabindex]):focus-visible,
-.product-editor :is(button, input, select, textarea):focus-visible { outline: 2px solid #0e0e0e; outline-offset: 3px; }
+.products-page :is(button, input, select, [tabindex]):focus-visible { outline: 2px solid #0e0e0e; outline-offset: 3px; }
 
-@media (max-width: 1100px) {
-  .product-form-panel { padding: 20px; }
-}
 
 @media (max-width: 640px) {
   .products-table-footer { padding-block: 14px; }
-  .product-editor-head { flex-wrap: nowrap; align-items: flex-start; gap: 12px; }
-  .product-editor-head h1 { font-size: 23px; }
-  .product-form-panel { padding: 18px; }
   .product-detail-overlay > .product-detail-dialog {
     max-height: calc(100vh - 24px);
     max-height: calc(100dvh - 24px);

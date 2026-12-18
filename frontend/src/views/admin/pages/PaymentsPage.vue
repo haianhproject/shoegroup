@@ -1,29 +1,23 @@
 <!-- Mục đích: Theo dõi đơn online và tại quầy, xem chi tiết và in hóa đơn. -->
 <script setup>
 import { computed, nextTick, reactive, ref, watch } from "vue";
+import AdminIcon from "../components/AdminIcon.vue";
 import { isOrderInProgress } from "@/services/orderQueue";
-import { canManageProducts } from "../../../stores/authStore";
-import { refundStatusLabel, remainingOrderValue } from "../../../services/afterSales";
+import OrderDetail from "../components/OrderDetail.vue";
 import {
   paymentChannel,
   paymentSearch,
   paymentChannelOrders,
+  sortOrdersNewestFirst,
   paymentTotalCount,
   countOrdersByChannel,
   getPaymentMethodPill,
   getOrderStatusPill,
-  getOrderResolutionReason,
-  getOrderChannel,
   getTrackingCode,
-  formatProductCode,
-  getShipperCode,
   orderDetail,
   openOrderDetail,
   closeOrderDetail,
-  buildOrderHistory,
-  printInvoice,
   getOrderActions,
-  awaitsCustomerTransfer,
   isPaymentSettled,
   runOrderAction,
   formatDate,
@@ -31,34 +25,87 @@ import {
   notify,
 } from "../adminStore";
 
-const queueView = ref("ACTIVE");
-const paymentImagePlaceholder = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="88" height="88" viewBox="0 0 88 88"><rect width="88" height="88" rx="8" fill="#f7f7f8"/><path d="M25 27h38v34H25z M25 53l12-12 11 11 7-7 8 8" fill="none" stroke="#b5b5bc" stroke-width="2" stroke-linejoin="round"/><circle cx="51" cy="37" r="4" fill="#b5b5bc"/></svg>')}`;
+const channels = [
+  { key: "Online", label: "Online", icon: "globe" },
+  { key: "Offline", label: "Tại quầy", icon: "shop" },
+];
+const queueView = ref(null);
+const statusFilter = ref("");
+const paymentList = ref(null);
 
-function onPaymentImageError(event) {
-  event.target.onerror = null;
-  event.target.src = paymentImagePlaceholder;
-}
+// Chọn hàng chờ một lần khi đã có dữ liệu. Giữ nguyên thẻ khi đơn cập nhật trực tiếp.
+watch(paymentChannelOrders, (orders) => {
+  if (!queueView.value && orders.length) {
+    queueView.value = !paymentSearch.value.trim() && orders.some(isOrderInProgress) ? "ACTIVE" : "ALL";
+  }
+}, { immediate: true });
 
-// FIFO: hàng đợi xử lý ưu tiên đơn đặt TRƯỚC lên đầu (cũ nhất → mới nhất)
-// Tab "Tất cả" lưu các đơn đã kết thúc, mới nhất lên đầu để tra cứu.
-function sortFIFO(list) {
-  return [...list].sort((a, b) => {
-    const ta = a.created_at
-      ? new Date(a.created_at).getTime()
-      : Number(a.id) || 0;
-    const tb = b.created_at
-      ? new Date(b.created_at).getTime()
-      : Number(b.id) || 0;
-    if (ta !== tb) return ta - tb; // cũ nhất lên đầu
-    return (Number(a.id) || 0) - (Number(b.id) || 0);
-  });
-}
-
-const displayedOrders = computed(() => {
-  if (queueView.value === "ALL") return paymentChannelOrders.value.filter(order => !isOrderInProgress(order));
-  const active = paymentChannelOrders.value.filter(isOrderInProgress);
-  return sortFIFO(active);
+watch([queueView, statusFilter, paymentSearch, paymentChannel], () => {
+  const content = paymentList.value?.closest(".admin-content");
+  if (content) content.scrollTop = 0;
 });
+
+function selectChannel(key) {
+  if (paymentChannel.value === key) return;
+  statusFilter.value = "";
+  queueView.value = null;
+  paymentChannel.value = key;
+}
+
+const statusOptions = computed(() => {
+  const labels = new Set(paymentChannelOrders.value.map(order => getOrderStatusPill(order).label));
+  if (statusFilter.value) labels.add(statusFilter.value);
+  return [...labels].sort((a, b) => a.localeCompare(b, "vi"));
+});
+const filteredOrders = computed(() => !statusFilter.value
+  ? paymentChannelOrders.value
+  : paymentChannelOrders.value.filter(order => getOrderStatusPill(order).label === statusFilter.value));
+const queues = computed(() => {
+  const active = [], history = [];
+  for (const order of filteredOrders.value) {
+    (isOrderInProgress(order) ? active : history).push(order);
+  }
+  // Hàng chờ theo ngày tạo từ cũ đến mới. Hai thẻ còn lại giữ thứ tự mới nhất trước.
+  return { ALL: filteredOrders.value, ACTIVE: sortOrdersNewestFirst(active).reverse(), HISTORY: history };
+});
+const views = [
+  { key: "ALL", label: "Tất cả" },
+  { key: "ACTIVE", label: "Đang xử lý" },
+  { key: "HISTORY", label: "Đã kết thúc" },
+];
+const displayedOrders = computed(() => queues.value[queueView.value || "ALL"]);
+const rows = computed(() => displayedOrders.value.map(order => ({
+  order,
+  code: getTrackingCode(order),
+  status: getOrderStatusPill(order),
+  method: getPaymentMethodPill(order.payment_method),
+})));
+const methodIcons = { "Thu hộ": "icon-truck", "Chuyển khoản": "icon-bank", "Tiền mặt": "icon-cash-stack" };
+
+function clearFilters() {
+  paymentSearch.value = "";
+  statusFilter.value = "";
+}
+
+let listScroll = 0;
+let openedId = null;
+async function showOrder(order) {
+  const content = paymentList.value?.closest(".admin-content");
+  listScroll = content?.scrollTop || 0;
+  openedId = order.id;
+  openOrderDetail(order);
+  await nextTick();
+  if (content) content.scrollTop = 0;
+}
+
+async function backToList() {
+  closeOrderDetail();
+  await nextTick();
+  const content = paymentList.value?.closest(".admin-content");
+  if (content) content.scrollTop = listScroll;
+  const opener = paymentList.value?.querySelector(`[data-order-id="${openedId}"]`);
+  (opener || paymentList.value?.querySelector(".payments-scope [aria-pressed=true]"))?.focus({ preventScroll: true });
+}
 
 const actionableCount = computed(
   () =>
@@ -68,21 +115,6 @@ const actionableCount = computed(
       ),
     ).length,
 );
-const detailActions = computed(() => getOrderActions(orderDetail.order));
-const waitingForCustomer = computed(() => awaitsCustomerTransfer(orderDetail.order));
-
-function isCancelledOrder(order) {
-  const status = String(order?.status || "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/gi, "d")
-    .trim()
-    .toLowerCase();
-  return (
-    ["da huy", "cancelled", "canceled"].includes(status) ||
-    /(^|\s)huy(\s|$)/.test(status)
-  );
-}
 
 const transitionConfirm = reactive({
   open: false,
@@ -202,495 +234,113 @@ function transitionMessage() {
 <template>
   <div class="fade-in payments-page">
     <!-- ================= DANH SÁCH ================= -->
-    <div v-if="!orderDetail.open">
+    <div v-if="!orderDetail.open" ref="paymentList" class="payments-list">
+      <header class="admin-page-head payments-heading">
+        <div class="payments-title">
+          <h1>Đơn hàng &amp; thanh toán</h1>
+          <span class="payments-count">
+            {{ paymentTotalCount }} đơn
+            <span v-if="actionableCount" class="payments-urgent">{{ actionableCount }} cần xử lý ngay</span>
+          </span>
+        </div>
+        <div class="payments-channels" role="group" aria-label="Kênh bán hàng">
+          <button v-for="channel in channels" :key="channel.key" type="button"
+            :aria-pressed="paymentChannel === channel.key" @click="selectChannel(channel.key)">
+            <AdminIcon :name="channel.icon" />
+            {{ channel.label }}
+            <span>{{ countOrdersByChannel(channel.key) }}</span>
+          </button>
+        </div>
+      </header>
+
       <div class="admin-surface payments-list-panel">
-        <!-- Tabs Online / Offline + Tìm kiếm -->
         <div class="payments-toolbar">
-          <div
-            class="payments-toggle-group"
-            role="group"
-            aria-label="Kênh bán hàng"
-          >
-            <button
-              @click="paymentChannel = 'Online'"
-              type="button"
-              class="btn btn-sm font-medium border px-3"
-              :aria-pressed="paymentChannel === 'Online'"
-              :class="
-                paymentChannel === 'Online'
-                  ? 'btn-dark text-white border-dark'
-                  : 'btn-white text-gray-600'
-              "
-            >
-              Online
-              <span
-                class="ml-1 opacity-75"
-                v-text="'(' + countOrdersByChannel('Online') + ')'"
-              ></span>
-            </button>
-            <button
-              @click="paymentChannel = 'Offline'"
-              type="button"
-              class="btn btn-sm font-medium border px-3"
-              :aria-pressed="paymentChannel === 'Offline'"
-              :class="
-                paymentChannel === 'Offline'
-                  ? 'btn-dark text-white border-dark'
-                  : 'btn-white text-gray-600'
-              "
-            >
-              Tại quầy
-              <span
-                class="ml-1 opacity-75"
-                v-text="'(' + countOrdersByChannel('Offline') + ')'"
-              ></span>
+          <div class="payments-scope" role="group" aria-label="Phạm vi đơn hàng">
+            <button v-for="view in views" :key="view.key" type="button"
+              :aria-pressed="(queueView || 'ALL') === view.key" @click="queueView = view.key">
+              {{ view.label }}
+              <span>{{ queues[view.key].length }}</span>
             </button>
           </div>
-          <div
-            class="payments-toggle-group payments-scope"
-            role="group"
-            aria-label="Phạm vi đơn hàng"
-          >
-            <button
-              type="button"
-              class="btn btn-sm border px-3"
-              :aria-pressed="queueView === 'ACTIVE'"
-              :class="
-                queueView === 'ACTIVE' ? 'btn-dark' : 'btn-white text-gray-600'
-              "
-              @click="queueView = 'ACTIVE'"
-            >
-              Đang xử lý
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm border px-3"
-              :aria-pressed="queueView === 'ALL'"
-              :class="
-                queueView === 'ALL' ? 'btn-dark' : 'btn-white text-gray-600'
-              "
-              @click="queueView = 'ALL'"
-            >
-              Tất cả
-            </button>
-          </div>
-          <div class="payments-search">
-            <i class="icon icon-search" aria-hidden="true"></i>
-            <input
-              v-model="paymentSearch"
-              type="search"
-              class="sg-input"
-              aria-label="Tìm theo mã đơn hoặc khách hàng"
-              placeholder="Tìm mã đơn / khách hàng..."
-            />
+          <div class="payments-filters">
+            <label class="payments-search">
+              <AdminIcon name="search" />
+              <input v-model="paymentSearch" type="search" class="sg-input"
+                aria-label="Tìm theo mã đơn, tên hoặc số điện thoại" placeholder="Tìm mã đơn, tên hoặc SĐT" />
+            </label>
+            <label class="payments-filter" :class="{ 'has-filter': statusFilter }">
+              <i class="icon icon-funnel" aria-hidden="true"></i>
+              <select v-model="statusFilter" class="sg-input" aria-label="Lọc trạng thái đơn hàng" :title="statusFilter || 'Tất cả trạng thái'">
+                <option value="">{{ statusFilter ? 'Mọi trạng thái' : 'Trạng thái' }}</option>
+                <option v-for="label in statusOptions" :key="label" :value="label">{{ label }}</option>
+              </select>
+              <AdminIcon name="chevron-down" />
+            </label>
           </div>
         </div>
 
-        <!-- Bảng đơn hàng -->
-        <div class="queue-summary" role="status">
-          <span
-            >Tổng đơn: <strong>{{ paymentTotalCount }}</strong></span
-          >
-          <span
-            >Đang hiển thị: <strong>{{ displayedOrders.length }}</strong></span
-          >
-          <span
-            >Cần xử lý ngay: <strong>{{ actionableCount }}</strong></span
-          >
+        <span class="sr-only" role="status">Đang hiển thị {{ displayedOrders.length }} đơn hàng</span>
+        <div v-if="!rows.length" class="payments-empty">
+          <AdminIcon name="receipt" />
+          <strong>{{ paymentSearch.trim() || statusFilter ? "Không tìm thấy đơn phù hợp" :
+            queueView === 'ACTIVE' ? "Không có đơn đang xử lý" : "Chưa có đơn hàng trong mục này" }}</strong>
+          <button v-if="filteredOrders.length" type="button" @click="queueView = 'ALL'">Xem tất cả ({{ filteredOrders.length }})</button>
+          <button v-else-if="paymentSearch.trim() || statusFilter" type="button" @click="clearFilters">Xóa bộ lọc</button>
         </div>
-
-        <div v-if="displayedOrders.length === 0" class="admin-empty">
-          <strong>{{ queueView === 'ACTIVE' ? 'Không có đơn cần xử lý' : 'Không có đơn hàng phù hợp' }}</strong>
-        </div>
-        <div v-else class="table-responsive" tabindex="0" role="region" aria-label="Bảng đơn hàng">
-          <table class="table payments-table admin-data-table">
-            <colgroup>
-              <col>
-              <col class="payments-col-method">
-              <col class="payments-col-status">
-              <col class="payments-col-total">
-              <col class="admin-col-actions-compact">
-            </colgroup>
-            <thead>
-              <tr class="text-gray-600 text-sm uppercase bg-gray-100">
-                <th scope="col">Mã đơn hàng</th>
-                <th scope="col">Phương thức</th>
-                <th scope="col">Trạng thái</th>
-                <th scope="col" class="text-end">Tổng tiền</th>
-                <th scope="col">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="(ord, index) in displayedOrders"
-                :key="ord.id"
-                :class="{ 'queue-next': index === 0 && queueView === 'ACTIVE' }"
-              >
-                <td>
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span
-                      class="admin-record-code text-sm"
-                      v-text="getTrackingCode(ord)"
-                    ></span>
-                    <span
-                      v-if="ord.address_changed"
-                      class="badge bg-red-600 text-white"
-                      style="font-size: 0.65rem"
-                      >Đã đổi địa chỉ</span
-                    >
-                    <span
-                      v-if="ord.stock_issue_status === 'NEEDS_REVIEW'"
-                      class="badge bg-warning text-gray-900"
-                      style="font-size: 0.65rem"
-                      >Cần xử lý tồn kho</span
-                    >
-                  </div>
-                  <div class="payment-order-meta text-gray-600">
-                    <span
-                      v-text="ord.handled_by || ord.customer_name || 'Khách lẻ'"
-                    ></span>
-                    <span class="mx-1">|</span>
-                    <span v-text="formatDate(ord.date)"></span>
-                  </div>
-                </td>
-                <td>
-                  <span
-                    class="order-pill"
-                    :class="getPaymentMethodPill(ord.payment_method).cls"
-                    v-text="getPaymentMethodPill(ord.payment_method).code"
-                  ></span>
-                </td>
-                <td>
-                  <span
-                    class="order-pill"
-                    :class="getOrderStatusPill(ord).cls"
-                    v-text="getOrderStatusPill(ord).label"
-                  ></span>
-                </td>
-                <td
-                  class="payments-total text-end font-bold text-gray-900 text-sm"
-                  v-text="formatPrice(ord.total)"
-                ></td>
-                <td>
-                  <button
-                    @click="openOrderDetail(ord)"
-                    type="button"
-                    class="btn btn-sm payments-open-order"
-                    :aria-label="'Mở đơn ' + getTrackingCode(ord)"
-                  >
-                    Mở đơn
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
-    <!-- ================= CHI TIẾT ================= -->
-    <div v-else-if="orderDetail.order" class="payment-detail">
-      <!-- Thanh tiêu đề -->
-      <div class="payment-detail-head">
-        <div class="payment-detail-heading">
-          <button
-            @click="closeOrderDetail()"
-            type="button"
-            class="btn btn-sm btn-light border"
-          >
-            Quay lại
-          </button>
-          <h2>
-            Chi tiết đơn <span class="text-gray-600 font-normal">/</span>
-            <span v-text="getTrackingCode(orderDetail.order)"></span>
-          </h2>
-        </div>
-        <div class="payment-detail-tools">
-          <button
-            @click="printInvoice(orderDetail.order)"
-            type="button"
-            class="btn btn-sm btn-dark font-medium"
-          >
-            In hóa đơn
-          </button>
-        </div>
-      </div>
-
-      <!-- Lịch sử đơn hàng (timeline ngang) -->
-      <div class="payment-panel mb-3">
-        <h6
-          class="font-bold text-gray-900 mb-4 text-sm uppercase text-gray-600"
-        >
-          Lịch sử đơn hàng
-        </h6>
-        <div
-          class="payment-history"
-          tabindex="0"
-          role="region"
-          aria-label="Lịch sử đơn hàng, có thể cuộn ngang"
-        >
-          <ol class="payment-history-steps">
-            <li
-              v-for="step in buildOrderHistory(orderDetail.order)"
-              :key="step.key"
-              class="payment-step"
-              :class="[{ 'is-done': step.done }, step.tone && `payment-step--${step.tone}`]"
-            >
-              <span class="payment-step-icon">
-                <i class="icon" :class="step.icon" aria-hidden="true"></i>
-              </span>
-              <span class="payment-step-label">{{ step.label }}</span>
-              <span v-if="step.date" class="payment-step-date">{{ formatDate(step.date) }}</span>
-            </li>
-          </ol>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-12 gap-3">
-        <!-- Thông tin đơn hàng -->
-        <div class="col-span-12 lg:col-span-8 payment-main-column">
-          <div class="payment-panel mb-3">
-            <h6
-              class="font-bold text-gray-900 mb-3 text-sm uppercase text-gray-600"
-            >
-              Thông tin đơn hàng
-            </h6>
-            <div class="grid grid-cols-12 gap-3 text-sm payment-order-info">
-              <div class="col-span-12 md:col-span-6">
-                <span class="text-gray-600 block mb-1">Mã đơn hàng</span
-                ><span
-                  class="font-medium text-gray-900"
-                  v-text="getTrackingCode(orderDetail.order)"
-                ></span>
-              </div>
-              <div class="col-span-12 md:col-span-6">
-                <span class="text-gray-600 block mb-1"
-                  >Mã lấy hàng (shipper)</span
-                ><span
-                  class="font-medium text-gray-900"
-                  v-text="getShipperCode(orderDetail.order)"
-                ></span>
-              </div>
-              <div class="col-span-12 md:col-span-6">
-                <span class="text-gray-600 block mb-1">Kênh bán</span
-                ><span
-                  class="font-medium text-gray-900"
-                  v-text="
-                    getOrderChannel(orderDetail.order) === 'Offline'
-                      ? 'Tại quầy'
-                      : 'Online'
-                  "
-                ></span>
-              </div>
-              <div class="col-span-12 md:col-span-6">
-                <span class="text-gray-600 block mb-1">Ngày tạo</span
-                ><span
-                  class="font-medium text-gray-900"
-                  v-text="formatDate(orderDetail.order.date)"
-                ></span>
-              </div>
-              <div class="col-span-12 md:col-span-6">
-                <span class="text-gray-600 block mb-1">Nhân viên xử lý</span
-                ><span
-                  class="font-medium text-gray-900"
-                  v-text="orderDetail.order.handled_by || 'Admin'"
-                ></span>
-              </div>
-              <div class="col-span-12 md:col-span-6">
-                <span class="text-gray-600 block mb-1">Khách hàng</span
-                ><span
-                  class="font-medium text-gray-900"
-                  v-text="orderDetail.order.customer_name || 'Khách lẻ'"
-                ></span>
-              </div>
-              <div class="col-span-12 md:col-span-6">
-                <span class="text-gray-600 block mb-1">Số điện thoại</span
-                ><span
-                  class="font-medium text-gray-900"
-                  v-text="orderDetail.order.customer_phone || '—'"
-                ></span>
-              </div>
-              <div class="col-span-12 md:col-span-6">
-                <span class="text-gray-600 block mb-1">Địa chỉ nhận hàng</span>
-                <span
-                  class="font-medium text-gray-900"
-                  v-text="orderDetail.order.customer_address || '—'"
-                ></span>
-                <span
-                  v-if="orderDetail.order.address_changed"
-                  class="badge bg-red-600 text-white ml-2"
-                  >Đã đổi địa chỉ</span
-                >
-              </div>
-            </div>
-          </div>
-
-
-          <!-- Sản phẩm -->
-          <div class="payment-panel">
-            <h6
-              class="font-bold text-gray-900 mb-3 text-sm uppercase text-gray-600"
-            >
-              Sản phẩm trong đơn
-            </h6>
-            <div
-              v-for="(p, idx) in orderDetail.order.products"
-              :key="idx"
-              class="payment-order-product"
-            >
-              <img
-                :src="p.image || paymentImagePlaceholder"
-                :alt="p.name"
-                @error="onPaymentImageError"
-              />
-              <div class="payment-order-product-info">
-                <p
-                  class="font-medium mb-0 text-gray-900 text-sm"
-                  v-text="p.name"
-                ></p>
-                <p class="text-gray-600 mb-0" style="font-size: 0.78rem">
-                  <template v-if="formatProductCode(p.product_id)">Mã SP: {{ formatProductCode(p.product_id) }} · </template>SKU: {{ p.sku || '—' }}<br>
-                  <span v-text="p.color"></span> / Size
-                  <span v-text="p.size"></span> · SL:
-                  <span v-text="p.quantity"></span>
-                </p>
-                <p v-if="p.returned_quantity || p.historical_returned_quantity" class="payment-returned-line">Đã trả {{ p.returned_quantity + Number(p.historical_returned_quantity) }}/{{ p.quantity }} · {{ p.refunded_quantity ? `Đã hoàn tiền ${p.refunded_quantity} sản phẩm` : 'Chờ hoàn tiền' }}</p>
-              </div>
-              <span
-                class="font-medium text-gray-900 text-sm payment-product-price"
-                v-text="formatPrice(p.price)"
-              ></span>
-            </div>
-            <div class="flex justify-between items-center pt-3 mt-1">
-              <span class="text-gray-600 text-sm">Tổng tiền</span>
-              <span
-                class="font-extrabold text-lg text-gray-900"
-                v-text="formatPrice(orderDetail.order.total)"
-              ></span>
-            </div>
-            <div v-if="orderDetail.order.cash_given!=null" class="pt-3 text-sm">
-              <div class="flex justify-between"><span>Tiền khách đưa</span><strong>{{ formatPrice(orderDetail.order.cash_given) }}</strong></div>
-              <div class="flex justify-between"><span>Trả lại khách</span><strong>{{ formatPrice(orderDetail.order.cash_given-orderDetail.order.total) }}</strong></div>
-            </div>
-            <div v-if="orderDetail.order.refunded_amount || orderDetail.order.pending_refund_amount" class="payment-refund-summary">
-              <p v-if="orderDetail.order.refunded_amount"><span>Đã hoàn tiền</span><strong>{{ formatPrice(orderDetail.order.refunded_amount) }}</strong></p>
-              <p v-for="refund in orderDetail.order.completed_refunds" :key="refund.id">
-                <span>
-                  {{ refundStatusLabel(refund.refund_method) }}
-                  <small v-if="refund.completed_at" class="block text-gray-600">{{ formatDate(refund.completed_at) }}</small>
+        <table v-else class="table payments-table admin-data-table" aria-label="Bảng đơn hàng">
+          <colgroup>
+            <col class="payments-col-code">
+            <col class="payments-col-date">
+            <col class="payments-col-method">
+            <col class="payments-col-status">
+            <col class="payments-col-total">
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">Mã đơn hàng</th>
+              <th scope="col">Thời gian tạo</th>
+              <th scope="col">Phương thức</th>
+              <th scope="col">Trạng thái</th>
+              <th scope="col" class="text-end">Tổng tiền</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="({ order, code, method, status }, index) in rows" :key="order.id"
+              :class="{ 'queue-next': index === 0 && queueView === 'ACTIVE' }"
+              @click="showOrder(order)">
+              <td class="payments-code">
+                <button type="button" class="payments-open-order" :data-order-id="order.id"
+                  :aria-label="'Mở đơn ' + code" @click.stop="showOrder(order)">{{ code }}</button>
+                <span v-if="order.address_changed" class="order-note">
+                  <i class="icon icon-geo-alt" aria-hidden="true"></i>Đã đổi địa chỉ
                 </span>
-                <strong>{{ formatPrice(refund.amount) }}</strong>
-              </p>
-              <p v-if="orderDetail.order.pending_refund_amount"><span>Chờ hoàn tiền</span><strong>{{ formatPrice(orderDetail.order.pending_refund_amount) }}</strong></p>
-              <p><span>Giá trị còn lại</span><strong>{{ formatPrice(remainingOrderValue(orderDetail.order)) }}</strong></p>
-              <router-link
-                v-if="canManageProducts && orderDetail.order.pending_refund_amount"
-                :to="{ path: '/admin/panel/returns', query: { order: String(orderDetail.order.id) } }"
-                class="btn btn-outline-dark btn-sm mt-2"
-              >Xem hồ sơ hoàn tiền</router-link>
-            </div>
-          </div>
-        </div>
-
-        <!-- Trạng thái & Hành động -->
-        <div class="col-span-12 lg:col-span-4 payment-status-column">
-          <div class="payment-panel payment-status-panel">
-            <h6
-              class="font-bold text-gray-900 mb-3 text-sm uppercase text-gray-600"
-            >
-              Trạng thái
-            </h6>
-
-            <div class="payment-status-summary">
-              <div class="flex justify-between items-center mb-2">
-                <span class="text-gray-600 text-sm">Trạng thái đơn</span>
-                <span
-                  class="order-pill"
-                  :class="getOrderStatusPill(orderDetail.order).cls"
-                  v-text="getOrderStatusPill(orderDetail.order).label"
-                ></span>
-              </div>
-              <div class="flex justify-between items-center">
-                <span class="text-gray-600 text-sm">Phương thức</span>
-                <span
-                  class="order-pill"
-                  :class="
-                    getPaymentMethodPill(orderDetail.order.payment_method).cls
-                  "
-                  v-text="
-                    getPaymentMethodPill(orderDetail.order.payment_method).code
-                  "
-                ></span>
-              </div>
-            </div>
-
-            <div
-              v-if="getOrderResolutionReason(orderDetail.order)"
-              class="order-reason-alert"
-              :class="
-                isCancelledOrder(orderDetail.order) ? 'cancel' : 'failure'
-              "
-            >
-              <strong>
-                <i
-                  class="icon icon-exclamation-triangle mr-1"
-                  aria-hidden="true"
-                ></i>
-                <span
-                  v-text="
-                    isCancelledOrder(orderDetail.order)
-                      ? 'Lý do hủy đơn'
-                      : 'Lý do giao thất bại'
-                  "
-                ></span>
-              </strong>
-              <span v-text="getOrderResolutionReason(orderDetail.order)"></span>
-            </div>
-
-            <div
-              v-if="orderDetail.order.stock_issue_status === 'NEEDS_REVIEW'"
-              class="alert alert-warning py-2 px-3 text-sm mb-3"
-            >
-              <strong>Cần xử lý tồn kho.</strong>
-              <span class="block mt-1">{{
-                orderDetail.order.stock_issue_reason ||
-                "Kiểm tra lại biến thể trước khi tiếp tục xử lý."
-              }}</span>
-              <span class="block mt-1"
-                >Nếu hủy đơn, hệ thống chỉ hoàn kho một lần.</span
-              >
-            </div>
-
-            <div v-if="detailActions.length || waitingForCustomer" class="grid gap-2">
-              <p
-                class="text-gray-600 mb-0"
-                style="
-                  font-size: 0.72rem;
-                  text-transform: uppercase;
-                  letter-spacing: 0.06em;
-                  font-weight: 600;
-                "
-              >
-                Tiến trình đơn hàng
-              </p>
-              <p v-if="waitingForCustomer" class="payment-awaiting-transfer">Chờ khách xác nhận chuyển khoản</p>
-              <p v-else-if="['Về kho', 'Giao hàng thất bại'].includes(orderDetail.order.status)" class="text-xs text-gray-500 leading-relaxed">Khách chưa nghe máy có thể hẹn giao lại. Khi khách bùng hàng, chọn Hoàn kho & hủy đơn.</p>
-              <button
-                v-for="act in detailActions"
-                :key="act.key"
-                type="button"
-                @click="requestOrderAction(orderDetail.order, act)"
-                :disabled="transitionConfirm.open || transitionConfirm.busy"
-                class="btn btn-sm font-medium"
-                style="border-radius: 4px"
-                :class="act.class"
-                v-text="act.text"
-              ></button>
-            </div>
-          </div>
-        </div>
+                <span v-if="order.stock_issue_status === 'NEEDS_REVIEW'" class="order-note stock-alert">
+                  <i class="icon icon-exclamation-triangle" aria-hidden="true"></i>Cần xử lý tồn kho
+                </span>
+              </td>
+              <td class="payments-date">{{ formatDate(order.date) }}</td>
+              <td class="payments-method">
+                <span><i v-if="methodIcons[method.code]" class="icon" :class="methodIcons[method.code]" aria-hidden="true"></i>{{ method.code }}</span>
+              </td>
+              <td class="payments-state">
+                <span class="order-pill" :class="status.cls">{{ status.label }}</span>
+              </td>
+              <td class="payments-total text-end">
+                <span>{{ formatPrice(order.total) }}<AdminIcon name="chevron" /></span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
+
+    <OrderDetail
+      v-else-if="orderDetail.order"
+      :order="orderDetail.order"
+      :busy="transitionConfirm.open || transitionConfirm.busy"
+      @back="backToList"
+      @action="requestOrderAction"
+    />
 
     <Teleport to="body">
       <div
@@ -781,256 +431,265 @@ function transitionMessage() {
 
 <style scoped>
 .payment-refund-method{display:grid;gap:8px;font-size:12px;color:#7d8797;margin-bottom:20px}.payment-refund-method select{padding:10px;border:1px solid #dce3ed;border-radius:8px;font:inherit;color:#263247;background:#fff}
-.payment-returned-line{font-size:11px;color:#627466;margin:8px 0 0;line-height:1.8}.payment-refund-summary{border-top:1px solid #e7ebf0;margin-top:15px;padding-top:12px}.payment-refund-summary p{display:flex;justify-content:space-between;gap:12px;font-size:12px;line-height:1.9;margin:5px 0;color:#7d8797}.payment-refund-summary strong{font-weight:550;color:#3d4d5f}
-.payments-page,
-.payment-detail,
-.payment-main-column,
-.payment-status-column {
-  min-width: 0;
+.payments-page { min-width: 0; }
+.payments-list { container: orders / inline-size; }
+.payments-list .payments-heading { margin-bottom: 14px; gap: 10px; }
+.payments-title, .payments-channels, .payments-channels button, .payments-scope,
+.payments-scope button, .payments-filters, .payments-toolbar {
+  display: flex;
+  align-items: center;
 }
-.payments-list-panel {
-  padding: 14px 18px;
-  overflow: visible;
+.payments-title { flex-wrap: wrap; gap: 6px 12px; }
+.payments-list .payments-title h1 { font-size: clamp(23px, 2vw, 30px); }
+.payments-count { font-size: 12px; font-weight: 500; color: var(--admin-muted); }
+.payments-urgent { color: var(--admin-warning); }
+.payments-urgent::before { content: "·"; margin-inline: 6px 9px; }
+.payments-channels {
+  padding: 3px;
+  background: #e9e9ed;
   border-radius: 10px;
+  gap: 2px;
+}
+.payments-channels button, .payments-scope button {
+  justify-content: center;
+  gap: 7px;
+  padding: 0 12px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--admin-muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.payments-channels button { min-height: 33px; }
+.payments-channels button svg { width: 16px; height: 16px; }
+.payments-channels button span { font-size: 12px; font-variant-numeric: tabular-nums; }
+.payments-channels button:hover, .payments-scope button:hover { color: var(--admin-accent-dark); }
+.payments-channels button[aria-pressed=true] {
+  background: var(--admin-panel);
+  color: var(--admin-accent-dark);
+  box-shadow: 0 1px 4px rgb(29 30 49 / 12%);
+}
+
+.payments-list-panel {
+  --toolbar-height: 58px;
+  --admin-table-edge: 18px;
+  --admin-table-cell: 10px;
 }
 .payments-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
+  position: sticky;
+  top: calc(0px - var(--admin-gutter));
+  z-index: 3;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--toolbar-height);
+  padding-inline: var(--admin-table-edge);
+  border-radius: var(--admin-radius-panel) var(--admin-radius-panel) 0 0;
+  background: var(--admin-panel);
+  box-shadow: 0 1px 0 var(--admin-line);
 }
-.payments-toggle-group {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-.payments-toggle-group .btn {
-  min-height: 38px;
-  white-space: nowrap;
-}
-.payments-scope {
-  margin-left: auto;
-}
-.payments-search {
+.payments-scope { gap: 22px; }
+.payments-scope button {
   position: relative;
-  flex: 1 1 220px;
-  max-width: 300px;
-  min-width: 0;
+  min-height: var(--toolbar-height);
+  padding-inline: 1px;
+  border-radius: 0;
 }
-.payments-search > .icon {
+.payments-scope button span {
+  min-width: 21px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--admin-canvas);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.payments-scope button[aria-pressed=true] { color: var(--admin-accent-dark); font-weight: 650; }
+.payments-scope button[aria-pressed=true]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 3px;
+  background: var(--admin-accent);
+  border-radius: 3px 3px 0 0;
+}
+.payments-scope button[aria-pressed=true] span { background: var(--admin-accent-soft); }
+.payments-filters { flex: 0 1 422px; min-width: 0; gap: 9px; }
+.payments-search, .payments-filter { position: relative; min-width: 0; }
+.payments-search { flex: 1; }
+.payments-filter { width: 134px; }
+.payments-filter.has-filter { width: min(49%, 200px); }
+.payments-filters :is(svg, .icon) {
   position: absolute;
   top: 50%;
-  left: 12px;
-  color: #848489;
+  left: 11px;
   transform: translateY(-50%);
+  color: var(--admin-muted);
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
   pointer-events: none;
 }
-.payments-search .sg-input {
-  width: 100%;
-  min-width: 0;
-  min-height: 38px;
-  padding-left: 36px;
-  font-size: 12px;
-}
-.payments-table { --admin-table-min: 766px; }
-.payments-col-method { width: 17%; }
-.payments-col-status { width: 180px; }
-.payments-col-total { width: 17%; }
-.payment-order-meta {
-  overflow: hidden;
+.payments-filters .payments-filter svg { left: auto; right: 10px; }
+.payments-filters .sg-input { padding: 7px 10px 7px 34px; min-height: 36px; font-size: 12px; }
+.payments-filter select.sg-input {
+  appearance: none;
+  padding-right: 29px;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.78rem;
+  cursor: pointer;
 }
-.payments-total {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.payments-table .payments-open-order {
-  padding: 5px 9px;
-  border: 1px solid var(--admin-accent-line);
-  border-radius: 7px;
-  background: #fff;
-  color: var(--admin-accent);
-  font-weight: 600;
-  white-space: nowrap;
-}
-.payments-table .payments-open-order:hover { border-color: var(--admin-muted); background: var(--admin-accent-soft); color: var(--admin-accent-dark); }
-.payments-table .payments-open-order:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: 2px; }
-
-.queue-summary {
-  display: flex;
-  gap: 14px;
-  align-items: center;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-  background: #f7f7f8;
-  padding: 8px 12px;
-  border-radius: 6px;
-  font-size: 12px;
-  color: #555;
-  border: 1px solid #ededee;
-}
-.queue-summary > span {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.queue-summary strong {
-  color: #0e0e0e;
-  font-weight: 650;
-}
-.queue-summary > span:not(:last-child)::after {
-  content: "•";
-  color: #ccc;
-  margin-left: 10px;
-}
-
-.queue-next td {
-  background-color: #fafafa;
-}
-.badge {
-  font-weight: 600;
-  padding: 4px 8px;
-}
-
-.payment-detail-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  margin-bottom: 20px;
-}
-.payment-detail-heading {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-.payment-detail-heading h2 {
-  margin: 0;
-  color: #0e0e0e;
-  font-size: 18px;
-  font-weight: 650;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-.payment-detail-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 9px;
-}
-.payment-panel {
-  min-width: 0;
-  padding: 24px;
-  border: 1px solid #e5e5e5;
-  border-radius: 12px;
-  background: #fff;
-  box-shadow: 0 1px 2px rgb(14 14 14 / 2%);
-}
-.payment-panel h6 {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.055em;
-}
-.payment-history {
-  isolation: isolate;
-  overflow-x: auto;
-  padding-bottom: 8px;
-  scrollbar-width: thin;
-  scrollbar-color: #cfcfd2 transparent;
-  overscroll-behavior-x: contain;
-}
-.payment-history-steps { display: flex; min-width: 100%; margin: 0; padding: 0; list-style: none; }
-.payment-step {
-  position: relative;
-  flex: 1 0 150px;
+.payments-filter.has-filter select { border-color: var(--admin-accent-line); color: var(--admin-accent-dark); background: var(--admin-accent-soft); }
+.payments-filter option { background: white; color: var(--admin-ink); }
+.payments-empty {
   display: grid;
   justify-items: center;
-  align-content: start;
-  padding: 0 12px;
-  color: #5e6b7d;
-  white-space: nowrap;
+  gap: 10px;
+  padding: 60px 16px;
+  text-align: center;
+  font-size: 14px;
 }
-.payment-step + .payment-step::before { content: ''; position: absolute; top: 17px; left: -50%; width: 100%; height: 2px; background: #e2e8f0; }
-.payment-step + .payment-step.is-done::before { background: #cbd7e7; }
-.payment-step-icon {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 1px solid #dbe2eb;
-  border-radius: 50%;
-  background: #fff;
-  color: #637186;
-}
-.payment-step.is-done { color: #20334b; }
-.payment-step.is-done .payment-step-icon { border-color: #bed4f1; background: #eff6ff; color: #1b5198; }
-.payment-step--delivery.is-done .payment-step-icon { border-color: #bedfc8; background: #ebf8ee; color: #20673d; }
-.payment-step--payment.is-done .payment-step-icon { border-color: #17755d; background: #17755d; color: #fff; }
-.payment-step--refund.is-done .payment-step-icon { border-color: #6b45a6; background: #6b45a6; color: #fff; }
-.payment-step--cancelled.is-done .payment-step-icon { border-color: #dc7887; background: #fff9fa; color: #a1192d; }
-.payment-step-label { margin-top: 7px; font-size: 12px; font-weight: 600; }
-.payment-step-date { margin-top: 2px; color: #5e6b7d; font-size: 11px; }
-.payment-awaiting-transfer { margin: 0; color: #805215; font-size: 12px; }
-.payment-order-info > div {
-  overflow-wrap: anywhere;
+.payments-empty svg { width: 30px; height: 30px; color: var(--admin-muted); }
+.payments-empty button { color: var(--admin-accent); cursor: pointer; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+
+.payments-list .payments-table { border-collapse: separate; border-spacing: 0; }
+.payments-col-code { width: 28%; }
+.payments-col-date { width: 19%; }
+.payments-col-method { width: 17%; }
+.payments-col-status { width: 18%; }
+.payments-col-total { width: 18%; }
+.payments-list .payments-table thead tr th {
+  position: sticky;
+  top: calc(var(--toolbar-height) - var(--admin-gutter));
+  z-index: 2;
+  padding-block: 9px;
   font-size: 12px;
-  line-height: 1.7;
+  letter-spacing: 0;
+  text-transform: none;
 }
-.payment-order-info > div > span:first-child {
-  font-size: 11px;
-  color: #83838a;
+.payments-table thead th:last-child { padding-right: calc(var(--admin-table-edge) + 30px); }
+.payments-table tbody tr { cursor: pointer; }
+.payments-table tbody tr td {
+  height: 49px;
+  padding-block: 7px;
+  border-bottom-color: #ededf1;
 }
-.payment-order-product {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 0;
-  border-bottom: 1px solid #ededee;
-}
-.payment-order-product img {
-  width: 48px;
-  height: 48px;
-  border: 1px solid #ededee;
-  border-radius: 8px;
-  object-fit: cover;
-  background: #f7f7f8;
-}
-.payment-order-product-info {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.payment-order-product-info p:first-child {
-  margin-bottom: 4px;
-  font-size: 12px;
-}
-.payment-product-price {
-  white-space: nowrap;
-  font-size: 12px;
+.payments-table tbody tr:last-child td:first-child { border-bottom-left-radius: var(--admin-radius-panel); }
+.payments-table tbody tr:last-child td:last-child { border-bottom-right-radius: var(--admin-radius-panel); }
+.payments-table tbody tr:is(:hover, :focus-within) td { background: #f7f7fc; }
+.payments-table .queue-next td:first-child { box-shadow: inset 3px 0 var(--admin-accent); }
+.payments-open-order {
+  max-width: 100%;
+  scroll-margin-block: 120px 16px;
+  color: var(--admin-accent-dark);
+  font-size: 13px;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
-}
-.payment-status-summary > div {
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.payment-status-summary:not(:last-child) {
-  margin-bottom: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid #e7ebf0;
-}
-.payment-status-summary > div > span:first-child {
-  font-size: 12px;
-}
-.payment-status-panel .btn {
-  white-space: normal;
+  text-align: left;
   overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.payments-table tbody tr:hover .payments-open-order { text-decoration: underline; text-underline-offset: 3px; }
+.order-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--admin-warning);
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.order-note::before { content: ""; width: 4px; }
+.order-note .icon { font-size: 13px; }
+.order-note.stock-alert { color: var(--admin-danger); }
+.payments-date { font-size: 12px; color: var(--admin-muted); font-variant-numeric: tabular-nums; word-spacing: 3px; }
+.payments-method span, .payments-total span { display: flex; align-items: center; gap: 7px; }
+.payments-method .icon { font-size: 16px; color: var(--admin-muted); }
+.payments-table .order-pill {
+  gap: 6px;
+  max-width: 100%;
+  border: none;
+  padding: 4px 9px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 550;
+  white-space: normal;
+}
+.payments-table .order-pill::before { content: ""; flex: 0 0 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.payments-table .order-pill--complete::before { background: #358166; }
+.payments-table .order-pill--cancelled { background: #fff0f2; }
+.payments-total span { justify-content: flex-end; gap: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.payments-total svg { width: 16px; height: 16px; color: #888994; flex-shrink: 0; }
+.payments-table tbody tr:hover .payments-total svg { color: var(--admin-accent-dark); }
+
+@container orders (min-width: 861px) {
+  .payments-open-order, .payments-total span { font-size: 14px; }
+  .payments-date { font-size: 13px; }
+}
+@container orders (max-width: 860px) {
+  .payments-list-panel { --admin-table-edge: 14px; --admin-table-cell: 7px; }
+  .payments-scope { gap: 14px; }
+  .payments-scope button { gap: 4px; font-size: 12px; }
+  .payments-filter { width: 114px; }
+  .payments-filters .payments-filter .icon { display: none; }
+  .payments-filter select.sg-input { padding-left: 10px; }
+  .payments-col-code { width: 25%; }
+  .payments-col-date { width: 20%; }
+  .payments-col-method { width: 18%; }
+  .payments-col-total { width: 19%; }
+  .payments-method span { gap: 5px; font-size: 12px; }
+  .payments-total span { gap: 6px; }
+  .payments-table thead th:last-child { padding-right: calc(var(--admin-table-edge) + 22px); }
+  .order-note::before { display: none; }
+}
+@container orders (max-width: 690px) {
+  .payments-list .payments-heading { margin-bottom: 10px; }
+  .payments-title { width: 100%; gap: 4px 10px; }
+  .payments-list .payments-title h1 { font-size: 21px; }
+  .payments-channels { width: 100%; }
+  .payments-channels button { flex: 1; min-height: 35px; }
+  .payments-list-panel { --toolbar-height: 44px; }
+  .payments-toolbar { display: block; padding: 0 12px 11px; }
+  .payments-scope { justify-content: space-between; gap: 4px; margin-bottom: 11px; border-bottom: 1px solid var(--admin-line); }
+  .payments-filters { gap: 7px; }
+  .payments-filter { width: 110px; }
+  .payments-filters .sg-input { min-height: 38px; }
+  .payments-table colgroup { display: none; }
+  .payments-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .payments-table, .payments-table tbody { display: block; }
+  .payments-table tbody tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "code total" "date state" "method state";
+    align-items: center;
+    gap: 4px 8px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--admin-line);
+  }
+  .payments-table tbody tr:last-child { border-bottom: none; }
+  .payments-table tbody tr:is(:hover, :focus-within) { background: #f7f7fc; }
+  .payments-table tbody tr td { height: auto; padding: 0; border: none; }
+  .payments-table .queue-next td:first-child { box-shadow: none; }
+  .payments-table .queue-next { box-shadow: inset 3px 0 var(--admin-accent); }
+  .payments-code { grid-area: code; }
+  .payments-open-order { display: block; }
+  .payments-date { grid-area: date; }
+  .payments-method { grid-area: method; }
+  .payments-state { grid-area: state; justify-self: end; max-width: 132px; }
+  .payments-table .order-pill { font-size: 11px; padding-inline: 8px; }
+  .payments-total { grid-area: total; }
+  .payments-total span { gap: 3px; }
+}
+@container orders (max-width: 360px) {
+  .payments-scope button { font-size: 11px; }
+  .payments-scope button span { min-width: 16px; padding-inline: 3px; font-size: 10px; }
+  .payments-filter { width: 100px; }
+  .payments-filters .payments-search svg { display: none; }
+  .payments-search .sg-input { padding-left: 9px; }
+  .payments-table tbody tr { padding-inline: 10px; gap: 3px 6px; }
+  .payments-state { max-width: 110px; }
+  .payments-open-order, .payments-total span { font-size: 12px; }
+  .payments-total svg { display: none; }
 }
 
 .payment-confirm-overlay {
@@ -1127,117 +786,7 @@ function transitionMessage() {
   border-top-color: #fff;
 }
 
-.order-reason-alert {
-  margin-bottom: 1rem;
-  padding: 0.7rem 0.8rem;
-  border: 1px solid;
-  border-radius: 8px;
-  font-size: 0.8rem;
-  line-height: 1.4;
-}
-.order-reason-alert strong,
-.order-reason-alert span {
-  display: block;
-}
-.order-reason-alert strong {
-  margin-bottom: 3px;
-}
-.order-reason-alert.cancel {
-  background: #fff1f2;
-  color: #991b1b;
-  border-color: #fecdd3;
-}
-.order-reason-alert.failure {
-  background: #fffbeb;
-  color: #92400e;
-  border-color: #fde68a;
-}
-
-@media (max-width: 1100px) {
-  .payments-search {
-    flex-basis: 100%;
-    max-width: none;
-  }
-  .payment-panel {
-    padding: 20px;
-  }
-}
-
 @media (max-width: 640px) {
-  .payments-intro {
-    align-items: flex-start;
-    gap: 10px;
-  }
-  .payments-intro-description {
-    font-size: 11px;
-  }
-  .payments-total {
-    gap: 5px;
-    padding: 6px 8px;
-    font-size: 10px;
-  }
-  .payments-total strong {
-    font-size: 12px;
-  }
-  .payments-list-panel {
-    padding: 12px;
-  }
-  .payments-toolbar {
-    gap: 10px;
-    margin-bottom: 12px;
-  }
-  .payments-toggle-group {
-    width: 100%;
-    gap: 7px;
-  }
-  .payments-toggle-group .btn {
-    flex: 1 1 0;
-    min-width: 0;
-    padding-inline: 8px;
-  }
-  .payments-scope {
-    margin-left: 0;
-  }
-  .payments-search {
-    flex-basis: 100%;
-  }
-  .queue-summary {
-    gap: 7px;
-    padding: 11px 12px;
-    font-size: 11px;
-  }
-  .queue-summary > span {
-    width: 100%;
-  }
-  .queue-summary > span:not(:last-child)::after {
-    content: none;
-  }
-  .payment-detail-heading {
-    align-items: flex-start;
-    gap: 10px;
-  }
-  .payment-detail-heading h2 {
-    font-size: 15px;
-  }
-  .payment-detail-tools {
-    width: 100%;
-    justify-content: space-between;
-  }
-  .payment-panel {
-    padding: 16px;
-  }
-  .payment-order-product {
-    grid-template-columns: 44px minmax(0, 1fr);
-    gap: 7px 10px;
-  }
-  .payment-order-product img {
-    width: 44px;
-    height: 44px;
-    grid-row: span 2;
-  }
-  .payment-product-price {
-    grid-column: 2;
-  }
   .payment-confirm-overlay {
     padding: 14px;
   }

@@ -35,6 +35,10 @@ const router = createRouter({
   scrollBehavior(to, from, savedPosition) {
     if (savedPosition) return savedPosition;
     if (to.name === "order-success" && from.name === "checkout") return { top: 0, behavior: "instant" };
+    if (to.hash === "#brands" && to.name === "products") {
+      document.querySelector(".catalog-brands button")?.focus({ preventScroll: true });
+      return { top: 0 };
+    }
     if (to.path === from.path) return false;
     return { top: 0 };
   },

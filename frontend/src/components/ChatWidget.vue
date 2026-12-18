@@ -111,4 +111,16 @@ onBeforeUnmount(() => { epoch++; controller?.abort() })
 .chat-shipping{display:grid;gap:7px;padding:15px;margin-top:8px;border:1px solid var(--sg-line);border-radius:var(--sg-r);background:var(--sg-primary-soft)}
 .chat-shipping-label{display:flex;align-items:center;gap:7px;font-size:10px;color:var(--sg-primary-hover)}.chat-shipping>strong{font-size:22px;line-height:1.4;color:var(--sg-primary);letter-spacing:-.5px}.chat-shipping-destination{display:flex;align-items:flex-start;gap:6px;font-size:11px;line-height:1.7;color:#536071}.chat-shipping-destination svg{flex-shrink:0;margin-top:2px}.chat-shipping>small{font-size:9px;color:var(--sg-muted)}
 .chat-addresses{display:grid;gap:7px;margin-top:9px}.chat-addresses>button{display:flex;gap:9px;align-items:flex-start;width:100%;padding:11px;border:1px solid #e3e8ee;border-radius:10px;background:#fff;color:#5e6a7a;text-align:left;cursor:pointer}.chat-addresses>button:hover{border-color:#1b5e8460}.chat-addresses svg{flex-shrink:0;margin-top:3px}.chat-addresses span{flex:1;min-width:0;font-size:11px;line-height:1.7;overflow-wrap:anywhere}.chat-addresses small{display:block;margin-bottom:3px;font-size:9px;color:#a0a7b1}
+
+/* Keep support within the header on shopping pages so that it never covers the buy buttons. */
+:global(.storefront:has(.product-detail-page, .catalog-page, .home-page) .store-nav-actions) { padding-right:46px }
+:global(.storefront:has(.product-detail-page, .catalog-page, .home-page) .chat-toggle) {
+  width:42px; min-width:42px; height:42px; padding:0; top:13px; bottom:auto;
+  right:max(clamp(14px,3.25vw,45px),calc((100% - 1260px) / 2)); box-shadow:none
+}
+:global(.storefront:has(.product-detail-page, .catalog-page, .home-page) .chat-toggle span) { display:none }
+@media(max-width:540px){
+  :global(.storefront:has(.product-detail-page, .catalog-page, .home-page) .chat-toggle) { top:3px }
+  :global(.storefront:has(.product-detail-page, .catalog-page, .home-page) .store-header-logo) { width:min(119px,100%) }
+}
 </style>

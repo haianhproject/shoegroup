@@ -99,7 +99,7 @@ const go = (link) => {
       <div class="store-footer-bottom">
         <p>© 2026 ShoeGroup. All rights reserved.</p>
         <div class="footer-payments">
-          <span>THANH TOÁN</span><span>VietQR</span><span>COD</span>
+          <span>THANH TOÁN</span><span>Chuyển khoản</span><span>COD</span>
         </div>
       </div>
     </div>

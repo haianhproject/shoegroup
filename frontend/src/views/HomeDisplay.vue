@@ -137,7 +137,7 @@
       </div>
     </section>
 
-    <section v-if="heroBrands.length" class="brand-strip" aria-label="Các thương hiệu sneaker">
+    <section v-if="heroBrands.length" id="brands" class="brand-strip" aria-label="Các thương hiệu sneaker">
       <div class="brand-strip-label">THƯƠNG HIỆU</div>
       <div class="brand-strip-links">
         <router-link v-for="brand in heroBrands" :key="brand.id" :to="{ path: '/products', query: { brand: brand.id } }">
@@ -159,12 +159,13 @@
           Khám phá tất cả <ArrowUpRight :size="19" aria-hidden="true" />
         </button>
       </div>
-      <FigmaProductGrid v-if="homeProducts.length" :columns="5"
+      <FigmaProductGrid v-if="homeProducts.length" :columns="4"
         ><FigmaProductCard
           v-for="p in homeProducts"
-          :key="p.id_product"
+          :key="p.id"
           :product="p"
       /></FigmaProductGrid>
+      <p v-else-if="loadingFeatured" role="status">Đang tải sản phẩm…</p>
       <div v-else class="home-products-empty">
         <StoreIllustration kind="search" />
         <h3>Bộ sưu tập đang được cập nhật</h3>
@@ -233,7 +234,7 @@
       </div>
       <div class="category-grid">
         <button
-          v-for="cat in categoryCards"
+          v-for="cat in categoryCards.filter(item => item.categoryId != null)"
           :key="cat.label"
           type="button"
           class="category-card"
@@ -336,7 +337,7 @@ import { ref, computed, nextTick, onMounted, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
 import FigmaProductCard from "../components/figma/product/FigmaProductCard.vue";
 import FigmaProductGrid from "../components/figma/product/FigmaProductGrid.vue";
-import { api } from "../services/apiClient";
+import { api, productsApi } from "../services/apiClient";
 import { notify } from "../stores/uiStore";
 import { homeMedia } from "../data/homeMedia";
 import heroSneaker from "../../img/hero-sneaker-crimson.png";
@@ -357,7 +358,7 @@ const router = useRouter();
 const email = ref("");
 const subscribing = ref(false);
 const products = ref([]);
-const allProducts = ref([]);
+const loadingFeatured = ref(true);
 const categoriesFromApi = ref([]);
 const subscribe = async () => {
   if (subscribing.value) return;
@@ -392,104 +393,27 @@ const subscribe = async () => {
   }
 };
 
-const mapProduct = (p) => ({
-  id_product: p.id_product ?? p.id,
-  product_name: p.product_name ?? p.name,
-  price: p.price,
-  sale_price: p.sale_price,
-  id_category: p.id_category ?? p.category_id,
-  category_name: p.category_name ?? p.category,
-  sport: p.sport,
-  material_name: p.material_name,
-  image_url: p.image_url ?? p.img,
-  brand_name: p.brand_name ?? p.brand ?? "",
-  id_brand: p.id_brand ?? p.brand_id ?? 1,
-  variants: p.variants || [],
-  colors: p.colors || [],
-  is_new:
-    p.is_new ??
-    p.isNew ??
-    p.new_arrival ??
-    p.is_featured ??
-    p.IsFeatured ??
-    false,
-  is_featured: p.is_featured ?? p.IsFeatured ?? false,
-  tag: p.tag,
-  f_sizes: (p.sizes || []).map((s) => String(s)),
-  f_colors: (p.colors || []).map(
-    (c) => c.name || c.color_label || c.color_name || c,
-  ),
-  total_stock: p.total_stock ?? p.stock ?? (p.id != null ? null : 24),
-});
-
 const loadData = async () => {
-  try {
-    const [featuredResult, allResult, categoryResult, brandResult] =
-      await Promise.allSettled([
-        api.get("/v2/products/featured?limit=5"),
-        api.get("/products"),
-        api.get("/categories"),
-        api.get("/brands"),
-      ]);
-    if (brandResult.status === 'fulfilled' && Array.isArray(brandResult.value)) {
-      heroBrands.value = brandResult.value
-        .filter(brand => ![false, 0, '0'].includes(brand.active))
-        .map(brand => ({ id: brand.id ?? brand.id_brand, name: brand.name ?? brand.brand_name }))
-        .filter(brand => brand.id != null && brand.name);
-    }
-    const featuredPayload =
-      featuredResult.status === "fulfilled" ? featuredResult.value : null;
-    const allPayload =
-      allResult.status === "fulfilled" ? allResult.value : null;
-    const categoryPayload =
-      categoryResult.status === "fulfilled" ? categoryResult.value : [];
-    const featuredRows = Array.isArray(featuredPayload)
-      ? featuredPayload
-      : featuredPayload?.data || featuredPayload?.products || [];
-    const allRows = Array.isArray(allPayload)
-      ? allPayload
-      : allPayload?.data || allPayload?.products || [];
-    const cats = Array.isArray(categoryPayload)
-      ? categoryPayload
-      : categoryPayload?.data || categoryPayload?.categories || [];
-    if (!allRows.length || !Array.isArray(cats))
-      throw new Error("Dữ liệu API sản phẩm trống");
-    allProducts.value = allRows
-      .filter((p) => p.active !== false && p.active !== 0 && p.active !== "0")
-      .map(mapProduct);
-    const fullById = new Map(
-      allRows.map((row) => [String(row.id ?? row.id_product), row]),
-    );
-    const featuredWithFullShape = featuredRows.map((row) => ({
-      ...(fullById.get(String(row.id ?? row.id_product)) || {}),
-      ...row,
-    }));
-    products.value = (featuredRows.length ? featuredWithFullShape : allRows)
-      .filter((p) => p.active !== false && p.active !== 0 && p.active !== "0")
-      .map(mapProduct)
-      .slice(0, 5);
-    categoriesFromApi.value = cats
-      .filter((c) => c.active !== false && c.active !== 0 && c.active !== "0")
-      .map((c) => ({
-        id_category: c.id,
-        category_name: c.name,
-        sport: c.sport,
-      }));
-  } catch (error) {
-    console.warn("Không thể tải dữ liệu trang chủ từ API:", error);
-    products.value = [];
-    allProducts.value = [];
-    categoriesFromApi.value = [];
+  const [featured, facets] = await Promise.allSettled([
+    productsApi.featured(4), productsApi.facets(),
+  ])
+  if (featured.status === 'fulfilled') products.value = featured.value.data
+  if (facets.status === 'fulfilled') {
+    heroBrands.value = facets.value.brands
+    categoriesFromApi.value = facets.value.categories.map(c => ({
+      id_category: c.id, category_name: c.name, sport: c.sport, total: c.total,
+    }))
   }
-};
+  loadingFeatured.value = false
+}
 
 const heroSlides = [
   {
     eyebrow: "Bộ sưu tập ShoeGroup",
-    title: "Giày thể thao",
-    titleAccent: "cho mỗi ngày",
-    sub: "Khám phá các mẫu giày để đi học, đi làm và tập luyện.",
-    cta: "Khám phá bộ sưu tập",
+    title: "Từ sân bóng",
+    titleAccent: "đến phố quen",
+    sub: "Chọn đôi giày hợp với nhịp chơi và phong cách của bạn.",
+    cta: "Khám phá giày",
     filter: "all",
     art: heroSneaker,
     alt: "Sneaker trắng phối đỏ với đế đệm khí",
@@ -786,7 +710,7 @@ const goToProducts = (filter = "all") => {
   }
   router.push({ path: "/products", query });
 };
-const homeProducts = computed(() => products.value.slice(0, 5));
+const homeProducts = computed(() => products.value.slice(0, 4));
 const categoryImages = homeMedia.categories;
 const categorySpecs = [
   { key: "running", label: "Chạy Bộ" },
@@ -799,16 +723,10 @@ const categoryCards = computed(() =>
     const category = categoriesFromApi.value.find(
       (item) => String(item.id_category) === String(categoryId),
     );
-    const count =
-      categoryId == null
-        ? 0
-        : allProducts.value.filter(
-            (product) => String(product.id_category) === String(categoryId),
-          ).length;
     return {
       key: spec.key,
       label: category?.category_name || spec.label,
-      count: `${count || allProducts.value.filter((product) => normalizeFilterText(`${product.sport} ${product.category_name}`).includes(normalizeFilterText(spec.key))).length} sản phẩm`,
+      count: (category?.total ?? 0) + ' sản phẩm',
       categoryId,
       img: categoryImages[i],
     };

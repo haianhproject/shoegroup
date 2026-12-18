@@ -64,9 +64,8 @@ module.exports = async function orderAudit({ api, pool, admin, users, check, fix
   });
   await check('native transfer ownership and cancellation request a refund without inventing payout', async () => {
     const item = await fixture(4), id = ok(await create(item, { paymentMethod: 'BANK' })).orderId;
-    assert.equal((await change(id, 'Đã xác nhận')).status, 409);
+    assert.equal((await state(id)).PaymentStatus, 'Đã thanh toán');
     assert.equal((await api(`/orders/${id}/payment`, { user: users[1], method: 'PUT', body: { payment_status: 'Đã thanh toán' } })).status, 403);
-    ok(await api(`/orders/${id}/payment`, { method: 'PUT', body: { payment_status: 'Chờ thanh toán' } }));
     ok(await change(id, 'Đã xác nhận')); assert.equal(await stock(item), 3);
     ok(await change(id, 'Đã hủy', 'Customer cancellation')); ok(await change(id, 'Đã hủy'));
     assert.equal(await stock(item), 4); assert.equal((await state(id)).PaymentStatus, 'Chờ hoàn tiền');

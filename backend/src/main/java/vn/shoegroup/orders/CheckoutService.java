@@ -218,6 +218,7 @@ public class CheckoutService {
       if (!shippingCode.equals("STANDARD"))
         throw new ApiException(400, "Phuong thuc van chuyen khong hop le.");
       status = "Chờ xác nhận";
+      // Luồng mô phỏng trên web ghi nhận chuyển khoản ngay khi đặt, không chờ khách xác nhận.
       payment = bank(method) ? "Đã thanh toán" : "Chưa thanh toán";
       handled = "Online";
     }
@@ -479,7 +480,7 @@ public class CheckoutService {
         throw new IllegalStateException(ex);
       }
     }
-    effects.afterCommit(id, "created", user.staff() ? null : (paid(payment) ? "paid" : "created"));
+    effects.afterCommit(id, "created", user.staff() ? null : "created");
     return response;
   }
 

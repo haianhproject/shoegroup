@@ -119,7 +119,10 @@ test('development API selection uses only compatible local read probes before st
 
 test('warehouse cancellation uses one confirmation without inspection fields', async () => {
   let writes=0, action;
-  const page=load('src/views/admin/pages/PaymentsPage.vue',{'../adminStore':{paymentChannelOrders:vue.ref([]),runOrderAction:async(_,a)=>{writes++;action=a}}}, {document:{activeElement:null}},['chooseFailureResolution','confirmTransition','transitionConfirm']);
+  const page=load('src/views/admin/pages/PaymentsPage.vue',{'../adminStore':{
+    paymentChannelOrders:vue.ref([]), paymentChannel:vue.ref('Online'), paymentSearch:vue.ref(''),
+    runOrderAction:async(_,a)=>{writes++;action=a}
+  }}, {document:{activeElement:null}},['chooseFailureResolution','confirmTransition','transitionConfirm']);
   const warehouse={key:'return_warehouse',warehouseReturn:true};
   Object.assign(page.transitionConfirm,{open:true,order:{id:9},action:{menu:[warehouse]},refundMethod:'BANK'});
   page.chooseFailureResolution(warehouse);assert.equal(writes,0);await page.confirmTransition();assert.equal(writes,1);assert.equal(action.refundMethod,'BANK');
@@ -165,14 +168,38 @@ test('cancelled orders and counter sales use their actual payment and fulfillmen
   assert.deepEqual(Array.from(admin.buildOrderHistory(counter), step => step.label), ['Tạo đơn hàng', 'Đã thu tiền mặt', 'Hoàn thành']);
 });
 
-test('online bank orders start fulfillment after customer confirmation without any manual payment action', () => {
+test('online transfers and COD expose the same fulfilment actions even on older unpaid transfers', () => {
   const admin = loadAdminRealtime();
-  const order = admin.mapOrder({ status: 'Chờ xác nhận', channel: 'Online', payment_method: 'BANK', payment_status: 'Chưa thanh toán' });
-  assert.equal(admin.awaitsCustomerTransfer(order), true);
-  assert.deepEqual(Array.from(admin.getOrderActions(order), action => action.key), ['cancel']);
-  order.payment_status = 'Đã thanh toán';
-  assert.equal(admin.awaitsCustomerTransfer(order), false);
-  assert.deepEqual(Array.from(admin.getOrderActions(order), action => action.key), ['confirm', 'cancel']);
+  for (const [status, keys] of [
+    ['Chờ xác nhận', ['confirm','cancel']],
+    ['Đã xác nhận', ['ship','cancel']],
+    ['Đang vận chuyển', ['complete','delivery_failed_menu']],
+    ['Giao hàng thất bại', ['reship','return_warehouse','delivery_failed_menu']],
+    ['Về kho', ['reship','return_warehouse','delivery_failed_menu']],
+    ['Đã giao hàng thành công', []],
+    ['Đã hủy', []],
+  ]) {
+    for (const method of ['COD', 'BANK', 'Chuyển khoản ngân hàng']) {
+      for (const payment of ['Chưa thanh toán', 'Chờ thanh toán', 'Đã thanh toán']) {
+        const order = admin.mapOrder({ status, channel: 'Online', payment_method: method, payment_status: payment });
+        assert.deepEqual(Array.from(admin.getOrderActions(order), action => action.key), keys);
+      }
+    }
+  }
+});
+
+test('one admin action advances an older transfer and reflects the payment from the same response', async () => {
+  const calls = [];
+  const admin = loadAdminRealtime({ fetch: async (url, options) => {
+    calls.push([new URL(url).pathname, JSON.parse(options.body).status]);
+    return {ok:true, status:200, headers:{get:()=>'application/json'}, json:async()=>({payment_status:'Đã thanh toán'})};
+  }});
+  const order = admin.mapOrder({id:42, status:'Chờ xác nhận', channel:'Online', payment_method:'BANK', payment_status:'Chưa thanh toán'});
+  await admin.runOrderAction(order, admin.getOrderActions(order).find(a=>a.key==='confirm'));
+  assert.deepEqual(calls, [['/api/orders/42/status','Đã xác nhận']]);
+  assert.equal(order.payment_status,'Đã thanh toán');
+  assert.equal(admin.getOrderActions(order)[0].key,'ship');
+  assert.equal(admin.buildOrderHistory(order).find(step=>step.key==='payment').done,true);
 });
 
 test('a server cancellation note replaces an older cached note even when status stays cancelled', () => {
@@ -225,7 +252,8 @@ function load(relative, mocks = {}, globals = {}, expose = []) {
   let source = fs.readFileSync(file, 'utf8');
   if (file.endsWith('.vue')) source = parse(source).descriptor.scriptSetup.content;
   if (expose.length) source += `\nexport { ${expose.join(', ')} };`;
-  const code = transformSync(source, { format: 'cjs', target: 'node22' }).code;
+  const code = relative === 'src/views/admin/adminStore.js'
+    ? require('./adminFixture.cjs') : transformSync(source, { format: 'cjs', target: 'node22' }).code;
   const module = { exports: {} };
   const sandbox = {
     module, exports: module.exports, console, URL, URLSearchParams, Headers, Request, FormData,
@@ -241,6 +269,7 @@ function load(relative, mocks = {}, globals = {}, expose = []) {
       }
       if (name === '@/services/orderCode' || name === '../services/orderCode') return load('src/services/orderCode.js');
       if (name === '@/services/orderQueue') return load('src/services/orderQueue.js');
+      if (name === '../composables/useProductVariants') return variantTools();
       if (name === '../services/coupons') return load('src/services/coupons.js');
       if (name === '../services/scrollLock') return load('src/services/scrollLock.js');
       if (name === '../directives/dialogFocus') return load('src/directives/dialogFocus.js');
@@ -458,6 +487,34 @@ test('cart rejects disabled, deleted, and missing exact variant', async () => {
   }
 });
 
+test('a deleted SKU never inherits the price or photo of another color still in the cart', async () => {
+  const row = { ...product(5, 120000), image_url:'red.jpg',
+    variants:[{id:12, price:120000, stock:4, size:'L', color:'Red'}] }
+  const cart = loadCart([row])
+  cart.cartState.items.push(cartLine(), {...cartLine(), variant_id:12, id_product_detail:'1_variant_12'})
+  const check = await cart.refreshCartAvailability()
+  assert.equal(check.outOfStock.length,1)
+  const [old, current] = cart.cartState.items
+  assert.equal(old.unitPrice,500000)
+  assert.equal(old.color.color_label,'Black')
+  assert.equal(old.color.image,undefined)
+  assert.equal(current.unitPrice,120000)
+  assert.equal(current.color.image,'red.jpg')
+  assert.equal(current.size.size_name,'L')
+})
+
+test('legacy cart lines need an unambiguous size standard before updating price', async () => {
+  const cart = loadCart([{...product(),variants:[
+    {id:12, color:'Black', size:'7', standard:'US', price:120000, stock:1},
+    {id:13, color:'Black', size:'7', standard:'UK', price:140000, stock:2},
+  ]}])
+  cart.cartState.items.push({...cartLine(),variant_id:null,size:{size_name:'7'}})
+  assert.equal((await cart.refreshCartAvailability()).outOfStock.length,1)
+  cart.cartState.items[0].size.standard='UK'
+  assert.equal((await cart.refreshCartAvailability()).outOfStock.length,0)
+  assert.equal(cart.cartState.items[0].unitPrice,140000)
+})
+
 test('adding to cart is local-only while quantity remains capped by current stock', async () => {
   const cart = loadCart([product(3)]);
   const payload = {
@@ -611,7 +668,10 @@ test('bank transfer is completed at checkout and is not deferred from the orders
   assert.doesNotMatch(checkout, /TÔI ĐÃ CHUYỂN KHOẢN|payModal|confirmPaid/);
   assert.doesNotMatch(checkout, /QR_code_for_mobile_English_Wikipedia/);
   assert.doesNotMatch(checkout, /Thanh toán sau|24 giờ|24h/i);
-  assert.match(orders, /Thanh toán thành công\. Cửa hàng đang xử lý đơn/);
+  const success = fs.readFileSync(path.join(root, 'src/views/OrderSuccessView.vue'), 'utf8');
+  const management = fs.readFileSync(path.join(root, 'src/views/admin/pages/PaymentsPage.vue'), 'utf8');
+  assert.doesNotMatch(checkout + orders + success, /Đơn demo|VietQR|Thanh toán thành công|oc-payment-note|confirmation\.paymentStatus/);
+  assert.doesNotMatch(management, /Chờ khách xác nhận chuyển khoản|waitingForCustomer/);
   assert.doesNotMatch(orders, /isWaitingTransfer|Thanh toán ngay|Payment QR Modal/);
 });
 
@@ -682,7 +742,7 @@ function loadCheckoutSubmission(apiClient, { user = vue.ref({ id_user: 1 }), cle
 
 test('checkout opens the confirmed order before clearing the cart', async () => {
   for (const method of ['BANK', 'COD']) {
-    const calls = [], navigation = [], confirmations = [];
+    const calls = [], navigation = [], confirmations = [], notices = [];
     let clears = 0;
     const page = loadCheckoutSubmission({ post: async (...args) => {
       calls.push(args);
@@ -693,6 +753,7 @@ test('checkout opens the confirmed order before clearing the cart', async () => 
         clears++;
       },
       navigation,
+      notices,
       confirmations,
     });
     page.paymentCode.value = method;
@@ -704,6 +765,8 @@ test('checkout opens the confirmed order before clearing the cart', async () => 
     assert.equal(clears, 1);
     assert.equal(navigation[0].name, 'order-success');
     assert.equal(navigation[0].query.orderId, '25');
+    assert.equal(notices.length, 0);
+    assert.equal(confirmations[0].method, method === 'BANK' ? 'Chuyển khoản' : 'Thanh toán khi nhận hàng (COD)');
     assert.equal(confirmations[0].total, 521000);
     assert.equal(confirmations[0].userId, 1);
   }
@@ -766,7 +829,7 @@ function loadAdminImages(employee = vue.ref(false)) {
     '@/services/revenue': { recognizedOrderRevenue: () => 0 },
     '@/services/posCustomer': { validatePosCustomer: () => ({ ok: true, name: '', phone: '', message: '' }) },
     '@/stores/authStore': { currentUser: vue.ref(null), isEmployee:employee, logout() {} },
-    '../../services/apiClient': { API_BASE_URL: 'http://localhost:5000/api', getToken: () => null },
+    '@/services/apiClient': { API_BASE_URL: 'http://localhost:5000/api', getToken: () => null },
     '@/stores/orderStore': { normalizeStatusText: orderStore.normalizeStatusText },
   }, {
     setTimeout() {},
@@ -965,6 +1028,19 @@ test('brand search and status filters work together and keep ascending IDs',()=>
   admin.brandSearch.value='no-such-brand';assert.equal(admin.filteredBrands.value.length,0);
 });
 
+test('staff can find active shoes hidden from the shop due to incomplete variants', () => {
+  const admin=loadAdminImages()
+  admin.db.products=[
+    {id:1,active:true,variants:[]},
+    {id:2,active:true,variants:[{price:0}]},
+    {id:3,active:true,variants:[{price:100,stock:0}]},
+    {id:4,active:false,variants:[]},
+    {id:5,active:true,variants:[{price:100,active:false}]},
+  ]
+  admin.filterProductState.value='unpublished'
+  assert.deepEqual(Array.from(admin.filteredProducts.value,p=>p.id),[5,2,1])
+})
+
 test('products sort by descending code with sold-out and inactive rows last',()=>{
   const admin=loadAdminImages();
   admin.db.products=[
@@ -1069,8 +1145,9 @@ test('product eye dialog has no editable controls, parent SKU placeholder or edi
   const detail=source.slice(source.indexOf('v-if="productDetailModal.open"'),source.indexOf('</template>'));
   assert.doesNotMatch(detail,/<input|<select|<textarea|openProductForm|toggleVariantStatus|SKU cha|Chưa thiết lập/);
   assert.match(detail,/productPriceLabel\(productDetailModal.product\)/);
-  assert.doesNotMatch(source,/Bỏ chọn tất cả|Chọn tất cả|Hoàn tác chọn kích cỡ|same_price/);
-  assert.match(source,/Tồn mỗi biến thể mới/);
+  const variants=fs.readFileSync(path.join(root,'src/views/admin/components/ProductVariantsEditor.vue'),'utf8');
+  assert.doesNotMatch(variants,/Bỏ chọn tất cả|Chọn tất cả|Hoàn tác chọn kích cỡ|same_price/);
+  assert.match(variants,/Tồn mỗi biến thể mới/);
 });
 
 test('product list displays codes before image and product name',()=>{
@@ -1210,10 +1287,83 @@ test('order queue partitions all nonterminal orders from completed and cancelled
   }, {}, ['displayedOrders', 'queueView']);
   assert.deepEqual(Array.from(page.displayedOrders.value, order => order.status), active);
   page.queueView.value = 'ALL';
+  assert.deepEqual(Array.from(page.displayedOrders.value, order => order.status), [...active, ...closed]);
+  page.queueView.value = 'HISTORY';
   assert.deepEqual(Array.from(page.displayedOrders.value, order => order.status), closed);
   admin.db.orders[0].status = 'Đã giao hàng thành công';
   assert.equal(page.displayedOrders.value.length, closed.length + 1);
   assert.equal(admin.incompleteOrdersCount.value, active.length - 1);
+});
+
+test('order details show the current channel, item quantity, subtotal and refund data', () => {
+  const admin = loadAdminRealtime();
+  const props = vue.reactive({ order: admin.mapOrder({
+    id: 18, channel: 'Online', status: 'Chờ xác nhận', note: '  Gọi trước khi đến  ',
+    shippingFee: 30000, discount: 50000, total: 1850000,
+    products: [{ quantity: 2, price: 645000 }, { quantity: 1, price: 580000 }],
+  }) });
+  const panel = load('src/views/admin/components/OrderDetail.vue', {
+    '../adminStore': admin,
+  }, { defineProps: () => props, defineEmits() {} },
+  ['itemCount', 'subtotal', 'online', 'actions', 'hasRefund', 'hasBreakdown', 'history']);
+  assert.equal(props.order.note, 'Gọi trước khi đến');
+  assert.equal(panel.itemCount.value, 3);
+  assert.equal(panel.subtotal.value, 1870000);
+  assert.equal(panel.online.value, true);
+  assert.equal(panel.hasBreakdown.value, true);
+  assert.equal(panel.hasRefund.value, false);
+  assert.deepEqual(Array.from(panel.actions.value, a => a.key), ['cancel', 'confirm']);
+  props.order = admin.mapOrder({ id: 19, channel: 'Offline', status: 'Đã nhận hàng',
+    payment_method: 'Tiền mặt', cash_given: 200000, total: 150000, refunded_amount: 30000 });
+  assert.equal(panel.actions.value.length, 0);
+  assert.equal(panel.online.value, false);
+  assert.equal(panel.hasBreakdown.value, false);
+  assert.equal(panel.hasRefund.value, true);
+  assert.equal(panel.history.value.some(step => step.key === 'shipping'), false);
+});
+
+test('order search matches the visible code, unaccented names and phone within one channel', () => {
+  const admin = loadAdminRealtime();
+  const sample = { date:'2026-12-18T12:00:00', customer_name:'Đặng Minh Tú', customer_phone:'0900000002' };
+  admin.db.orders = [
+    { ...sample, id:81, channel:'Online', order_code:'SGVN26121800081X0' },
+    { ...sample, id:82, channel:'Offline' },
+    { id:83, channel:'Online', date:sample.date, customer_name:'Hà Anh' },
+  ];
+  for (const query of ['sgvn26121800081x0', '  dang minh tu ', '0900000002', '81']) {
+    admin.paymentSearch.value = query;
+    assert.deepEqual(Array.from(admin.paymentChannelOrders.value, o => o.id), [81], query);
+  }
+  admin.paymentSearch.value = admin.getTrackingCode(admin.db.orders[2]);
+  assert.deepEqual(Array.from(admin.paymentChannelOrders.value, o => o.id), [83]);
+});
+
+test('order filters respect the displayed status, dates, channel and explicit queue selection', async () => {
+  const admin = loadAdminRealtime();
+  admin.db.orders = [
+    { id:5, channel:'Online', status:'Đã xác nhận', date:'2026-12-17T10:00:00' },
+    { id:4, channel:'Online', status:'Chờ xác nhận', date:'2026-12-18T10:00:00' },
+    { id:3, channel:'Online', status:'Đã nhận hàng', date:'2026-12-18T12:00:00' },
+    { id:2, channel:'Offline', status:'Đã nhận hàng', date:'2026-12-18T14:00:00' },
+  ];
+  const page = load('src/views/admin/pages/PaymentsPage.vue', { '../adminStore': admin }, {},
+    ['displayedOrders', 'queueView', 'statusFilter', 'queues', 'selectChannel']);
+  const ids = () => Array.from(page.displayedOrders.value, order => order.id);
+  assert.deepEqual(ids(), [5, 4]);
+  page.queueView.value = 'ALL';
+  assert.deepEqual(ids(), [3, 4, 5]);
+  page.statusFilter.value = 'Hoàn thành';
+  assert.deepEqual(ids(), [3]);
+  assert.equal(page.queues.value.ACTIVE.length, 0);
+  assert.equal(page.queues.value.HISTORY.length, 1);
+  page.selectChannel('Offline');
+  await vue.nextTick();
+  assert.equal(page.statusFilter.value, '');
+  assert.equal(page.queueView.value, 'ALL');
+  assert.deepEqual(ids(), [2]);
+  admin.db.orders.push({ id:6, channel:'Offline', status:'Chờ xác nhận', date:'2026-12-18T13:00:00' });
+  await vue.nextTick();
+  assert.deepEqual(ids(), [2, 6]);
 });
 
 test('customer delivery and historical received orders synchronize without a receipt action', () => {
@@ -1271,7 +1421,7 @@ function loadAdminRealtime(globals = {}, getToken = () => 'admin-token', revenue
     '@/services/revenue': revenue,
     '@/services/posCustomer': { validatePosCustomer: () => ({ ok: true, name: '', phone: '', message: '' }) },
     '@/stores/authStore': { currentUser: vue.ref(null), isEmployee:vue.ref(false), logout() {} },
-    '../../services/apiClient': { API_BASE_URL: 'http://localhost:5000/api', getToken },
+    '@/services/apiClient': { API_BASE_URL: 'http://localhost:5000/api', getToken },
     '@/stores/orderStore': load('src/stores/orderStore.js', {
       './authStore': { getCurrentUser: () => null },
       '../services/apiClient': { API_BASE_URL: '/api' },
@@ -1434,8 +1584,8 @@ test('printed invoice uses ShoeGroup data, accurate totals, and no decorative tr
   assert.equal(mapped.shipping_fee, 75000);
   assert.equal(mapped.discount, 0);
 
-  const source = fs.readFileSync(path.join(root, 'src/views/admin/adminStore.js'), 'utf8');
-  const invoiceSource = source.slice(source.indexOf('export const SHOP_INFO'), source.indexOf('/* ---------------- RETURNS'));
+  const source = fs.readFileSync(path.join(root, 'src/stores/admin/receipt.js'), 'utf8');
+  const invoiceSource = source.slice(source.indexOf('export const SHOP_INFO'));
   assert.match(invoiceSource, /name:\s*"SHOEGROUP"/);
   assert.doesNotMatch(invoiceSource, /DVTD BASEBALL CAP SHOP|benmnhat@gmail\.com|160 Cao Lỗ|api\.qrserver\.com|alt='QR'/);
   assert.doesNotMatch(invoiceSource, /<th class='c'>Trạng thái<\/th>/);
@@ -1617,9 +1767,9 @@ test('editing a product restores the selected color id from its saved color name
 });
 
 test('product variant editor omits variant descriptions and keeps the color selector', () => {
-  const source = fs.readFileSync(path.join(root, 'src/views/admin/pages/ProductsPage.vue'), 'utf8');
+  const source = fs.readFileSync(path.join(root, 'src/views/admin/components/ProductVariantsEditor.vue'), 'utf8');
   assert.doesNotMatch(source, /Mô tả biến thể|Chú thích \(không bắt buộc\)|colorNoteDraft/);
-  assert.match(source, /<i class="icon icon-palette mr-1"><\/i>Đổi màu/);
+  assert.match(source, /<label for="selected-color">Đổi màu<\/label>/);
   assert.match(source, /<select\s+:value="c\.id"\s+@change="changeColor/);
 });
 
@@ -1682,28 +1832,59 @@ test('search suggestions and catalog matching normalize the same product fields'
   assert.equal(catalogSearchText({ name: 'Giày' }), 'giay');
 });
 
-test('product detail uses the archived Figma layout without Bootstrap utilities', () => {
+test('product detail uses the shared responsive picker without Bootstrap utilities', () => {
   const detail = fs.readFileSync(path.join(root, 'src/views/ProductDetail.vue'), 'utf8');
-  assert.match(detail, /lg:grid-cols-2/);
+  const picker = fs.readFileSync(path.join(root, 'src/components/ProductPicker.vue'), 'utf8');
+  assert.match(detail, /<ProductPicker/);
+  assert.match(picker, /grid-template-columns/);
   assert.match(detail, /Sản phẩm liên quan/);
-  assert.match(detail, /Chọn kích cỡ/);
-  assert.doesNotMatch(detail,/Chọn size \(UK\)/);
+  assert.match(picker, /Chọn kích cỡ/);
+  assert.doesNotMatch(picker,/Chọn size \(UK\)/);
   assert.doesNotMatch(detail, /\b(container-fluid|spinner-border|d-flex|flex-column|col-lg-\d+|row g-\d+|w-100|text-danger|text-muted|bi bi-)\b/);
 });
 
+function variantTools() {
+  return load('src/composables/useProductVariants.js', {
+    '../services/variantSize': load('src/services/variantSize.js'),
+  })
+}
+
+test('changing color synchronizes image, price, stock and payload without selecting an arbitrary size', () => {
+  const { normalizeProduct, useProductVariants } = variantTools()
+  const product = vue.ref(normalizeProduct({ id: 12, preview_id: 2,
+    colors: [{ name:'Blue', image:'blue.jpg' }, { name:'White', image:'white.jpg' }],
+    variants: [
+      { id:1, color:'Blue', size:46, standard:'EU', price:10000, stock:1 },
+      { id:2, color:'White', size:41, standard:'EU', price:300000, stock:2 },
+      { id:3, color:'Blue', size:40, standard:'EU', price:10000, stock:0 },
+      { id:4, color:'White', size:46, standard:'EU', price:300000, stock:5, active:false },
+    ] }))
+  const picker = useProductVariants(product)
+  assert.equal(product.value.cover, 'white.jpg')
+  assert.equal(picker.selectedSize.value, null)
+  assert.equal(picker.buildCartPayload(), null)
+  assert.deepEqual([...picker.availableSizes.value], ['EU 40','EU 41','EU 46'])
+  assert.equal(picker.sizeStock('EU 46'),0)
+  picker.selectSize('EU 41')
+  assert.equal(picker.buildCartPayload().color.image,'white.jpg')
+  assert.equal(picker.currentPrice.value.value,300000)
+  picker.selectColor(picker.colors.value[0])
+  assert.equal(picker.selectedSize.value,null)
+  picker.selectSize('EU 40')
+  assert.equal(picker.buildCartPayload(),null)
+  picker.selectSize('EU 46')
+  const payload = picker.buildCartPayload()
+  assert.equal(payload.variantId,1)
+  assert.equal(payload.product.price,10000)
+  assert.equal(payload.color.image,'blue.jpg')
+  assert.equal(payload.size.standard,'EU')
+  assert.equal(payload.size.size_name,'46')
+})
+
 test('customer size selection separates US and UK and keeps the raw size and exact variant in checkout',()=>{
-  const sizeLabels=load('src/services/variantSize.js');
-  const detail=load('src/views/ProductDetail.vue',{
-    'vue-router':{useRoute:()=>({params:{id:1}}),useRouter:()=>({push(){}})},
-    '@lucide/vue':{},
-    '../components/figma/product/FigmaProductCard.vue':{},
-    '../components/figma/product/FigmaProductGrid.vue':{},
-    '../services/apiClient':{api:{}},
-    '../services/variantSize':sizeLabels,
-    '../stores/cartStore':{addToCart(){},formatCurrency(){},showDrawer(){}},
-    '../stores/uiStore':{notify(){}},
-    '../../img/hero-sneakers.jpg':'image.jpg',
-  },{},['product','selectedColor','selectedSize','availableSizes','selectedVariant','sizeStock','buildCartPayload']);
+  const { useProductVariants } = variantTools();
+  const product = vue.ref(null);
+  const detail = { product, ...useProductVariants(product) };
   detail.product.value={id:1,price:100000,variants:[{id:11,color:'Black',size:'7.5',standard:'US',price:200000,stock:2},{id:12,color:'Black',size:'7.5',standard:'UK',price:350000,stock:3}]};
   detail.selectedColor.value={name:'Black'};
   assert.deepEqual(Array.from(detail.availableSizes.value),['US 7.5','UK 7.5']);
@@ -1786,7 +1967,7 @@ test('account lock controls preserve an active administrator', () => {
 
 test('POS walk-in customers never become synthetic login accounts', () => {
   const server = fs.readFileSync(path.join(root, '../backend/legacy-express/server.js'), 'utf8');
-  const admin = fs.readFileSync(path.join(root, 'src/views/admin/adminStore.js'), 'utf8');
+  const admin = fs.readFileSync(path.join(root, 'src/stores/admin/data.js'), 'utf8');
   assert.doesNotMatch(server, /@walkin\.local/);
   assert.match(server, /UserID:\s*null[\s\S]*is_walkin:\s*true/);
   assert.match(admin, /is_walkin:\s*Boolean\(c\.IsWalkIn \?\? c\.is_walkin\)/);
@@ -1876,7 +2057,7 @@ function loadHome(notify = () => {}, { globals = {}, expose = [], router = { pus
     '../services/apiClient': { api: apiClient },
     '../stores/uiStore': { notify },
     '../data/homeMedia': { homeMedia: { hero: {}, promo: {}, categories: [] } },
-  }, globals, ['categoryCards', 'categoriesFromApi', 'allProducts', 'email', 'subscribe', 'subscribing', ...expose]);
+  }, globals, ['categoryCards', 'categoriesFromApi', 'email', 'subscribe', 'subscribing', ...expose]);
 }
 
 test('admin avatar uses name initials and excludes role suffixes and punctuation', () => {
@@ -2063,12 +2244,11 @@ test('home category counts stay numeric when categories are missing or empty', (
   const home = loadHome();
   const training = () => home.categoryCards.value.find(card => card.key === 'training');
   assert.equal(training().count, '0 sản phẩm');
-  home.allProducts.value = [{ id_category: null, category_name: 'Other' }];
+  home.categoriesFromApi.value = [{ id_category: 9, category_name: 'Training', total: 0 }];
   assert.equal(training().count, '0 sản phẩm');
-  home.allProducts.value = [{ id_category: 9, sport: 'Training' }];
+  home.categoriesFromApi.value[0].total = 1;
   assert.equal(training().count, '1 sản phẩm');
-  home.categoriesFromApi.value = [{ id_category: 9, category_name: 'Training' }];
-  home.allProducts.value = [{ id_category: 9 }, { id_category: 9 }];
+  home.categoriesFromApi.value[0].total = 2;
   assert.equal(training().count, '2 sản phẩm');
 });
 test('newsletter preserves the email when the server cannot accept its request', async () => {

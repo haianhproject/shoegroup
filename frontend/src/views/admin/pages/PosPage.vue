@@ -2,7 +2,7 @@
 <!-- Trang: Bán Hàng Tại Quầy (POS) -->
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { Printer, ReceiptText, RotateCcw } from 'lucide-vue-next'
+import { Plus, Printer, ReceiptText, RotateCcw } from 'lucide-vue-next'
 import ReceiptPaper from '../../../components/ReceiptPaper.vue'
 import { vDialogFocus } from '../../../directives/dialogFocus'
 import PosCouponSelect from '../components/PosCouponSelect.vue'
@@ -24,7 +24,11 @@ const posInitialized = ref(false)
 const closingCart = ref(null)
 const posControlsLocked = computed(() => !posInitialized.value || posCartBusy.value || posSubmitting.value || posCustomerSaving.value || posConfirmModal.open || !!closingCart.value || !posCartReady.value)
 const needsCustomerPhone = computed(() => selectedPosCustomer.value && !String(selectedPosCustomer.value.phone || '').trim())
-const activeInvoiceCode = computed(() => posPendingCarts.value.find(cart => String(cart.id) === String(posCartId.value))?.code || '')
+const tabLabel = cart => cart.local ? `Phiếu ${cart.code}` : cart.code
+const activeInvoiceCode = computed(() => {
+  const cart = posPendingCarts.value.find(cart => cart.id === posCartId.value)
+  return cart ? tabLabel(cart) : ''
+})
 const receiptItems = computed(() => posInvoiceModal.items.map(item => ({
   key: item.product_variant_id,
   name: item.name,
@@ -92,12 +96,14 @@ onUnmounted(()=>clearInterval(cartRefresh))
   <div class="fade-in pos-page">
     <div class="flex gap-2 mb-3 items-center" style="max-width:100%;overflow-x:auto;padding-bottom:6px" role="tablist" aria-label="Hóa đơn chờ">
       <div v-for="cart in posPendingCarts" :key="cart.id" class="pos-pending-tab" :class="{ 'is-active': cart.id===posCartId }" role="presentation">
-        <button type="button" role="tab" :aria-selected="cart.id===posCartId" :disabled="posControlsLocked" @click="switchPosCart(cart.id)" class="pos-pending-label">Phiếu {{ cart.code }}</button>
-        <button type="button" class="pos-pending-close" :aria-label="`Xóa phiếu chờ ${cart.code}`" :title="`Xóa phiếu chờ ${cart.code}`" :disabled="posControlsLocked" @click="requestCloseCart(cart)">
+        <button type="button" role="tab" :aria-selected="cart.id===posCartId" :disabled="posControlsLocked" @click="switchPosCart(cart.id)" class="pos-pending-label">{{ tabLabel(cart) }}</button>
+        <button v-if="posPendingCarts.length > 1 || cart.item_count > 0" type="button" class="pos-pending-close" :aria-label="`Xóa phiếu chờ ${cart.code}`" :title="`Xóa phiếu chờ ${cart.code}`" :disabled="posControlsLocked" @click="requestCloseCart(cart)">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
         </button>
       </div>
-      <button type="button" class="btn btn-sm btn-light border" title="Thêm hóa đơn chờ" aria-label="Thêm hóa đơn chờ" :disabled="posControlsLocked" @click="addPendingPosCart"><i class="icon icon-plus-lg"></i></button>
+      <button type="button" class="btn btn-light pos-pending-add" title="Thêm hóa đơn chờ" aria-label="Thêm hóa đơn chờ" :disabled="posControlsLocked" @click="addPendingPosCart">
+        <Plus :size="16" aria-hidden="true" />
+      </button>
     </div>
     <div v-if="!posCartReady" class="pos-sync-notice" role="status">
       <span>{{ posCartBusy ? 'Đang tải giỏ tại quầy...' : 'Giỏ chưa được đồng bộ. Tải lại để tiếp tục bán hàng.' }}</span>
@@ -372,6 +378,8 @@ onUnmounted(()=>clearInterval(cartRefresh))
 .pos-pending-tab.is-active { border-color: var(--admin-accent-line); background: var(--admin-accent-soft); color: var(--admin-accent-dark); }
 .pos-pending-label, .pos-pending-close { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; border: 0; background: transparent; color: inherit; cursor: pointer; }
 .pos-pending-label { padding: 7px 4px 7px 12px; font-size: 13px; font-weight: 650; white-space: nowrap; }
+.pos-pending-label:only-child { padding-inline: 12px; }
+.btn.pos-pending-add { width: 40px; height: 40px; padding: 0; }
 .pos-pending-close { width: 32px; margin: 2px; min-height: 32px; border-radius: 6px; opacity: .75; }
 .pos-pending-close:hover:not(:disabled) { background: var(--admin-canvas); opacity: 1; }
 .pos-selected-customer { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--admin-line); }

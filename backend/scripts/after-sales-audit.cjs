@@ -66,7 +66,14 @@ async function main(){
   await check('online bank checkout records payment once and remains compatible with legacy confirmation', async () => {
     const { id, order } = await fixture({ bank: true, delivered: false });
     assert.equal(order.PaymentStatus, 'Đã thanh toán');
+    assert.equal(order.Status, 'Chờ xác nhận');
+    assert.equal(order.IsCountedAsRevenue, false);
     assert.ok(order.PaymentConfirmedAt);
+    assert.equal(order.PaymentDueAt, null);
+    // Fulfilment is independent of any extra payment request.
+    await change(id, 'Đã xác nhận');
+    await change(id, 'Đã xác nhận');
+    assert.equal((await state(id)).Status, 'Đã xác nhận');
     const ownOrders = ok(await request(`/customers/${users[0].id}/orders`, 'GET', undefined, users[0]));
     assert.equal(ownOrders.find(row => row.id === id)?.user_id, users[0].id);
     ok(await request(`/customers/${users[0].id}/orders`, 'GET', undefined, users[1]), 403);
@@ -76,9 +83,39 @@ async function main(){
     assert.equal(reply.payment_status, 'Đã thanh toán');
     assert.equal(reply.unchanged, true);
     assert.deepEqual((await state(id)).PaymentConfirmedAt, order.PaymentConfirmedAt);
-    await change(id, 'Đã xác nhận');
+    await change(id, 'Đang vận chuyển');
+    assert.equal((await state(id)).IsCountedAsRevenue, false);
+    await change(id, 'Đã giao hàng thành công');
+    assert.equal((await state(id)).IsCountedAsRevenue, true);
     const payments = await rows(`SELECT Provider,Status FROM PaymentTransactions WHERE OrderID=${Number(id)}`);
     assert.deepEqual(payments, [{ Provider: 'CUSTOMER_CONFIRMED', Status: 'SUCCESS' }]);
+  });
+  await check('older unpaid transfers resume on the normal order actions without a second collection', async () => {
+    for (const pending of ['Chưa thanh toán', 'Chờ thanh toán']) {
+      const {id, variants} = await fixture({bank:true, delivered:false});
+      // Recreate an order saved by the old checkout in this disposable database.
+      await pool.request().input('id', id).input('pending', pending).query(`
+        DELETE FROM PaymentTransactions WHERE OrderID=@id;
+        UPDATE Orders SET PaymentStatus=@pending,PaymentConfirmedAt=NULL WHERE OrderID=@id;
+      `);
+      const result = await change(id,'Đã xác nhận');
+      assert.equal(result.payment_status,'Đã thanh toán');
+      await change(id,'Đã xác nhận');
+      const confirmed = await state(id);
+      assert.equal(confirmed.PaymentStatus,'Đã thanh toán');
+      assert.ok(confirmed.PaymentConfirmedAt);
+      assert.equal(confirmed.IsCountedAsRevenue,false);
+      await change(id,'Đang vận chuyển');
+      await change(id,'Giao hàng thất bại');
+      await change(id,'Đang vận chuyển');
+      await change(id,'Đã giao hàng thành công');
+      const delivered = await state(id);
+      assert.equal(delivered.IsCountedAsRevenue,true);
+      assert.deepEqual(delivered.PaymentConfirmedAt,confirmed.PaymentConfirmedAt);
+      assert.equal((await inventory(variants[0].id)).stock,7);
+      const payments = await rows(`SELECT Provider,Status,Amount FROM PaymentTransactions WHERE OrderID=${Number(id)}`);
+      assert.deepEqual(payments,[{Provider:'CUSTOMER_CONFIRMED',Status:'SUCCESS',Amount:confirmed.TotalAmount}]);
+    }
   });
   await rows("INSERT Coupons(CouponCode,UsageLimit,UsedCount,ExpiryDate,IsActive,DiscountType,DiscountValue,MinOrderAmount,MaxDiscountAmount,StartDate,PerUserLimit) SELECT 'AUDIT-MANUAL',UsageLimit,0,ExpiryDate,IsActive,DiscountType,DiscountValue,MinOrderAmount,MaxDiscountAmount,StartDate,PerUserLimit FROM Coupons WHERE CouponCode='AUDIT-MULTI'");
   const manual=await fixture({two:true,coupon:'AUDIT-MANUAL'});let manualReceipt;

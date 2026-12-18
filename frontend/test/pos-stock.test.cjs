@@ -26,13 +26,12 @@ function store(fetch, sessionStorage = {getItem(){return null},setItem(){}}, glo
     '@/services/orderCode': orderCodes.exports,
     '@/services/orderQueue': orderQueue.exports,
     '@/stores/authStore': { currentUser: vue.ref({ id: 1, name: 'Quầy' }), logout() {} },
-    '../../services/apiClient': { API_BASE_URL: '/api', getToken: () => 'test' },
+    '@/services/apiClient': { API_BASE_URL: '/api', getToken: () => 'test' },
     '@/stores/orderStore': { normalizeStatusText: value => String(value || '') },
   };
-  const source = fs.readFileSync(path.resolve(__dirname, '../src/views/admin/adminStore.js'), 'utf8');
-  vm.runInNewContext(transformSync(source, { format: 'cjs' }).code, {
+  vm.runInNewContext(require('./adminFixture.cjs'), {
     module, exports: module.exports, require: name => { if (!(name in mocks)) throw Error(name); return mocks[name]; },
-    console, fetch, AbortController, sessionStorage, setTimeout() {}, clearTimeout() {}, ...globals,
+    console, fetch, AbortController, sessionStorage, crypto: require('node:crypto').webcrypto, setTimeout() {}, clearTimeout() {}, ...globals,
   });
   const state = module.exports;
   state.db.products = [{ id: 1, name: 'Giày', price: 300000, active: true }];
@@ -44,6 +43,101 @@ const snapshot = (quantity = 0, revision = 0) => ({ success: true, revision, ite
   variant_id: 11, product_id: 1, quantity, name: 'Giày', color: 'Đen', size: '40', base_price: 300000,
   stock: 3 - quantity, version: revision,
 }] : [], stockUpdates: [{ id: 11, stock: 3 - quantity, version: revision }] });
+
+const emptyPos = () => ({...snapshot(), cart_id:null, carts:[]});
+
+test('one hundred blank tabs and resets never write to the API, the last blank stays open', async () => {
+  const calls=[];
+  const state=store(async (url,opts)=>{calls.push([url,opts?.method]);return json(emptyPos());});
+  await state.loadPosCart();
+  const original=state.posCartId.value;
+  for(let n=0;n<100;n++) {
+    await state.addPendingPosCart();
+    assert.equal(state.posPendingCarts.value.map(tab=>tab.code).join(','),'1,2');
+    await state.resetPosOrder();
+    assert.equal(await state.closePendingPosCart(state.posCartId.value),true);
+  }
+  assert.equal(state.posCartId.value,original);
+  assert.equal(await state.closePendingPosCart(original),false);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0][0],'/api/pos/cart');
+});
+
+test('first item promotes only its draft, keeps the customer, and a refresh leaves other drafts alone', async () => {
+  const storage=new Map();
+  const ss={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
+  let saved, writes=0;
+  const fetch=async (url,opts)=>{
+    if(opts?.method==='PUT'){
+      writes++;
+      assert.match(url,/^\/api\/pos\/cart\/drafts\/[a-f0-9-]{36}\/items\/11$/);
+      assert.deepEqual(JSON.parse(opts.body),{cart_id:null,revision:0,quantity:1});
+      saved={...snapshot(1,1),cart_id:71,carts:[{id:71,code:'CQ0071',item_count:1,revision:1,draft_key:url.split('/')[5]}]};
+    }
+    return json(saved ?? emptyPos());
+  };
+  const s=store(fetch,ss);
+  await s.loadPosCart();
+  const first=s.posCartId.value;
+  s.activePosOrder.value.customer_name='Khách A';
+  await s.addPendingPosCart();
+  Object.assign(s.activePosOrder.value,{customer_name:'Khách B',cash_given:500000});
+  await s.addToCart(s.posVariants.value[0],1);
+  assert.equal(writes,1);
+  assert.equal(s.posCartId.value,71);
+  assert.equal(s.posPendingCarts.value.map(t=>t.code).join(','),'1,CQ0071');
+  assert.equal(s.activePosOrder.value.customer_name,'Khách B');
+  assert.equal(s.activePosOrder.value.cash_given,500000);
+  await s.switchPosCart(first);
+  await s.loadPosCart();
+  assert.equal(s.activePosOrder.value.customer_name,'Khách A');
+  assert.equal(s.activePosOrder.value.cart.length,0);
+  const reload=store(fetch,ss);
+  await reload.loadPosCart();
+  assert.equal(reload.posCartId.value,first);
+  assert.equal(reload.activePosOrder.value.customer_name,'Khách A');
+  await reload.closePendingPosCart(first);
+  assert.equal(reload.activePosOrder.value.customer_name,'Khách B');
+  assert.equal(reload.activePosOrder.value.cart.length,1);
+  assert.equal(reload.activePosOrder.value.cash_given,500000);
+});
+
+test('lost first reservation response recovers its own cart instead of the oldest invoice',async()=>{
+  const older={id:42,revision:1,item_count:1};
+  let created, writes=0;
+  const s=store(async(url,opts)=>{
+    if(url==='/api/inventory')return json([]);
+    if(opts?.method==='PUT'){
+      writes++;
+      created={id:43,revision:1,item_count:1,draft_key:url.split('/')[5]};
+      throw Error('response lost');
+    }
+    const id=url.endsWith('cart_id=43') ? 43 : 42;
+    return json({...snapshot(id===43 ? 2 : 1,1),cart_id:id,carts:created?[older,created]:[older]});
+  });
+  await s.loadPosCart();await s.addPendingPosCart();
+  s.activePosOrder.value.customer_name='Khách B';
+  await s.addToCart(s.posVariants.value[0],2);
+  assert.equal(writes,1);
+  assert.equal(s.posCartId.value,43);
+  assert.equal(s.posPendingCarts.value.length,2);
+  assert.equal(s.activePosOrder.value.customer_name,'Khách B');
+  assert.equal(s.activePosOrder.value.cart[0].quantity,2);
+});
+
+test('closing the last reserved cart restores stock and returns to an unsaved tab',async()=>{
+  const s=store(async(url,opts)=>opts?.method==='DELETE'?
+    json({...emptyPos(),stockUpdates:[{id:11,stock:3,version:2}]}):
+    json({...snapshot(1,1),cart_id:7,carts:[{id:7,item_count:1,revision:1}]}));
+  await s.loadPosCart();
+  s.activePosOrder.value.customer_name='Khách A';
+  await s.closePendingPosCart(7);
+  assert.equal(s.posPendingCarts.value.length,1);
+  assert.equal(s.posPendingCarts.value[0].local,true);
+  assert.equal(s.activePosOrder.value.customer_name,'');
+  assert.equal(s.activePosOrder.value.cart.length,0);
+  assert.equal(s.db.inventory[0].stock,3);
+});
 
 test('POS combines size/color/search, preserves size standards, and moves sold-out variants last', () => {
   const state = store(async () => json([]));
@@ -415,6 +509,9 @@ test('payment list has aligned header/cell counts and customer details remain in
   assert.doesNotMatch(table, /<th[^>]*>\s*STT\s*</);
   assert.doesNotMatch(table, /<th[^>]*>\s*Thanh toán\s*</);
   assert.doesNotMatch(table, /ord\.customer_phone|order-customer-name/);
-  assert.match(template, /orderDetail\.order\.customer_name/);
-  assert.match(template, /orderDetail\.order\.customer_phone/);
+  assert.match(template, /<OrderDetail\b[^>]*:order="orderDetail\.order"/);
+  const detail = fs.readFileSync(path.resolve(__dirname, '../src/views/admin/components/OrderDetail.vue'), 'utf8');
+  const detailTemplate = parse(detail).descriptor.template.content;
+  assert.match(detailTemplate, /order\.customer_name/);
+  assert.match(detailTemplate, /order\.customer_phone/);
 });

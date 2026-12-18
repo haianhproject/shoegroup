@@ -600,11 +600,6 @@ onUnmounted(() => {
             <span v-if="o.pendingRefundAmount"><strong>Chờ hoàn tiền</strong>{{ formatCurrency(o.pendingRefundAmount) }}</span>
           </div>
 
-          <!-- Transfer notices -->
-          <div v-if="isBankTransfer(o) && o.payment_status === 'Đã thanh toán' && ['PENDING', 'CONFIRMED'].includes(o.status)" class="oc-payment-note">
-            <OrderStatusIcon name="delivered" :size="18" /><span>Thanh toán thành công. Cửa hàng đang xử lý đơn.</span>
-          </div>
-
           <!-- Quick actions (always visible) -->
           <div v-if="['PENDING', 'CONFIRMED', 'CANCELLED'].includes(o.status)" class="oc-actions">
             <button v-if="['PENDING','CONFIRMED'].includes(o.status)" class="btn-sg-outline btn-cancel-outline" @click.stop="handleCancel(o)"><OrderStatusIcon name="cancelled" :size="16" />Hủy đơn</button>
@@ -817,12 +812,10 @@ onUnmounted(() => {
 .oc-thumbs img { width: 52px; height: 52px; border-radius: 6px; object-fit: cover; background: var(--sg-canvas); mix-blend-mode: multiply; }
 .oc-thumbs .more { width: 52px; height: 52px; border-radius: 6px; background: var(--sg-canvas); display: flex; align-items: center; justify-content: center; font-weight: 800; color: var(--sg-muted); }
 .oc-count { margin-left: auto; font-size: .82rem; color: var(--sg-muted); }
-.oc-cancel, .oc-payment-note { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; padding: 13px 15px; border-radius: 10px; font-size: .82rem; line-height: 1.65; }
-.oc-cancel { background: #fff7f8; border: 1px solid #ffe0e5; color: #9f3144; }
-.oc-cancel > svg, .oc-payment-note > svg { margin-top: 2px; }
+.oc-cancel { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; padding: 13px 15px; border-radius: 10px; font-size: .82rem; line-height: 1.65; background: #fff7f8; border: 1px solid #ffe0e5; color: #9f3144; }
+.oc-cancel > svg { margin-top: 2px; }
 .oc-cancel strong { font-size: .78rem; font-weight: 600; }
 .oc-cancel p { margin: 2px 0 0; color: #72535b; overflow-wrap: anywhere; }
-.oc-payment-note { background: #f0fdf4; color: #15803d; border: 1px solid #dcfce7; }
 .oc-delivered { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 16px; padding: 17px; border: 1px solid #dcefe3; border-radius: 12px; background: #f5fbf7; }
 .oc-delivered-icon { display: grid; place-items: center; width: 42px; height: 42px; flex: 0 0 auto; border-radius: 50%; background: #e2f3e8; color: #27824b; }
 .oc-delivered-copy { flex: 1 1 220px; min-width: 0; }

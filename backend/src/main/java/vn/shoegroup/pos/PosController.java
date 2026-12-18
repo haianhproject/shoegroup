@@ -28,12 +28,21 @@ public class PosController {
     @PutMapping("/api/pos/cart/items/{variantId}") public Map<String, Object> change(HttpServletRequest req, @PathVariable String variantId, @RequestBody Map<String, Object> body) {
         return handle(req, "item", Values.integer(variantId, 1, Integer.MAX_VALUE, null), body);
     }
+    @PutMapping("/api/pos/cart/drafts/{draftKey}/items/{variantId}")
+    public Map<String,Object> firstItem(HttpServletRequest req, @PathVariable java.util.UUID draftKey,
+                                        @PathVariable String variantId, @RequestBody Map<String,Object> body) {
+        var request = new LinkedHashMap<>(body);
+        request.put("cart_id", null);
+        request.put("draft_key", draftKey.toString());
+        return handle(req, "item", Values.integer(variantId, 1, Integer.MAX_VALUE, null), request);
+    }
     @DeleteMapping("/api/pos/cart") public Map<String, Object> clear(HttpServletRequest req, @RequestBody Map<String, Object> body) { return handle(req, "clear", null, body); }
     private Map<String, Object> handle(HttpServletRequest req, String action, Integer variantId, Map<String, Object> body) {
         ApiUser user = (ApiUser)req.getAttribute("apiUser");
         if (user == null || !user.staff()) throw new ApiException(403, "Chi nhan vien duoc su dung gio tai quay.");
         Map<String, Object> response = carts.handle(user.id(), action, variantId, body);
-        if (action != null) events.publish("inventory.updated", Map.of("source", "pos", "userId", user.id(), "stockUpdates", response.get("stockUpdates")));
+        if (response.get("stockUpdates") instanceof java.util.List<?> updates && !updates.isEmpty())
+            events.publish("inventory.updated", Map.of("source", "pos", "userId", user.id(), "stockUpdates", updates));
         return response;
     }
     @GetMapping({"/api/pos/payment-config", "/api/payment-config"}) public Map<String, Object> bank() {

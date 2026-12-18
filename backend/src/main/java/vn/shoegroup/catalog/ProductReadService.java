@@ -5,12 +5,13 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.jdbc.core.ColumnMapRowMapper;
+import vn.shoegroup.api.ApiException;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import vn.shoegroup.api.Values;
@@ -30,9 +31,58 @@ public class ProductReadService {
         return products(false);
     }
     public List<Map<String, Object>> products(boolean allVariants) {
-        var products = jdbc.queryForList(sql("/api/products", 0), Map.of());
-        var variants = jdbc.queryForList(allVariants ? sql("/api/products", 1).replace("WHERE ISNULL(v.IsActive, 1) = 1", "") : sql("/api/products", 1), Map.of());
-        var images = jdbc.queryForList(sql("/api/products", 2), Map.of());
+        return loadProducts(allVariants, null, List.of(), Map.of());
+    }
+
+    String pricedVariants() {
+        return sql("/api/products", 1) + " WHERE ISNULL(v.IsActive,1)=1 AND v.SalePrice>0";
+    }
+
+    public Map<String, Object> detail(int id) {
+        return storefront(List.of(id), List.of(), Map.of()).stream().findFirst()
+            .orElseThrow(() -> new ApiException(404, "Không tìm thấy sản phẩm."));
+    }
+
+    List<Map<String,Object>> storefront(List<Integer> ids, List<Integer> variantIds, Map<Long,Long> previews) {
+        return loadProducts(false, ids, variantIds, previews);
+    }
+
+    private static double effectivePrice(Map<String,Object> variant) {
+        double sale = price(variant.get("sale_price"));
+        double base = price(variant.get("price"));
+        return sale > 0 && sale < base ? sale : base;
+    }
+
+    // Keep both prices on the same SKU, including filtered pages where the cheapest color may not match.
+    private static void setPreview(Map<String,Object> product, List<Map<String,Object>> variants, Long requested) {
+        var order = Comparator.comparing((Map<String,Object> v) -> requested != null && number(v.get("id")) != requested)
+            .thenComparing(v -> number(v.get("stock")) <= 0)
+            .thenComparingDouble(ProductReadService::effectivePrice)
+            .thenComparingLong(v -> number(v.get("id")));
+        variants.stream().min(order).ifPresent(v -> {
+            product.put("preview_id", v.get("id"));
+            product.put("price", v.get("price"));
+            product.put("sale_price", v.get("sale_price"));
+        });
+    }
+
+    private List<Map<String,Object>> loadProducts(boolean allVariants, List<Integer> ids,
+                                                   List<Integer> variantIds, Map<Long,Long> previews) {
+        if (ids != null && ids.isEmpty()) return List.of();
+        var params = new HashMap<String,Object>();
+        if (ids != null) params.put("ids", ids);
+        String productFilter = ids == null ? "" : " WHERE p.ProductID IN (:ids) AND ISNULL(p.IsActive,1)=1";
+        String variantQuery = ids == null
+            ? sql("/api/products", 1) + (allVariants ? "" : " WHERE ISNULL(v.IsActive,1)=1")
+            : pricedVariants() + " AND v.ProductID IN (:ids)";
+        if (!variantIds.isEmpty()) {
+            params.put("variants", variantIds);
+            variantQuery += " AND v.ProductVariantID IN (:variants)";
+        }
+        String imageFilter = ids == null ? "" : " WHERE ProductID IN (:ids)";
+        var products = jdbc.queryForList(sql("/api/products", 0) + productFilter + " ORDER BY p.ProductID DESC", params);
+        var variants = jdbc.queryForList(variantQuery + " ORDER BY v.ProductVariantID", params);
+        var images = jdbc.queryForList(sql("/api/products", 2) + imageFilter, params);
         Map<String, Object> imageByColor = new HashMap<>();
         for (var image : images) {
             String key = number(image.get("product_id")) + "::" + (image.get("color") == null ? "" : image.get("color"));
@@ -44,7 +94,8 @@ public class ProductReadService {
         for (var product : products) {
             long id = number(product.get("id"));
             var vs = byProduct.getOrDefault(id, List.of());
-            if (!vs.isEmpty()) product.put("sale_price", vs.stream().filter(v -> price(v.get("sale_price")) > 0 && price(v.get("sale_price")) < price(v.get("price"))).mapToDouble(v -> price(v.get("sale_price"))).min().orElse(0));
+            if (ids != null) setPreview(product, vs, previews.get(id));
+            else if (!vs.isEmpty()) product.put("sale_price", vs.stream().filter(v -> price(v.get("sale_price")) > 0 && price(v.get("sale_price")) < price(v.get("price"))).mapToDouble(v -> price(v.get("sale_price"))).min().orElse(0));
             var sizes = vs.stream().map(v -> v.get("size")).filter(s -> s != null && !s.equals("")).distinct().toList();
             long stock = vs.stream().mapToLong(v -> number(v.get("stock"))).sum();
             product.put("variants", vs); product.put("sizes", sizes); product.put("total_stock", stock); product.put("stock", stock);
@@ -68,42 +119,8 @@ public class ProductReadService {
             colors.forEach((color, entry) -> { if (imageByColor.containsKey(id + "::" + color)) entry.put("image", imageByColor.get(id + "::" + color)); });
             product.put("colors", new ArrayList<>(colors.values()));
         }
+        if (ids != null) products.removeIf(row -> number(row.get("variant_count")) == 0);
         return products;
-    }
-    public Map<String, Object> paginated(Map<String, String> input) {
-        int page = Values.integer(input.get("page"), 1, 100000, 1), limit = Values.integer(input.get("limit"), 1, 100, 12);
-        String search = input.getOrDefault("q", ""); search = search.substring(0, Math.min(search.length(), 100));
-        Map<String, Object> params = new HashMap<>();
-        params.put("offset", (page - 1) * limit); params.put("limit", limit); params.put("q", search.isEmpty() ? null : "%" + search + "%");
-        params.put("cat", input.get("categoryId") == null || input.get("categoryId").isEmpty() ? null : Values.integer(input.get("categoryId"), 0, 1000000000, 0));
-        params.put("brand", input.get("brandId") == null || input.get("brandId").isEmpty() ? null : Values.integer(input.get("brandId"), 0, 1000000000, 0));
-        String where = "WHERE ISNULL(p.IsActive,1)=1 AND (:q IS NULL OR p.ProductName LIKE :q) AND (:cat IS NULL OR p.CategoryID=:cat) AND (:brand IS NULL OR p.BrandID=:brand)";
-        String order = switch (input.getOrDefault("sort", "newest")) {
-            case "price_asc" -> "COALESCE(NULLIF(pricing.MinSalePrice,0),pricing.MinPrice,p.BasePrice) ASC";
-            case "price_desc" -> "COALESCE(NULLIF(pricing.MinSalePrice,0),pricing.MinPrice,p.BasePrice) DESC";
-            case "name" -> "p.ProductName ASC"; case "popular" -> "ISNULL(p.ViewCount,0) DESC";
-            default -> "p.CreatedAt DESC,p.ProductID DESC";
-        };
-        String query = sql("/api/v2/products", 0).replace("${where}", where).replace("${orderBy}", order);
-        List<List<Map<String, Object>>> sets = jdbc.execute(query, params, statement -> {
-            List<List<Map<String, Object>>> result = new ArrayList<>(); var rowMapper = new ColumnMapRowMapper();
-            boolean rows = statement.execute();
-            while (rows || statement.getUpdateCount() != -1) {
-                if (rows) {
-                    List<Map<String, Object>> current = new ArrayList<>();
-                    try (var rs = statement.getResultSet()) { for (int row = 0; rs.next(); row++) current.add(rowMapper.mapRow(rs, row)); }
-                    result.add(current);
-                }
-                rows = statement.getMoreResults();
-            }
-            return result;
-        });
-        long total = number(sets.get(0).get(0).get("total"));
-        return Map.of("data", sets.get(1), "pagination", Map.of("page", page, "limit", limit, "total", total, "totalPages", (total + limit - 1) / limit));
-    }
-    public Map<String, Object> featured(String rawLimit) {
-        int limit = Values.integer(rawLimit, 1, 40, 8);
-        return Map.of("data", jdbc.queryForList(sql("/api/v2/products/featured", 0), Map.of("limit", limit)));
     }
     public List<Map<String, Object>> inventory() { return jdbc.queryForList(sql("/api/inventory", 0), Map.of()); }
     public Map<String, Object> alerts(String rawThreshold) {

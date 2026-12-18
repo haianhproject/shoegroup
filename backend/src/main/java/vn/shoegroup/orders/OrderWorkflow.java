@@ -78,17 +78,28 @@ public class OrderWorkflow {
       throw new ApiException(403, "Khach hang chi co the huy don qua API nay.");
     if (cancel && !cancelled && !EDITABLE.contains(current) && !lostCancellation)
       throw new ApiException(409, "Don hang khong con o trang thai co the huy.");
-    if (user.staff()
-        && Set.of("da xac nhan", "dang van chuyen").contains(n)
-        && bank(order.get("PaymentMethod"))
-        && !paid(order.get("PaymentStatus")))
-      throw new ApiException(409, "PAYMENT_REQUIRED", "Don chuyen khoan chua duoc thanh toan.");
     if (current.equals(n) || cancel && cancelled) return Map.of("success", true, "unchanged", true);
+    // Đơn web cũ có thể còn chờ chuyển khoản. Ghi nhận cùng giao dịch xử lý đơn,
+    // không đổi các đơn đã thu tiền, đã hủy, đang hoàn tiền hay giao dịch tại quầy.
+    boolean transfer = bank(order.get("PaymentMethod"));
+    boolean online = Set.of("", "online", "web", "website").contains(normalize(order.get("HandledBy")));
+    boolean advancing = Set.of("da xac nhan", "dang van chuyen", "da giao hang thanh cong").contains(n);
+    if (!online && transfer && !paid(order.get("PaymentStatus"))
+        && Set.of("da xac nhan", "dang van chuyen").contains(n))
+      throw new ApiException(409, "PAYMENT_REQUIRED", "Đơn tại quầy chưa được thanh toán.");
+    boolean settleTransfer = online && transfer && advancing
+        && Set.of("", "chua thanh toan", "cho thanh toan").contains(normalize(order.get("PaymentStatus")));
     boolean deducted = false;
     if (confirm || reship) deducted = sql.stock(id, false);
     // Hàng giao thất bại chỉ về tồn bán được sau khi kiểm nhận qua luồng hoàn kho.
     if (cancel && !lostCancellation) sql.stock(id, true);
     if (cancel) sql.restorePromotion(id);
+    if (settleTransfer) {
+      String paymentOperation = "put /api/orders/:id/payment";
+      sql.update(paymentOperation, 1, params("id", id, "ps", "Đã thanh toán"));
+      sql.update(paymentOperation, 3,
+          params("oid", id, "amt", order.get("TotalAmount"), "provider", "CUSTOMER_CONFIRMED"));
+    }
     sql.update(
         operation,
         1,
@@ -144,7 +155,10 @@ public class OrderWorkflow {
                   ? " Nếu đã chuyển khoản, vui lòng liên hệ shop để được hoàn tiền."
                   : " Nếu đã thanh toán, shop sẽ xử lý hoàn tiền theo quy định."));
     effects.afterCommit(id, "status_changed", null);
-    return Map.of("success", true, "stock_deducted", deducted);
+    var result = params("success", true, "stock_deducted", deducted);
+    if (settleTransfer || (n.equals("da giao hang thanh cong") && cod(order.get("PaymentMethod"))))
+      result.put("payment_status", "Đã thanh toán");
+    return result;
   }
 
   @Transactional(isolation = Isolation.SERIALIZABLE)

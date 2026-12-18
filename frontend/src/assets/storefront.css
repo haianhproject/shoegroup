@@ -376,12 +376,8 @@
     max-height: calc(100dvh - var(--sg-header-height));
   }
 }
-.cart-drawer .drawer-title,
 .cart-drawer .figma-display {
   font-family: var(--sg-body);
-}
-.cart-drawer .drawer-title {
-  font-size: 28px;
 }
 .cart-drawer .btn-sg-warm,
 .cart-drawer .btn-checkout {
@@ -458,3 +454,12 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Giữ tâm ảnh trên đôi giày khi ảnh dọc được hiển thị trong khung vuông. */
+.storefront .shoe-image-link img { object-position:var(--shoe-focus,50% 50%) }
+img[src*="/catalog-images/sp0014-vans"] { --shoe-focus:50% 2% }
+img[src*="/catalog-images/sp0017-nike"] { --shoe-focus:50% 0% }
+img[src*="/catalog-images/sp0015-nike"] { --shoe-focus:50% 63% }
+img[src*="/catalog-images/sp0007-new-balance"] { --shoe-focus:50% 90% }
+img[src*="/catalog-images/sp0004-sneaker"] { --shoe-focus:88% 50% }
+img[src*="/catalog-images/sp0001-basketball-colorblock-xanh-duong"] { --shoe-focus:0% 50% }
