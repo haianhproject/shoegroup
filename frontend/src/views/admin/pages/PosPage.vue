@@ -313,7 +313,7 @@ onUnmounted(() => {
                   <input
                     id="pos-customer-search" ref="customerSearchInput" v-model="posCustomerSearch"
                     type="search" class="sg-input pos-input-sm pos-input-with-icon"
-                    aria-label="Tìm khách hàng" placeholder="Nhập tên hoặc SĐT khách để tìm..."
+                    aria-label="Tìm khách hàng" placeholder="Tìm tên hoặc SĐT..."
                     :disabled="posControlsLocked"
                     @focus="customerDropdownOpen = true" @input="customerDropdownOpen = true"
                     @keydown.esc.stop="cancelCustomerSearch"
@@ -345,13 +345,12 @@ onUnmounted(() => {
         <div class="pos-cart-section">
           <div class="pos-cart-head">
             <span class="pos-section-label">Sản phẩm trong đơn</span>
-            <span class="pos-cart-badge" :class="{ 'is-has': totalCartUnits > 0 }">{{ totalCartUnits }} sp</span>
+            <span v-if="totalCartUnits > 0" class="pos-cart-badge is-has">{{ totalCartUnits }} sp</span>
           </div>
 
           <div v-if="activePosOrder.cart.length === 0" class="pos-cart-empty">
-            <ShoppingBag :size="20" aria-hidden="true" />
+            <ShoppingBag :size="18" aria-hidden="true" />
             <span>Chưa có sản phẩm trong đơn</span>
-            <small>Chọn mẫu ở danh sách bên trái để thêm</small>
           </div>
 
           <div v-else class="pos-cart-lines">
@@ -403,12 +402,14 @@ onUnmounted(() => {
           </div>
 
           <div v-if="activePosOrder.payment_method === 'Tiền mặt'" class="pos-cash-box">
-            <div class="pos-cash-head">
-              <label for="pos-cash-given">Tiền khách đưa <span class="form-required" aria-hidden="true">*</span></label>
-              <button v-if="activePosOrder.cash_given_auto === false" type="button" class="pos-cash-exact-btn" :disabled="posControlsLocked" @click="usePosExactCash()">Dùng số tiền mặc định</button>
-            </div>
             <div class="pos-cash-grid">
-              <input id="pos-cash-given" v-model.number="activePosOrder.cash_given" type="number" min="0" max="1000000000000" step="1" required inputmode="numeric" class="sg-input pos-input-sm pos-cash-input" :disabled="posControlsLocked">
+              <label for="pos-cash-given" class="pos-cash-label">Khách đưa <span class="form-required" aria-hidden="true">*</span></label>
+              <div class="pos-cash-input-wrap">
+                <input id="pos-cash-given" v-model.number="activePosOrder.cash_given" type="number" min="0" max="1000000000000" step="1" required inputmode="numeric" class="sg-input pos-input-sm pos-cash-input" :class="{ 'has-reset': activePosOrder.cash_given_auto === false }" :disabled="posControlsLocked">
+                <button v-if="activePosOrder.cash_given_auto === false" type="button" class="pos-cash-exact-btn" :disabled="posControlsLocked" title="Dùng số tiền mặc định" aria-label="Dùng số tiền mặc định" @click="usePosExactCash()">
+                  <RotateCcw :size="12" aria-hidden="true" />
+                </button>
+              </div>
               <div class="pos-change-pill" :class="posChange >= 0 ? 'is-ok' : 'is-short'" role="status">
                 <small>{{ posChange >= 0 ? 'Trả lại' : 'Còn thiếu' }}</small>
                 <strong>{{ formatPrice(Math.abs(posChange)) }}</strong>
@@ -549,7 +550,7 @@ onUnmounted(() => {
   gap: 6px;
   padding: 5px 6px 5px 11px;
   font-size: 12.5px;
-  font-weight: 650;
+  font-weight: 600;
   white-space: nowrap;
 }
 .pos-pending-label:only-child { padding-inline: 12px; }
@@ -600,12 +601,25 @@ onUnmounted(() => {
   gap: 14px;
   align-items: stretch;
 }
-@media (min-width: 1024px) {
+@media (min-width: 1024px) and (min-height: 600px) {
   .pos-layout {
     grid-template-columns: minmax(0, 1fr) minmax(350px, 405px);
-    height: calc(100dvh - var(--admin-topbar-height) - (var(--admin-gutter) * 2) - 78px);
-    min-height: 460px;
+    height: calc(100dvh - var(--admin-topbar-height) - (var(--admin-gutter) * 2) - 80px);
+    min-height: 360px;
   }
+  .pos-ticket-panel .pos-cart-section {
+    flex: 1 1 0;
+    min-height: 64px;
+    overflow: hidden;
+  }
+}
+@media (min-width: 1024px) and (max-height: 599px) {
+  .pos-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(350px, 405px);
+    align-items: start;
+  }
+  .pos-products-scroll { max-height: 62vh; }
+  .pos-cart-lines { max-height: 200px; }
 }
 
 /* Cột trái: Danh mục sản phẩm */
@@ -721,7 +735,7 @@ onUnmounted(() => {
   margin: 0 0 4px;
   color: var(--admin-ink);
   font-size: 12.5px;
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.32;
 }
 .pos-product-attributes { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 3px; }
@@ -839,8 +853,6 @@ onUnmounted(() => {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  overflow-x: clip;
-  overflow-y: visible;
 }
 .pos-ticket-head {
   display: flex;
@@ -848,7 +860,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 7px 12px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--admin-line);
   border-radius: var(--admin-radius-panel) var(--admin-radius-panel) 0 0;
   background: var(--admin-panel);
@@ -863,13 +875,13 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.pos-ticket-head .pos-current-actions .btn { width: 30px; min-height: 30px; height: 30px; padding: 0; }
+.pos-ticket-head .pos-current-actions .btn { width: 28px; min-height: 28px; height: 28px; padding: 0; }
 
 /* Khối khách hàng gọn */
 .pos-customer-box {
   position: relative;
   flex: 0 0 auto;
-  padding: 7px 12px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--admin-line);
   background: #fafafb;
 }
@@ -878,14 +890,12 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 5px;
+  margin-bottom: 4px;
 }
 .pos-section-label {
   color: var(--admin-muted);
-  font-size: 11px;
-  font-weight: 650;
-  letter-spacing: .04em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 600;
 }
 .pos-segmented {
   display: inline-flex;
@@ -930,9 +940,9 @@ onUnmounted(() => {
   font-weight: 600;
 }
 .pos-page .pos-input-sm.sg-input {
-  min-height: 32px;
-  height: 32px;
-  padding: 5px 9px;
+  min-height: 30px;
+  height: 30px;
+  padding: 4px 9px;
   font-size: 12.5px;
 }
 .pos-account-customer { position: relative; }
@@ -940,7 +950,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 9px;
+  padding: 5px 9px;
   border: 1px solid var(--admin-accent-line);
   border-radius: 8px;
   background: var(--admin-accent-soft);
@@ -955,7 +965,7 @@ onUnmounted(() => {
   min-width: 0;
   font-size: 12.5px;
 }
-.pos-selected-meta strong { color: var(--admin-ink); font-weight: 650; }
+.pos-selected-meta strong { color: var(--admin-ink); font-weight: 600; }
 .pos-selected-meta span { color: var(--admin-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .pos-link-btn {
   flex: 0 0 auto;
@@ -965,7 +975,7 @@ onUnmounted(() => {
   background: transparent;
   color: var(--admin-accent-dark);
   font-size: 11.5px;
-  font-weight: 650;
+  font-weight: 600;
   cursor: pointer;
 }
 .pos-link-btn:hover:not(:disabled) { background: rgb(83 87 138 / 12%); }
@@ -1031,10 +1041,9 @@ onUnmounted(() => {
 /* Danh sách sản phẩm trong đơn */
 .pos-cart-section {
   display: flex;
-  flex: 1 1 120px;
+  flex: 0 0 auto;
   flex-direction: column;
-  min-height: 110px;
-  overflow: hidden;
+  min-height: 0;
   background: var(--admin-panel);
 }
 .pos-cart-head {
@@ -1042,7 +1051,7 @@ onUnmounted(() => {
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 12px 3px;
+  padding: 5px 12px 3px;
 }
 .pos-cart-badge {
   padding: 1px 7px;
@@ -1050,7 +1059,7 @@ onUnmounted(() => {
   background: var(--admin-canvas);
   color: var(--admin-muted);
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .pos-cart-badge.is-has { background: var(--admin-accent-soft); color: var(--admin-accent-dark); }
@@ -1060,13 +1069,12 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  padding: 14px;
+  gap: 4px;
+  padding: 10px;
   color: var(--admin-muted);
   text-align: center;
   font-size: 12.5px;
 }
-.pos-cart-empty small { font-size: 11px; opacity: .85; }
 .pos-cart-lines {
   flex: 1 1 auto;
   min-height: 0;
@@ -1100,7 +1108,7 @@ onUnmounted(() => {
   margin: 0;
   color: var(--admin-ink);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
@@ -1145,15 +1153,15 @@ onUnmounted(() => {
 /* Chân trang thanh toán ghim đáy */
 .pos-checkout-footer {
   flex: 0 0 auto;
-  padding: 8px 12px 10px;
+  padding: 7px 12px 9px;
   border-top: 1px solid var(--admin-line);
   border-radius: 0 0 var(--admin-radius-panel) var(--admin-radius-panel);
   background: #fafafb;
 }
 .pos-totals-box {
   display: grid;
-  gap: 3px;
-  margin-bottom: 7px;
+  gap: 2px;
+  margin-bottom: 6px;
 }
 .pos-totals-subrow {
   display: flex;
@@ -1172,64 +1180,77 @@ onUnmounted(() => {
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 4px;
+  padding-top: 3px;
   border-top: 1px dashed var(--admin-line);
 }
 .pos-grand-row span { color: var(--admin-ink); font-size: 13px; font-weight: 700; }
 .pos-grand-row strong {
   color: var(--admin-accent-dark);
-  font-size: 17px;
+  font-size: 16.5px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
-.pos-payment-row { margin-bottom: 7px; }
+.pos-payment-row { margin-bottom: 6px; }
 .pos-payment-segmented { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
-.pos-payment-segmented button { min-height: 31px; font-size: 12px; }
-.pos-cash-box { margin-bottom: 8px; }
-.pos-cash-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 3px;
-}
-.pos-cash-head label { margin: 0; color: var(--admin-muted); font-size: 11px; font-weight: 600; }
-.pos-cash-exact-btn {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--admin-accent-dark);
-  font-size: 11px;
-  font-weight: 650;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
+.pos-payment-segmented button { min-height: 30px; font-size: 12px; }
+.pos-cash-box { margin-bottom: 6px; }
 .pos-cash-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: stretch;
-  gap: 7px;
+  gap: 6px;
 }
+.pos-cash-label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pos-cash-input-wrap {
+  position: relative;
+  min-width: 0;
+}
+.pos-cash-exact-btn {
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  transform: translateY(-50%);
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: var(--admin-accent-soft);
+  color: var(--admin-accent-dark);
+  cursor: pointer;
+}
+.pos-cash-exact-btn:hover:not(:disabled) { background: var(--admin-accent-line); }
 .pos-page .pos-cash-input.sg-input {
   text-align: right;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+.pos-page .pos-cash-input.sg-input.has-reset { padding-left: 30px; }
 .pos-change-pill {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  min-width: 112px;
-  padding: 2px 9px;
+  min-width: 100px;
+  padding: 2px 8px;
   border: 1px solid var(--admin-line);
   border-radius: 8px;
   text-align: right;
-  line-height: 1.2;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
 }
 .pos-change-pill small { font-size: 10px; font-weight: 600; }
-.pos-change-pill strong { font-size: 12px; font-weight: 750; }
+.pos-change-pill strong { font-size: 11.5px; font-weight: 700; }
 .pos-change-pill.is-ok {
   border-color: var(--admin-success-line);
   background: var(--admin-success-soft);
@@ -1240,10 +1261,10 @@ onUnmounted(() => {
   background: var(--admin-danger-soft);
   color: var(--admin-danger);
 }
-.pos-busy-hint { margin: 0 0 6px; color: var(--admin-muted); font-size: 11px; }
+.pos-busy-hint { margin: 0 0 5px; color: var(--admin-muted); font-size: 11px; }
 .pos-page .btn.pos-submit-btn {
-  min-height: 38px;
-  height: 38px;
+  min-height: 36px;
+  height: 36px;
   font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -1257,6 +1278,15 @@ onUnmounted(() => {
   border-top: 1px solid var(--admin-line);
 }
 
+@media (min-width: 1024px) and (min-height: 600px) and (max-height: 680px) {
+  .pos-ticket-head { padding: 5px 12px; }
+  .pos-customer-box { padding: 5px 12px; }
+  .pos-checkout-footer { padding: 5px 12px 7px; }
+  .pos-totals-box,
+  .pos-payment-row,
+  .pos-cash-box { margin-bottom: 4px; }
+  .pos-page .btn.pos-submit-btn { min-height: 33px; height: 33px; }
+}
 @media (max-width: 639px) {
   .pos-catalog-toolbar .pos-search-box { flex: 1 1 100%; }
   .pos-catalog-toolbar .pos-filter-select.sg-input { max-width: none; flex: 1 1 120px; }

@@ -90,7 +90,7 @@ async function moveHighlight(direction) {
         role="combobox" aria-autocomplete="list" aria-controls="pos-coupon-options"
         :aria-expanded="expanded" :aria-activedescendant="activeOption ? optionId(highlighted) : undefined"
         :aria-invalid="!!error" :aria-describedby="error ? 'pos-coupon-error' : undefined"
-        placeholder="Nhập mã rồi Enter hoặc chọn" autocomplete="off" autocapitalize="characters"
+        placeholder="Chọn hoặc nhập mã" autocomplete="off" autocapitalize="characters"
         enterkeyhint="done" spellcheck="false" maxlength="50"
         :disabled="disabled"
         @input="onInput" @click="expanded = true" @keydown.enter="confirm"
@@ -120,13 +120,13 @@ async function moveHighlight(direction) {
 
 <style scoped>
 .pos-coupon { margin-bottom: 12px; }
-.pos-coupon.is-compact { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 10px; margin-bottom: 8px; }
+.pos-coupon.is-compact { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 10px; margin-bottom: 6px; }
 .pos-coupon label { display: block; margin-bottom: 6px; color: var(--admin-muted); font-size: 11px; text-transform: uppercase; }
-.pos-coupon.is-compact label { margin-bottom: 0; font-size: 11.5px; font-weight: 600; letter-spacing: .02em; white-space: nowrap; }
+.pos-coupon.is-compact label { margin-bottom: 0; color: var(--admin-muted); font-size: 12px; font-weight: 600; text-transform: none; letter-spacing: 0; white-space: nowrap; }
 .pos-coupon.is-compact p { grid-column: 1 / -1; margin-top: 2px; }
 .pos-coupon-control { position: relative; min-width: 0; }
 .pos-coupon-control input.sg-input { padding-right: 40px; }
-.pos-coupon.is-compact .pos-coupon-control input.sg-input { min-height: 34px; height: 34px; padding: 6px 36px 6px 10px; font-size: 12.5px; }
+.pos-coupon.is-compact .pos-coupon-control input.sg-input { min-height: 32px; height: 32px; padding: 5px 34px 5px 10px; font-size: 12.5px; }
 .pos-coupon-toggle {
   position: absolute;
   top: 1px;
@@ -168,7 +168,7 @@ async function moveHighlight(direction) {
   cursor: pointer;
 }
 .pos-coupon-list li:is(:hover, .is-highlighted) { background: var(--admin-canvas); }
-.pos-coupon-list li[aria-selected="true"] { color: var(--admin-accent-dark); background: var(--admin-accent-soft); font-weight: 650; }
+.pos-coupon-list li[aria-selected="true"] { color: var(--admin-accent-dark); background: var(--admin-accent-soft); font-weight: 600; }
 .pos-coupon-list small { color: var(--admin-muted); font-size: 11px; }
 .pos-coupon p { margin: 5px 0 0; color: var(--admin-danger); font-size: 12px; }
 </style>
