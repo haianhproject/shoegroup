@@ -24,7 +24,7 @@ const rows = computed(() => {
 <template>
   <div class="fade-in materials-page admin-catalog-page">
     <header class="page-header admin-page-head">
-      <h1>Quản lý chất liệu</h1>
+      <h1>Chất liệu</h1>
       <button type="button" class="btn btn-dark" @click="openForm('materials')">
         <i class="icon icon-plus-lg" aria-hidden="true"></i> Thêm chất liệu
       </button>
@@ -65,7 +65,7 @@ const rows = computed(() => {
               </td>
 
               <!-- Số lượng sản phẩm -->
-              <td>
+              <td class="catalog-identity" data-count>
                 <span class="product-count">
                   {{ getMaterialProductCount(m.id) }}
                 </span>

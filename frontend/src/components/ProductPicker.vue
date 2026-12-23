@@ -2,7 +2,8 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Maximize2, Minimize2, Minus, Plus, ShoppingBag } from '@lucide/vue'
+import { Minus, Plus, ShoppingBag, X } from '@lucide/vue'
+import { vDialogFocus } from '../directives/dialogFocus'
 import { api } from '../services/apiClient'
 import { normalizeProduct, useProductVariants, effectivePrice } from '../composables/useProductVariants'
 import { addToCart, cartState, formatCurrency, showDrawer } from '../stores/cartStore'
@@ -17,7 +18,8 @@ const lifetime = new AbortController()
 onBeforeUnmount(() => lifetime.abort())
 const error = ref('')
 const failedImage = ref(false)
-const fullPhoto = ref(false)
+const viewingPhoto = ref(false)
+function closePhoto() { viewingPhoto.value = false }
 const { selectedColor, selectedSize, selectedVariant, colors, availableSizes, quantity,
   selectColor, selectSize, sizeStock, currentPrice, buildCartPayload } = useProductVariants(product)
 const photo = computed(() => selectedColor.value?.image || product.value.image_url)
@@ -35,7 +37,7 @@ function colorAvailable(color) {
   return product.value.variants.some(v => v.color === color?.name && v.stock > 0)
 }
 watch(() => props.product, row => { product.value = row })
-watch(photo, () => { failedImage.value = false; fullPhoto.value = false })
+watch(photo, () => { failedImage.value = false; closePhoto() })
 watch([selectedColor, selectedSize, quantity], () => { error.value = '' }, { flush: 'sync' })
 
 async function submit(buyNow) {
@@ -79,14 +81,11 @@ async function submit(buyNow) {
 
 <template>
   <div class="picker" :class="{ quick }">
-    <div class="picture" :class="{ uncropped: fullPhoto }">
-      <img v-if="photo && !failedImage" :src="photo" :alt="product.product_name + ' · ' + selectedColor?.name" @error="failedImage = true">
-      <span v-else>Đang cập nhật ảnh</span>
-      <button v-if="photo && !failedImage" type="button" class="fit-photo"
-        :aria-label="fullPhoto ? 'Lấp đầy khung ảnh' : 'Xem trọn ảnh'" @click="fullPhoto = !fullPhoto">
-        <Minimize2 v-if="fullPhoto" :size="18" /><Maximize2 v-else :size="18" />
-      </button>
-    </div>
+    <button v-if="photo && !failedImage" type="button" class="picture"
+      :aria-label="'Xem ảnh lớn ' + product.product_name" aria-haspopup="dialog" @click="viewingPhoto = true">
+      <img :src="photo" :alt="product.product_name + ' · ' + selectedColor?.name" @error="failedImage = true">
+    </button>
+    <div v-else class="picture">Đang cập nhật ảnh</div>
     <section class="choices">
       <div class="meta">{{ [product.brand_name, product.sport || product.category_name].filter(Boolean).join(' · ') }}</div>
       <component :is="quick ? 'h2' : 'h1'" class="title">{{ product.product_name }}</component>
@@ -137,15 +136,38 @@ async function submit(buyNow) {
       </div>
     </section>
   </div>
+  <Teleport to="body">
+    <div v-if="viewingPhoto" v-dialog-focus="closePhoto" class="photo-viewer"
+      role="dialog" aria-modal="true" :aria-label="product.product_name" @click="closePhoto">
+      <button class="close-photo" type="button" aria-label="Đóng ảnh"><X :size="24" /></button>
+      <img :src="photo" :alt="product.product_name + ' · ' + selectedColor?.name">
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
 .picker { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:clamp(24px,4vw,64px); align-items:start; color:var(--sg-ink); font-family:var(--sg-body); }
 .picture { position:relative; display:grid; place-items:center; aspect-ratio:1; overflow:hidden; border-radius:var(--sg-r-lg); background:#f5f5f5; width:100%; }
-.picture img { width:100%; height:100%; min-height:0; min-width:0; object-fit:cover; object-position:var(--shoe-focus,50% 50%); }
-.picture.uncropped img { object-fit:contain; object-position:center }
-.picture .fit-photo { position:absolute; right:10px; bottom:10px; width:44px; border:none; border-radius:50%; background:#fffffff0; color:var(--sg-ink); box-shadow:var(--sg-shadow-sm) }
-.picture .fit-photo:hover { color:var(--sg-primary); background:white }
+.picture img { width:auto; height:auto; max-width:100%; max-height:100%; object-fit:contain; border-radius:inherit; }
+.picker:not(.quick) .picture {
+  aspect-ratio:auto; width:fit-content; max-width:100%; justify-self:center;
+}
+.picker:not(.quick) .picture img { max-height:min(74dvh, 640px); }
+.picker .picture:not(button) { min-height:200px; width:100%; color:var(--sg-muted); }
+.picker button.picture { border:0; padding:0; border-radius:var(--sg-r-lg); cursor:zoom-in }
+.photo-viewer {
+  position:fixed; inset:0; z-index:2000; display:grid; place-items:center;
+  background:rgb(9 19 31 / 92%); cursor:zoom-out; overscroll-behavior:contain;
+}
+.photo-viewer img {
+  width:auto; height:auto; max-width:96vw; max-height:94dvh;
+  object-fit:contain; border-radius:6px;
+}
+.photo-viewer .close-photo {
+  position:absolute; top:max(12px,env(safe-area-inset-top)); right:14px;
+  width:44px; border:0; border-radius:50%; color:#fff; background:rgb(9 19 31 / 70%);
+}
+.photo-viewer .close-photo:focus-visible { outline:2px solid #fff; outline-offset:2px }
 .choices { min-width:0; }
 .meta { font-size:12px; font-weight:650; text-transform:uppercase; letter-spacing:.08em; color:var(--sg-muted); }
 .title { margin:7px 0 12px; text-wrap:balance; overflow-wrap:anywhere; }
@@ -181,18 +203,20 @@ button[aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--sg-primary); border
 .quick { grid-template-columns:42% minmax(0,1fr); gap:22px; padding:24px; align-items:center }
 .quick .title { font:700 23px/1.24 var(--sg-body); margin-top:6px }
 .quick .meta { padding-right:36px }
-.quick .picture { aspect-ratio:1 }
+.quick button.picture { background:transparent; }
+.quick .picture { grid-template: minmax(0,1fr) / minmax(0,1fr); }
 .quick .price { font-size:21px }
 .quick fieldset { margin-top:13px }
 @media (min-width:801px) {
+  .picker:not(.quick) { max-width:1120px; margin-inline:auto; }
   .picker:not(.quick) .picture { position:sticky; top:calc(var(--sg-header-height) + 20px) }
 }
 @media (max-width:800px) {
   .picker { grid-template-columns:minmax(0,1fr); gap:18px }
-  .picture { max-height:400px; width:min(100%,400px); justify-self:center }
+  .picture { justify-self:center }
+  .picker:not(.quick) .picture img { max-height:min(48dvh, 400px); max-width:min(100%, 84vw) }
   .picker.quick { padding:0; gap:0 }
   .quick .picture { width:min(100%,28dvh); margin-top:16px; }
-  .quick .picture .fit-photo { bottom:6px; right:6px }
   .quick .meta { padding-right:0 }
   .quick .choices { padding:14px 16px 0 }
   .quick .title { font-size:20px; margin:4px 0 }

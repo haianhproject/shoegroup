@@ -7,6 +7,7 @@ import { customerSearch, filteredCustomers, formatPrice, formatDate, viewCustome
 
 <template>
   <div class="fade-in admin-catalog-page">
+    <header class="admin-page-head"><h1>Khách hàng</h1></header>
     <section class="admin-list" aria-label="Danh sách khách hàng">
       <div class="admin-list-toolbar">
         <AdminSearch v-model="customerSearch" label="Tìm khách hàng" placeholder="Tìm theo mã, tên, email hoặc điện thoại" />
@@ -26,7 +27,7 @@ import { customerSearch, filteredCustomers, formatPrice, formatDate, viewCustome
               <td><span v-if="cus.code" class="admin-record-code">{{ cus.code }}</span><span v-else class="text-gray-600">Khách lẻ</span></td>
               <td><div class="customer-name"><span class="admin-list-avatar" aria-hidden="true">{{ (cus.name || '?').charAt(0).toUpperCase() }}</span><strong>{{ cus.name || 'Khách lẻ' }}</strong></div></td>
               <td>{{ cus.phone || '—' }}</td><td>{{ cus.email || '—' }}</td>
-              <td class="text-end customer-spent">{{ formatPrice(cus.spent) }}</td>
+              <td class="text-end customer-spent" data-label="Tổng chi tiêu">{{ formatPrice(cus.spent) }}</td>
               <td><button type="button" @click="viewCustomerDetails(cus)" class="btn btn-sm btn-light border" :aria-label="'Xem chi tiết ' + (cus.name || 'khách lẻ')"><i class="icon icon-eye" aria-hidden="true"></i> Chi tiết</button></td>
             </tr>
             <tr v-if="!filteredCustomers.length"><td colspan="6" class="text-center text-gray-600 py-5">Không tìm thấy khách hàng.</td></tr>

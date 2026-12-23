@@ -9,8 +9,8 @@ function fallback(event) { event.target.onerror=null; event.target.src=genericBr
 <template>
   <div class="brands-page fade-in admin-catalog-page">
     <header class="brands-toolbar admin-page-head">
-      <h1>Quản lý thương hiệu</h1>
-      <button type="button" class="btn btn-dark" @click="openForm('brands')"><i class="icon icon-plus-lg"></i> Thêm thương hiệu</button>
+      <h1>Thương hiệu</h1>
+      <button type="button" class="btn btn-dark" @click="openForm('brands')"><i class="icon icon-plus-lg" aria-hidden="true"></i> Thêm thương hiệu</button>
     </header>
     <section class="admin-list" aria-label="Danh sách thương hiệu">
     <div class="admin-list-toolbar">
@@ -33,7 +33,7 @@ function fallback(event) { event.target.onerror=null; event.target.src=genericBr
             <td><span class="admin-record-code">{{ b.code }}</span></td>
             <td><img :src="resolveBrandLogo(b)" :alt="b.name" class="brand-logo" @error="fallback"></td>
             <td class="brand-name">{{ b.name }}</td>
-            <td>{{ getBrandProductCount(b.id) }}</td>
+            <td data-count>{{ getBrandProductCount(b.id) }}</td>
             <td><ActivityStatus :active="b.active" /></td>
             <td><div class="admin-row-actions">
               <button type="button" class="btn btn-sm btn-light border" @click="openForm('brands',b)" title="Sửa thương hiệu" :aria-label="'Sửa thương hiệu '+b.name"><i class="icon icon-pencil"></i></button>

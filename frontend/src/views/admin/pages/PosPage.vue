@@ -8,38 +8,56 @@ import {
 } from 'lucide-vue-next'
 import ReceiptPaper from '../../../components/ReceiptPaper.vue'
 import { vDialogFocus } from '../../../directives/dialogFocus'
+import PosCatalog from '../components/PosCatalog.vue'
+import PosQuantity from '../components/PosQuantity.vue'
 import PosCouponSelect from '../components/PosCouponSelect.vue'
 import {
   activePosOrder, resetPosOrder,
-  posSearch, posVariants, addToCart, removeCartItem,
-  posSizeFilter, posColorFilter, posSizeOptions, posColorOptions,
+  removeCartItem,
   posSubtotal, posDiscountAmount, posGrandTotal, posChange, getDisplayName,
   posCustomerSearch, posCustomerResults, selectedPosCustomer, setPosCustomerType, pickPosCustomer,
   posCustomerSaving, savePosCustomerPhone,
   checkoutPos, confirmPosCheckout, posConfirmModal, formatPrice, formatDate, validateCartItemQty, posSubmitting,
   posInvoiceModal, posInvoiceCompletedAt, closePosInvoice, openLastPosInvoice, printPosInvoice,
-  posCartBusy, posCartReady, loadPosCart, posCartItemMax, fetchAllData,
+  posCartBusy, posCartReady, loadPosCart, posCartItemMax, fetchCatalog, catalogError, catalogReady,
   posPendingCarts, posCartId, switchPosCart, addPendingPosCart, closePendingPosCart, usePosExactCash,
 } from '../adminStore'
 
-const qtyInputs = ref({})
+const mobilePane = ref('catalog')
+const tabs = ref(null)
 const posInitialized = ref(false)
 const closingCart = ref(null)
-const onlyInStock = ref(false)
 const customerDropdownOpen = ref(false)
 const editingAccountCustomer = ref(false)
 const customerBox = ref(null)
 const customerSearchInput = ref(null)
+const editingCash = ref(false)
+const cashDisplay = computed(() => {
+  const cash = activePosOrder.value.cash_given
+  return editingCash.value || cash === '' ? cash : Number(cash).toLocaleString('vi-VN')
+})
+function startCashInput(event) {
+  editingCash.value = true
+  nextTick(() => event.target.select())
+}
+function updateCash(event) {
+  const input = event.target
+  const digits = input.value.replace(/^(\d{1,3})(\.\d{3})+$/, amount => amount.replaceAll('.', ''))
+  if (!/^\d{0,13}$/.test(digits)) {
+    input.value = activePosOrder.value.cash_given
+    return
+  }
+  activePosOrder.value.cash_given = digits === '' ? '' : Number(digits)
+  input.value = activePosOrder.value.cash_given
+}
 
-const posControlsLocked = computed(() => !posInitialized.value || posCartBusy.value || posSubmitting.value || posCustomerSaving.value || posConfirmModal.open || !!closingCart.value || !posCartReady.value)
+const posControlsLocked = computed(() => !posInitialized.value || !catalogReady.value || !!catalogError.value || posCartBusy.value || posSubmitting.value || posCustomerSaving.value || posConfirmModal.open || !!closingCart.value || !posCartReady.value)
 const needsCustomerPhone = computed(() => selectedPosCustomer.value && !String(selectedPosCustomer.value.phone || '').trim())
 const tabLabel = cart => cart.local ? `Phiếu ${cart.code}` : cart.code
 const activeInvoiceCode = computed(() => {
   const cart = posPendingCarts.value.find(cart => cart.id === posCartId.value)
   return cart ? tabLabel(cart) : ''
 })
-const visibleVariants = computed(() => (onlyInStock.value ? posVariants.value.filter(v => v.stock > 0) : posVariants.value))
-const hasProductFilters = computed(() => Boolean(posSizeFilter.value || posColorFilter.value || posSearch.value.trim() || onlyInStock.value))
 const totalCartUnits = computed(() => activePosOrder.value.cart.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0))
 const receiptItems = computed(() => posInvoiceModal.items.map(item => ({
   key: item.product_variant_id,
@@ -52,12 +70,6 @@ const receiptItems = computed(() => posInvoiceModal.items.map(item => ({
 function tabItemCount(cart) {
   if (String(cart.id) === String(posCartId.value)) return totalCartUnits.value
   return Number(cart.item_count) || 0
-}
-function resetProductFilters() {
-  posSizeFilter.value = ''
-  posColorFilter.value = ''
-  posSearch.value = ''
-  onlyInStock.value = false
 }
 function selectAccountCustomer(c) {
   pickPosCustomer(c)
@@ -96,32 +108,20 @@ async function requestCloseCart(cart) {
     closingCart.value = { id: cart.id, code: cart.code }
   } else await closePendingPosCart(cart.id)
 }
+function requestReset() {
+  if (activePosOrder.value.cart.length) closingCart.value = { reset: true, code: activeInvoiceCode.value }
+  else resetPosOrder()
+}
 function dismissCloseCart() {
   if (!posCartBusy.value) closingCart.value = null
 }
 async function confirmCloseCart() {
   if (!closingCart.value || posCartBusy.value) return
-  await closePendingPosCart(closingCart.value.id)
+  if (closingCart.value.reset) await resetPosOrder()
+  else await closePendingPosCart(closingCart.value.id)
   closingCart.value = null
 }
 const productPlaceholder = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"><rect width="240" height="160" fill="#f4f4f5"/><text x="120" y="85" text-anchor="middle" fill="#71717a" font-size="14">ShoeGroup</text></svg>')}`
-function clampQuantity(value, max) {
-  return Math.min(max, Math.max(1, Math.floor(Number(value) || 1)))
-}
-function updateProductQty(v, event) {
-  const quantity = clampQuantity(event.target.value, v.stock)
-  qtyInputs.value[v.id] = quantity
-  event.target.value = quantity
-}
-async function updateCartQty(c, event) {
-  const input = event.target
-  input.value = clampQuantity(input.value, posCartItemMax(c))
-  await validateCartItemQty(c, input.value)
-  input.value = activePosOrder.value.cart.find(item => item.key === c.key)?.quantity ?? c.quantity
-}
-async function addWithQty(v) {
-  if (await addToCart(v, clampQuantity(qtyInputs.value[v.id] ?? 1, v.stock))) delete qtyInputs.value[v.id]
-}
 function imageError(event) {
   event.target.onerror = null
   event.target.src = productPlaceholder
@@ -131,10 +131,17 @@ function updateCustomerPhone(event) {
   activePosOrder.value.customer_phone = phone
   event.target.value = phone
 }
-watch(posVariants, variants => {
-  for (const v of variants) {
-    if (qtyInputs.value[v.id] !== undefined) qtyInputs.value[v.id] = clampQuantity(qtyInputs.value[v.id], v.stock)
-  }
+watch(posCartId, async () => {
+  await nextTick()
+  const current = tabs.value?.querySelector('.is-active')
+  if (!current) return
+  const bar = tabs.value
+  const offset = current.getBoundingClientRect().left - bar.getBoundingClientRect().left
+  if (offset < 0) bar.scrollLeft += offset
+  else if (offset + current.offsetWidth > bar.clientWidth) bar.scrollLeft += offset + current.offsetWidth - bar.clientWidth
+})
+watch(() => posInvoiceModal.open, open => {
+  if (open && !activePosOrder.value.cart.length) mobilePane.value = 'catalog'
 })
 watch([posCartId, () => activePosOrder.value.customer_type], () => {
   customerDropdownOpen.value = false
@@ -142,14 +149,28 @@ watch([posCartId, () => activePosOrder.value.customer_type], () => {
 })
 
 let cartRefresh
-onMounted(async () => {
-  document.addEventListener('pointerdown', onDocumentPointerDown)
-  await fetchAllData(true)
+let disposed = false
+const initialCatalogChecked = ref(false)
+// Giá từng dòng của phiếu được tính khi đọc giỏ, kể cả sau khi tải lại kho.
+watch(() => initialCatalogChecked.value && catalogReady.value && !catalogError.value, async ready => {
+  posInitialized.value = false
+  if (!ready) {
+    posConfirmModal.open = false
+    mobilePane.value = 'catalog'
+    return
+  }
   await loadPosCart()
   posInitialized.value = true
+})
+onMounted(async () => {
+  document.addEventListener('pointerdown', onDocumentPointerDown)
+  await fetchCatalog()
+  if (disposed) return
+  initialCatalogChecked.value = true
   cartRefresh = setInterval(() => { if (!posControlsLocked.value) loadPosCart() }, 60000)
 })
 onUnmounted(() => {
+  disposed = true
   clearInterval(cartRefresh)
   document.removeEventListener('pointerdown', onDocumentPointerDown)
 })
@@ -158,16 +179,21 @@ onUnmounted(() => {
 <template>
   <div class="fade-in pos-page">
     <header class="admin-page-head pos-header">
-      <h1>Bán hàng tại quầy</h1>
-      <div class="pos-tabs-bar" role="tablist" aria-label="Hóa đơn chờ">
-        <div v-for="cart in posPendingCarts" :key="cart.id" class="pos-pending-tab" :class="{ 'is-active': cart.id === posCartId }" role="presentation">
-          <button type="button" role="tab" :aria-selected="cart.id === posCartId" :disabled="posControlsLocked" @click="switchPosCart(cart.id)" class="pos-pending-label">
-            <span>{{ tabLabel(cart) }}</span>
-            <span v-if="tabItemCount(cart) > 0" class="pos-pending-count">{{ tabItemCount(cart) }}</span>
-          </button>
-          <button v-if="posPendingCarts.length > 1 || cart.item_count > 0" type="button" class="pos-pending-close" :aria-label="`Xóa phiếu chờ ${cart.code}`" :title="`Xóa phiếu chờ ${cart.code}`" :disabled="posControlsLocked" @click="requestCloseCart(cart)">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
-          </button>
+      <div class="pos-title">
+        <h1>Bán hàng tại quầy</h1>
+        <span class="pos-cashier-tag" :title="'Thu ngân ' + getDisplayName"><UserCheck :size="15" aria-hidden="true" />{{ getDisplayName }}</span>
+      </div>
+      <div class="pos-tabs">
+        <div ref="tabs" class="pos-tabs-bar" role="tablist" aria-label="Hóa đơn chờ">
+          <div v-for="cart in posPendingCarts" :key="cart.id" class="pos-pending-tab" :class="{ 'is-active': cart.id === posCartId }" role="presentation">
+            <button type="button" role="tab" :aria-selected="cart.id === posCartId" :disabled="posControlsLocked" @click="switchPosCart(cart.id)" class="pos-pending-label">
+              <span>{{ tabLabel(cart) }}</span>
+              <span v-if="tabItemCount(cart) > 0" class="pos-pending-count">{{ tabItemCount(cart) }}</span>
+            </button>
+            <button v-if="posPendingCarts.length > 1 || cart.item_count > 0" type="button" class="pos-pending-close" :aria-label="`Xóa phiếu chờ ${cart.code}`" :title="`Xóa phiếu chờ ${cart.code}`" :disabled="posControlsLocked" @click="requestCloseCart(cart)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+            </button>
+          </div>
         </div>
         <button type="button" class="btn btn-light pos-pending-add" title="Thêm hóa đơn chờ" aria-label="Thêm hóa đơn chờ" :disabled="posControlsLocked" @click="addPendingPosCart">
           <Plus :size="15" aria-hidden="true" />
@@ -175,116 +201,38 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <div v-if="!posCartReady" class="pos-sync-notice" role="status">
+    <div v-if="!posCartReady && (posInitialized || posCartBusy)" class="pos-sync-notice" role="status">
       <span>{{ posCartBusy ? 'Đang tải giỏ tại quầy...' : 'Giỏ chưa được đồng bộ. Tải lại để tiếp tục bán hàng.' }}</span>
       <button type="button" class="btn btn-sm btn-light border" :disabled="posCartBusy" @click="loadPosCart()">Tải lại giỏ</button>
     </div>
 
-    <div class="pos-layout">
-      <!-- CỘT TRÁI: DANH MỤC SẢN PHẨM -->
-      <section class="admin-list pos-catalog-panel" aria-label="Danh sách sản phẩm tại quầy">
-        <div class="pos-catalog-toolbar">
-          <div class="admin-list-search pos-search-box">
-            <Search :size="15" aria-hidden="true" />
-            <input v-model="posSearch" type="search" class="sg-input" aria-label="Tìm sản phẩm bán tại quầy" placeholder="Tìm tên, SKU, màu, size, thương hiệu...">
-          </div>
-          <select id="pos-size-filter" v-model="posSizeFilter" class="sg-input admin-list-filter pos-filter-select" aria-label="Kích cỡ">
-            <option value="">Tất cả kích cỡ</option>
-            <option v-for="size in posSizeOptions" :key="size.value" :value="size.value">{{ size.label }}</option>
-          </select>
-          <select id="pos-color-filter" v-model="posColorFilter" class="sg-input admin-list-filter pos-filter-select" aria-label="Màu sắc">
-            <option value="">Tất cả màu sắc</option>
-            <option v-for="color in posColorOptions" :key="color" :value="color">{{ color }}</option>
-          </select>
-          <button type="button" class="pos-stock-toggle" :class="{ 'is-active': onlyInStock }" :aria-pressed="onlyInStock" @click="onlyInStock = !onlyInStock">Còn hàng</button>
-          <button v-if="hasProductFilters" type="button" class="admin-list-reset" @click="resetProductFilters">Xóa bộ lọc</button>
-          <p class="admin-list-counts" role="status">
-            <span><strong>{{ visibleVariants.length }}</strong> mẫu</span>
-          </p>
-        </div>
-
-        <div class="pos-products-scroll">
-          <div v-if="visibleVariants.length === 0" class="pos-products-empty">
-            <p class="mb-2">Không tìm thấy sản phẩm phù hợp.</p>
-            <button v-if="hasProductFilters" type="button" class="btn btn-sm btn-light border" @click="resetProductFilters">Xem tất cả sản phẩm</button>
-          </div>
-          <div v-else class="pos-products-grid">
-            <article v-for="v in visibleVariants" :key="v.id" class="pos-product-card" :class="{ 'is-unavailable': v.stock <= 0 }">
-              <div class="pos-product-top">
-                <img :src="v.image || productPlaceholder" class="pos-product-image" :alt="v.product_name" loading="lazy" @error="imageError">
-                <div class="pos-product-info">
-                  <h3 class="pos-product-name" :title="v.product_name">{{ v.product_name }}</h3>
-                  <div class="pos-product-attributes">
-                    <span><i class="pos-color-dot" :style="{ background: v.color_hex || '#d1d5db' }"></i>{{ v.color || 'Chưa cập nhật' }}</span>
-                    <span>{{ v.standard }} <strong>{{ v.size || '—' }}</strong></span>
-                  </div>
-                  <p class="pos-product-sku" aria-label="Mã biến thể">{{ v.sku || '—' }}</p>
-                </div>
-              </div>
-              <div class="pos-product-footer">
-                <div class="pos-product-price-col">
-                  <strong>{{ formatPrice(v.price) }}</strong>
-                  <span class="pos-stock-count" :class="{ 'is-empty': v.stock <= 0, 'is-low': v.stock > 0 && v.stock <= 3 }">
-                    {{ v.no_variant ? 'Chưa có biến thể' : v.stock > 0 ? `Còn ${v.stock}` : 'Hết hàng' }}
-                  </span>
-                </div>
-                <div class="pos-product-actions">
-                  <div class="pos-quantity-control pos-qty-compact">
-                    <button type="button" :disabled="posControlsLocked || v.stock <= 0 || (qtyInputs[v.id] ?? 1) <= 1" @click="qtyInputs[v.id] = Math.max(1, (qtyInputs[v.id] ?? 1) - 1)" :aria-label="'Giảm số lượng ' + v.product_name">−</button>
-                    <input type="number" min="1" :max="v.stock" step="1" inputmode="numeric" :value="qtyInputs[v.id] ?? (v.stock > 0 ? 1 : 0)" :disabled="posControlsLocked || v.stock <= 0" @input="updateProductQty(v, $event)" :aria-label="'Số lượng thêm ' + v.product_name + ', size ' + v.size + ', màu ' + v.color">
-                    <button type="button" :disabled="posControlsLocked || v.stock <= 0 || (qtyInputs[v.id] ?? 1) >= v.stock" @click="qtyInputs[v.id] = Math.min(v.stock, (qtyInputs[v.id] ?? 1) + 1)" :aria-label="'Tăng số lượng ' + v.product_name">+</button>
-                  </div>
-                  <button type="button" @click="addWithQty(v)" :disabled="posControlsLocked || v.stock <= 0" class="btn btn-dark pos-add-button">
-                    <Plus :size="14" aria-hidden="true" />
-                    <span>Thêm</span>
-                  </button>
-                </div>
-              </div>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <!-- CỘT PHẢI: PHIẾU BÁN HÀNG & THANH TOÁN -->
+    <div class="pos-mobile-switch pos-segmented" role="group" aria-label="Khu vực bán hàng">
+      <button type="button" :aria-pressed="mobilePane === 'catalog'" @click="mobilePane = 'catalog'">Sản phẩm</button>
+      <button type="button" :aria-pressed="mobilePane === 'ticket'" @click="mobilePane = 'ticket'">
+        Giỏ hàng ({{ totalCartUnits }})<span v-if="totalCartUnits"> · {{ formatPrice(posGrandTotal) }}</span>
+      </button>
+    </div>
+    <div class="pos-layout" :class="'show-' + mobilePane">
+      <PosCatalog :locked="posControlsLocked" :placeholder="productPlaceholder" />
       <section class="admin-surface pos-ticket-panel" aria-label="Thông tin hóa đơn tại quầy">
-        <header class="pos-ticket-head">
-          <div class="pos-ticket-title">
-            <h2 class="pos-current-code">{{ activeInvoiceCode || 'Phiếu chờ' }}</h2>
-            <span class="pos-cashier-tag" :title="'Nhân viên ' + getDisplayName">{{ getDisplayName }}</span>
-          </div>
-          <div class="pos-current-actions">
-            <button
-              v-if="posInvoiceModal.orderId"
-              type="button" class="btn btn-sm btn-white border"
-              :title="'Xem lại hóa đơn #' + posInvoiceModal.orderId"
-              :aria-label="'Xem lại hóa đơn #' + posInvoiceModal.orderId"
-              @click="openLastPosInvoice"
-            ><ReceiptText :size="15" aria-hidden="true" /></button>
-            <button
-              type="button" :disabled="posControlsLocked" class="btn btn-sm btn-white border"
-              title="Làm mới đơn và hoàn kho" aria-label="Làm mới đơn và hoàn kho" @click="resetPosOrder()"
-            ><RotateCcw :size="15" aria-hidden="true" /></button>
-          </div>
-        </header>
-
         <!-- Khách hàng gọn trên 1 khối -->
         <div ref="customerBox" class="pos-customer-box" @focusout="onCustomerFocusOut">
           <div class="pos-customer-head">
-            <span class="pos-section-label">Khách hàng</span>
+            <h2 class="pos-section-label"><i class="icon icon-person" aria-hidden="true"></i>Khách hàng</h2>
             <div class="pos-segmented" role="group" aria-label="Loại khách hàng">
-              <button type="button" @click="setPosCustomerType('Có tài khoản')" :disabled="posControlsLocked" :aria-pressed="activePosOrder.customer_type === 'Có tài khoản'" :class="{ 'is-active': activePosOrder.customer_type === 'Có tài khoản' }">Có tài khoản</button>
-              <button type="button" @click="setPosCustomerType('Khách lẻ')" :disabled="posControlsLocked" :aria-pressed="activePosOrder.customer_type === 'Khách lẻ'" :class="{ 'is-active': activePosOrder.customer_type === 'Khách lẻ' }">Khách lẻ</button>
+              <button type="button" @click="setPosCustomerType('Có tài khoản')" :disabled="posControlsLocked" :aria-pressed="activePosOrder.customer_type === 'Có tài khoản'">Có tài khoản</button>
+              <button type="button" @click="setPosCustomerType('Khách lẻ')" :disabled="posControlsLocked" :aria-pressed="activePosOrder.customer_type === 'Khách lẻ'">Khách lẻ</button>
             </div>
           </div>
 
           <div v-if="activePosOrder.customer_type === 'Khách lẻ'" class="pos-guest-fields">
             <div>
-              <label for="pos-guest-name" class="pos-micro-label">Tên khách <span class="form-required">*</span></label>
-              <input id="pos-guest-name" v-model="activePosOrder.customer_name" type="text" class="sg-input pos-input-sm" placeholder="Tên khách hàng" maxlength="100" autocomplete="name" :disabled="posControlsLocked" required>
+              <label for="pos-guest-name" class="sr-only">Tên khách <span class="form-required">*</span></label>
+              <input id="pos-guest-name" v-model="activePosOrder.customer_name" type="text" class="sg-input pos-input-sm" placeholder="Tên khách hàng *" maxlength="100" autocomplete="name" :disabled="posControlsLocked" required>
             </div>
             <div>
-              <label for="pos-guest-phone" class="pos-micro-label">Số điện thoại <span class="form-required">*</span></label>
-              <input id="pos-guest-phone" :value="activePosOrder.customer_phone" @input="updateCustomerPhone" type="tel" inputmode="numeric" class="sg-input pos-input-sm" placeholder="0901234567" maxlength="10" autocomplete="tel" :disabled="posControlsLocked" required>
+              <label for="pos-guest-phone" class="sr-only">Số điện thoại <span class="form-required">*</span></label>
+              <input id="pos-guest-phone" :value="activePosOrder.customer_phone" @input="updateCustomerPhone" type="tel" inputmode="numeric" class="sg-input pos-input-sm" placeholder="Số điện thoại *" maxlength="10" autocomplete="tel" :disabled="posControlsLocked" required>
             </div>
           </div>
 
@@ -344,13 +292,27 @@ onUnmounted(() => {
         <!-- Giỏ hàng cuộn độc lập -->
         <div class="pos-cart-section">
           <div class="pos-cart-head">
-            <span class="pos-section-label">Sản phẩm trong đơn</span>
-            <span v-if="totalCartUnits > 0" class="pos-cart-badge is-has">{{ totalCartUnits }} sp</span>
+            <h2 class="pos-section-label"><ShoppingBag :size="16" aria-hidden="true" />Giỏ hàng
+              <span class="pos-cart-badge" aria-live="polite">{{ totalCartUnits }}</span>
+            </h2>
+            <div class="pos-current-actions">
+              <button
+                v-if="posInvoiceModal.orderId"
+                type="button" class="btn btn-sm btn-white border"
+                :title="'Xem lại hóa đơn #' + posInvoiceModal.orderId"
+                :aria-label="'Xem lại hóa đơn #' + posInvoiceModal.orderId"
+                @click="openLastPosInvoice"
+              ><ReceiptText :size="15" aria-hidden="true" /></button>
+              <button
+                type="button" :disabled="posControlsLocked" class="btn btn-sm btn-white border"
+                title="Làm mới đơn và hoàn kho" aria-label="Làm mới đơn và hoàn kho" @click="requestReset()"
+              ><RotateCcw :size="15" aria-hidden="true" /></button>
+            </div>
           </div>
 
           <div v-if="activePosOrder.cart.length === 0" class="pos-cart-empty">
-            <ShoppingBag :size="18" aria-hidden="true" />
-            <span>Chưa có sản phẩm trong đơn</span>
+            <ShoppingBag :size="25" :stroke-width="1.5" aria-hidden="true" />
+            <span>Chọn màu và cỡ giày để thêm vào phiếu</span>
           </div>
 
           <div v-else class="pos-cart-lines">
@@ -358,18 +320,15 @@ onUnmounted(() => {
               <img :src="c.image || productPlaceholder" class="pos-cart-image" :alt="c.name" @error="imageError">
               <div class="pos-cart-description">
                 <p class="pos-cart-name" :title="c.name">{{ c.name }}</p>
-                <p class="pos-cart-variant">{{ c.color }} · {{ c.standard || 'EU' }} {{ c.size }}<span v-if="c.sku"> · {{ c.sku }}</span></p>
+                <p class="pos-cart-variant" :title="c.sku">{{ c.color }} · {{ c.standard || 'EU' }} {{ c.size }}<span v-if="c.sku"> · {{ c.sku }}</span></p>
                 <div class="pos-cart-price-row">
                   <span>{{ formatPrice(c.price) }}</span>
                   <strong v-if="c.quantity > 1">· {{ formatPrice((Number(c.price) || 0) * (Number(c.quantity) || 0)) }}</strong>
                 </div>
               </div>
               <div class="pos-cart-controls">
-                <div class="pos-quantity-control pos-qty-compact">
-                  <button type="button" :disabled="posControlsLocked || c.quantity <= 1" @click="validateCartItemQty(c, c.quantity - 1)" :aria-label="'Giảm số lượng ' + c.name">−</button>
-                  <input type="number" min="1" :max="posCartItemMax(c)" step="1" inputmode="numeric" :value="c.quantity" :disabled="posControlsLocked" @input="$event.target.value = clampQuantity($event.target.value, posCartItemMax(c))" @change="updateCartQty(c, $event)" :aria-label="'Số lượng trong giỏ ' + c.name">
-                  <button type="button" :disabled="posControlsLocked || c.quantity >= posCartItemMax(c)" @click="validateCartItemQty(c, c.quantity + 1)" :aria-label="'Tăng số lượng ' + c.name">+</button>
-                </div>
+                <PosQuantity :value="Number(c.quantity)" :max="posCartItemMax(c)" :disabled="posControlsLocked"
+                  :label="'trong giỏ ' + c.name + ', ' + c.color + ', cỡ ' + c.size" @change="validateCartItemQty(c, $event)" />
                 <button type="button" @click="removeCartItem(i)" :disabled="posControlsLocked" class="pos-remove-button" :aria-label="'Xóa ' + c.name + ' khỏi giỏ và hoàn kho'" :title="'Xóa ' + c.name">
                   <Trash2 :size="14" aria-hidden="true" />
                 </button>
@@ -382,20 +341,17 @@ onUnmounted(() => {
         <footer class="pos-checkout-footer">
           <PosCouponSelect :disabled="posControlsLocked" compact drop-up />
 
-          <div class="pos-totals-box">
-            <div class="pos-totals-subrow">
-              <span>Tạm tính <b>{{ formatPrice(posSubtotal) }}</b></span>
-              <span class="pos-discount-val">Giảm giá <b>- {{ formatPrice(posDiscountAmount) }}</b></span>
-            </div>
-            <div class="pos-grand-row"><span>Tổng thanh toán</span><strong>{{ formatPrice(posGrandTotal) }}</strong></div>
+          <div v-if="activePosOrder.coupon_code" class="pos-totals-subrow">
+            <span>Tạm tính <b>{{ formatPrice(posSubtotal) }}</b></span>
+            <span class="pos-discount-val">Giảm giá <b>−{{ formatPrice(posDiscountAmount) }}</b></span>
           </div>
 
           <div class="pos-payment-row">
             <div class="pos-segmented pos-payment-segmented" role="group" aria-label="Phương thức thanh toán">
-              <button type="button" :disabled="posControlsLocked" :aria-pressed="activePosOrder.payment_method === 'Tiền mặt'" :class="{ 'is-active': activePosOrder.payment_method === 'Tiền mặt' }" @click="activePosOrder.payment_method = 'Tiền mặt'">
+              <button type="button" :disabled="posControlsLocked" :aria-pressed="activePosOrder.payment_method === 'Tiền mặt'" @click="activePosOrder.payment_method = 'Tiền mặt'">
                 <Banknote :size="14" aria-hidden="true" /> Tiền mặt
               </button>
-              <button type="button" :disabled="posControlsLocked" :aria-pressed="activePosOrder.payment_method === 'Chuyển khoản'" :class="{ 'is-active': activePosOrder.payment_method === 'Chuyển khoản' }" @click="activePosOrder.payment_method = 'Chuyển khoản'">
+              <button type="button" :disabled="posControlsLocked" :aria-pressed="activePosOrder.payment_method === 'Chuyển khoản'" @click="activePosOrder.payment_method = 'Chuyển khoản'">
                 <Landmark :size="14" aria-hidden="true" /> Chuyển khoản
               </button>
             </div>
@@ -405,7 +361,10 @@ onUnmounted(() => {
             <div class="pos-cash-grid">
               <label for="pos-cash-given" class="pos-cash-label">Khách đưa <span class="form-required" aria-hidden="true">*</span></label>
               <div class="pos-cash-input-wrap">
-                <input id="pos-cash-given" v-model.number="activePosOrder.cash_given" type="number" min="0" max="1000000000000" step="1" required inputmode="numeric" class="sg-input pos-input-sm pos-cash-input" :class="{ 'has-reset': activePosOrder.cash_given_auto === false }" :disabled="posControlsLocked">
+                <input id="pos-cash-given" type="text" required inputmode="numeric" autocomplete="off"
+                  :value="cashDisplay" @input="updateCash" @focus="startCashInput" @blur="editingCash = false"
+                  @keydown.enter.prevent="$event.target.blur()" class="sg-input pos-input-sm pos-cash-input"
+                  :class="{ 'has-reset': activePosOrder.cash_given_auto === false }" :disabled="posControlsLocked">
                 <button v-if="activePosOrder.cash_given_auto === false" type="button" class="pos-cash-exact-btn" :disabled="posControlsLocked" title="Dùng số tiền mặc định" aria-label="Dùng số tiền mặc định" @click="usePosExactCash()">
                   <RotateCcw :size="12" aria-hidden="true" />
                 </button>
@@ -417,11 +376,10 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <p v-if="posCartBusy" class="pos-busy-hint" role="status">Đang cập nhật giỏ và tồn kho...</p>
-
-          <button type="button" @click="checkoutPos()" :disabled="posControlsLocked || activePosOrder.cart.length === 0" class="btn btn-dark w-full pos-submit-btn">
-            <CheckCircle2 :size="16" aria-hidden="true" />
-            <span>{{ posSubmitting ? 'Đang xử lý...' : 'Tạo đơn / Thanh toán' }}</span>
+          <button type="button" @click="checkoutPos()" :disabled="posControlsLocked || activePosOrder.cart.length === 0"
+            class="btn btn-dark w-full pos-submit-btn" aria-label="Tạo đơn / Thanh toán">
+            <span><CheckCircle2 :size="17" aria-hidden="true" />{{ posSubmitting ? 'Đang xử lý…' : posCartBusy ? 'Đang cập nhật…' : 'Thanh toán' }}</span>
+            <strong aria-live="polite">{{ formatPrice(posGrandTotal) }}</strong>
           </button>
         </footer>
       </section>
@@ -430,22 +388,29 @@ onUnmounted(() => {
     <!-- Xác nhận thanh toán -->
     <div v-if="posConfirmModal.open" class="custom-modal-overlay" @click.self="posConfirmModal.open = false">
       <div v-dialog-focus="() => { posConfirmModal.open = false }" class="custom-modal-box p-4" role="dialog" aria-modal="true" aria-label="Xác nhận thanh toán" style="max-width:420px">
-        <h6 class="font-bold mb-3">Xác nhận thanh toán</h6>
-        <p>Bạn có muốn thanh toán phiếu {{ activeInvoiceCode }} không?</p>
-        <p class="font-bold">{{ formatPrice(posGrandTotal) }} · {{ activePosOrder.payment_method }}</p>
-        <p v-if="activePosOrder.payment_method === 'Tiền mặt'">Khách đưa {{ formatPrice(activePosOrder.cash_given) }} · Trả lại {{ formatPrice(posChange) }}</p>
-        <div class="flex justify-end gap-2 mt-3"><button type="button" class="btn btn-light border" @click="posConfirmModal.open = false">Quay lại</button><button type="button" class="btn btn-dark" @click="confirmPosCheckout" :disabled="posSubmitting">Xác nhận</button></div>
+        <h2 class="confirm-title">Xác nhận thanh toán</h2>
+        <p class="confirm-code">{{ activeInvoiceCode }} · {{ activePosOrder.customer_name }} · {{ activePosOrder.customer_phone }}</p>
+        <div class="confirm-summary">
+          <p><span>Số lượng</span><b>{{ totalCartUnits }} sản phẩm</b></p>
+          <p v-if="activePosOrder.coupon_code"><span>Giảm giá · {{ activePosOrder.coupon_code }}</span><b>−{{ formatPrice(posDiscountAmount) }}</b></p>
+          <p class="confirm-total"><span>{{ activePosOrder.payment_method }}</span><b>{{ formatPrice(posGrandTotal) }}</b></p>
+          <template v-if="activePosOrder.payment_method === 'Tiền mặt'">
+            <p><span>Khách đưa</span><b>{{ formatPrice(activePosOrder.cash_given) }}</b></p>
+            <p><span>Trả lại khách</span><b>{{ formatPrice(posChange) }}</b></p>
+          </template>
+        </div>
+        <div class="flex justify-end gap-2 mt-3"><button type="button" class="btn btn-light border" @click="posConfirmModal.open = false">Quay lại</button><button type="button" class="btn btn-dark" @click="confirmPosCheckout" :disabled="posSubmitting || !!catalogError">Xác nhận</button></div>
       </div>
     </div>
 
     <!-- Xác nhận xóa phiếu chờ -->
     <div v-if="closingCart" class="custom-modal-overlay" @click.self="dismissCloseCart()">
       <div v-dialog-focus="dismissCloseCart" class="custom-modal-box p-4" role="dialog" aria-modal="true" aria-labelledby="pos-close-title" style="max-width:420px">
-        <h6 id="pos-close-title" class="font-bold mb-3">Xóa phiếu chờ {{ closingCart.code }}?</h6>
+        <h6 id="pos-close-title" class="font-bold mb-3">{{ closingCart.reset ? 'Làm mới' : 'Xóa phiếu chờ' }} {{ closingCart.code }}?</h6>
         <p class="text-sm text-gray-600 mb-4">Các sản phẩm đang giữ sẽ được trả lại tồn kho. Thông tin nhập cho hóa đơn này sẽ được xóa.</p>
         <div class="flex justify-end gap-2">
           <button type="button" class="btn btn-light border" :disabled="posCartBusy" @click="dismissCloseCart()">Giữ hóa đơn</button>
-          <button type="button" class="btn btn-dark" :disabled="posCartBusy" @click="confirmCloseCart()">{{ posCartBusy ? 'Đang xóa...' : 'Xóa hóa đơn & hoàn kho' }}</button>
+          <button type="button" class="btn btn-dark" :disabled="posCartBusy" @click="confirmCloseCart()">{{ posCartBusy ? 'Đang xử lý…' : closingCart.reset ? 'Làm mới và hoàn kho' : 'Xóa hóa đơn & hoàn kho' }}</button>
         </div>
       </div>
     </div>
@@ -498,18 +463,21 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.pos-page { min-width: 0; }
-
-/* Header gọn 1 dòng gồm tiêu đề + phiếu chờ */
-.pos-header {
+.pos-page {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 14px;
-  margin-bottom: 10px;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 484px;
+  height: calc(100dvh - var(--admin-topbar-height) - 2 * var(--admin-gutter));
+  font-variant-numeric: tabular-nums;
 }
-.pos-header h1 { font-size: clamp(21px, 1.9vw, 26px); }
+.pos-page .pos-header { flex-wrap: nowrap; flex: none; gap: 16px; }
+.pos-header h1 { flex: none; }
+.pos-title, .pos-tabs, .pos-cashier-tag { display: flex; align-items: center; min-width: 0; gap: 8px; }
+.pos-title { flex-shrink: 0; gap: 16px; }
+.pos-cashier-tag { max-width: 165px; font-size: 12px; color: var(--admin-muted); overflow: hidden; white-space: nowrap; }
+.pos-cashier-tag svg { flex: none; }
+.pos-tabs { justify-content: flex-end; }
 .pos-tabs-bar {
   display: flex;
   align-items: center;
@@ -573,7 +541,7 @@ onUnmounted(() => {
 }
 .pos-pending-close:hover:not(:disabled) { background: var(--admin-canvas); opacity: 1; }
 .pos-pending-tab.is-active .pos-pending-close:hover:not(:disabled) { background: var(--admin-accent-line); }
-.pos-page .btn.pos-pending-add { width: 34px; min-height: 34px; height: 34px; padding: 0; }
+.pos-page .btn.pos-pending-add { width: 36px; min-height: 36px; height: 36px; padding: 0; }
 .pos-pending-label:focus-visible,
 .pos-pending-close:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
 .pos-pending-label:disabled,
@@ -594,309 +562,46 @@ onUnmounted(() => {
   font-size: 12.5px;
 }
 
-/* Khung 2 cột chia màn hình */
 .pos-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) clamp(346px, 41%, 455px);
   gap: 14px;
-  align-items: stretch;
-}
-@media (min-width: 1024px) and (min-height: 600px) {
-  .pos-layout {
-    grid-template-columns: minmax(0, 1fr) minmax(350px, 405px);
-    height: calc(100dvh - var(--admin-topbar-height) - (var(--admin-gutter) * 2) - 80px);
-    min-height: 360px;
-  }
-  .pos-ticket-panel .pos-cart-section {
-    flex: 1 1 0;
-    min-height: 64px;
-    overflow: hidden;
-  }
-}
-@media (min-width: 1024px) and (max-height: 599px) {
-  .pos-layout {
-    grid-template-columns: minmax(0, 1fr) minmax(350px, 405px);
-    align-items: start;
-  }
-  .pos-products-scroll { max-height: 62vh; }
-  .pos-cart-lines { max-height: 200px; }
-}
-
-/* Cột trái: Danh mục sản phẩm */
-.pos-catalog-panel {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
   min-height: 0;
-  overflow: hidden;
+  flex: 1;
 }
-.pos-catalog-toolbar {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--admin-line);
-  background: var(--admin-panel);
-}
-.pos-catalog-toolbar .pos-search-box { flex: 1 1 160px; max-width: none; }
-.pos-catalog-toolbar .pos-search-box > .sg-input { min-height: 34px; height: 34px; padding: 5px 10px 5px 32px; font-size: 12.5px; }
-.pos-catalog-toolbar .pos-filter-select.sg-input {
-  width: auto;
-  min-width: 112px;
-  max-width: 148px;
-  min-height: 34px;
-  height: 34px;
-  padding: 5px 8px;
-  font-size: 12px;
-}
-.pos-stock-toggle {
-  display: inline-flex;
-  align-items: center;
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--admin-line);
-  border-radius: 8px;
-  background: #fff;
-  color: var(--admin-muted);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
-}
-.pos-stock-toggle:hover { border-color: #c8c8d2; color: var(--admin-ink); }
-.pos-stock-toggle.is-active {
-  border-color: var(--admin-accent-line);
-  background: var(--admin-accent-soft);
-  color: var(--admin-accent-dark);
-}
-.pos-products-scroll {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: #cfcfd5 transparent;
-  padding: 10px 12px;
-}
-@media (max-width: 1023px) {
-  .pos-products-scroll { max-height: 54vh; }
-}
-.pos-products-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 40px 16px;
-  text-align: center;
-  color: var(--admin-muted);
-  font-size: 13px;
-}
-.pos-products-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
-  align-content: start;
-  gap: 8px;
-}
-.pos-product-card {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px;
-  border: 1px solid var(--admin-line);
-  border-radius: 12px;
-  background: var(--admin-panel);
-  transition: border-color .15s ease, box-shadow .15s ease;
-}
-.pos-product-card:hover:not(.is-unavailable) {
-  border-color: var(--admin-accent);
-  box-shadow: 0 4px 12px rgb(83 87 138 / 8%);
-}
-.pos-product-card.is-unavailable { background: #fafafa; opacity: .78; }
-.pos-product-top { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
-.pos-product-image {
-  flex: 0 0 48px;
-  width: 48px;
-  height: 48px;
-  border: 1px solid var(--admin-line);
-  border-radius: 8px;
-  background: var(--admin-canvas);
-  object-fit: contain;
-}
-.pos-product-info { min-width: 0; flex: 1; }
-.pos-product-name {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  margin: 0 0 4px;
-  color: var(--admin-ink);
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.32;
-}
-.pos-product-attributes { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 3px; }
-.pos-product-attributes > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: var(--admin-canvas);
-  color: var(--admin-ink);
-  font-size: 11px;
-  line-height: 1.45;
-}
-.pos-color-dot {
-  display: inline-block;
-  flex-shrink: 0;
-  width: 9px;
-  height: 9px;
-  border: 1px solid rgb(0 0 0 / 20%);
-  border-radius: 50%;
-}
-.pos-product-sku {
-  margin: 0;
-  color: var(--admin-muted);
-  font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pos-product-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 8px;
-  padding-top: 7px;
-  border-top: 1px solid #f0f0f4;
-}
-.pos-product-price-col { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
-.pos-product-price-col > strong {
-  color: var(--admin-ink);
-  font-size: 13px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-}
-.pos-stock-count {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--admin-success-soft);
-  color: var(--admin-success-ink);
-  font-size: 10.5px;
-  font-weight: 600;
-  line-height: 1.4;
-}
-.pos-stock-count.is-low { background: var(--admin-warning-soft); color: var(--admin-warning); }
-.pos-stock-count.is-empty { background: var(--admin-danger-soft); color: var(--admin-danger); }
-.pos-product-actions { display: flex; align-items: center; gap: 5px; margin-left: auto; }
-.pos-page .btn.pos-add-button {
-  min-height: 30px;
-  height: 30px;
-  padding: 0 10px;
-  font-size: 12px;
-  gap: 4px;
-}
-
-/* Bộ chỉnh số lượng gọn */
-.pos-quantity-control {
-  display: inline-flex;
-  flex: 0 0 auto;
-  height: 30px;
-  border: 1px solid var(--admin-line);
-  border-radius: 7px;
-  overflow: hidden;
-  background: #fff;
-}
-.pos-quantity-control button {
-  width: 25px;
-  border: 0;
-  background: var(--admin-canvas);
-  color: var(--admin-ink);
-  font-size: 15px;
-  line-height: 1;
-  cursor: pointer;
-}
-.pos-quantity-control button:hover:not(:disabled) { background: var(--admin-accent-soft); color: var(--admin-accent-dark); }
-.pos-quantity-control input {
-  width: 32px;
-  min-width: 0;
-  border: 0;
-  border-radius: 0;
-  padding: 2px;
-  text-align: center;
-  color: var(--admin-ink);
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  appearance: textfield;
-  -moz-appearance: textfield;
-}
-.pos-quantity-control input::-webkit-inner-spin-button,
-.pos-quantity-control input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-.pos-quantity-control button:disabled,
-.pos-quantity-control input:disabled { color: #a1a1aa; cursor: not-allowed; }
-.pos-quantity-control button:focus-visible,
-.pos-quantity-control input:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: -2px; }
-
-/* Cột phải: Phiếu bán hàng & thanh toán */
 .pos-ticket-panel {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  container: ticket / inline-size;
 }
-.pos-ticket-head {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--admin-line);
-  border-radius: var(--admin-radius-panel) var(--admin-radius-panel) 0 0;
-  background: var(--admin-panel);
-}
-.pos-ticket-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.pos-ticket-title .pos-current-code { font-size: 15px; white-space: nowrap; }
-.pos-cashier-tag {
-  min-width: 0;
-  color: var(--admin-muted);
-  font-size: 11.5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pos-ticket-head .pos-current-actions .btn { width: 28px; min-height: 28px; height: 28px; padding: 0; }
-
+.pos-cart-head .pos-current-actions .btn { width: 28px; min-height: 28px; height: 28px; padding: 0; border: 0; }
 /* Khối khách hàng gọn */
 .pos-customer-box {
   position: relative;
-  flex: 0 0 auto;
-  padding: 6px 12px;
+  flex: none;
+  padding: 11px 14px 12px;
   border-bottom: 1px solid var(--admin-line);
-  background: #fafafb;
 }
-.pos-customer-head {
+.pos-customer-head, .pos-cart-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 4px;
 }
-.pos-section-label {
-  color: var(--admin-muted);
-  font-size: 12px;
-  font-weight: 600;
+.pos-customer-head { margin-bottom: 8px; }
+.pos-ticket-panel .pos-section-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 14px;
+  font-weight: 640;
+  letter-spacing: -.02em;
 }
+.pos-section-label :is(svg, i) { color: var(--admin-accent); font-size: 17px; }
 .pos-segmented {
   display: inline-flex;
   padding: 2px;
@@ -922,29 +627,18 @@ onUnmounted(() => {
   transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
 }
 .pos-segmented button:hover:not(:disabled) { color: var(--admin-accent-dark); }
-.pos-segmented button.is-active {
+.pos-segmented button[aria-pressed=true] {
   background: var(--admin-panel);
   color: var(--admin-accent-dark);
   box-shadow: 0 1px 3px rgb(29 30 49 / 12%);
 }
 .pos-guest-fields {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 128px;
+  grid-template-columns: minmax(0, 1.25fr) minmax(125px, 1fr);
   gap: 7px;
 }
-.pos-micro-label {
-  display: block;
-  margin-bottom: 2px;
-  color: var(--admin-muted);
-  font-size: 10.5px;
-  font-weight: 600;
-}
-.pos-page .pos-input-sm.sg-input {
-  min-height: 30px;
-  height: 30px;
-  padding: 4px 9px;
-  font-size: 12.5px;
-}
+.pos-page .pos-input-sm.sg-input { min-height: 34px; height: 34px; padding: 5px 10px; font-size: 12.5px; }
+.pos-page .pos-mobile-switch { display: none; }
 .pos-account-customer { position: relative; }
 .pos-selected-pill {
   display: flex;
@@ -1038,53 +732,34 @@ onUnmounted(() => {
 .pos-customer-option-meta strong { color: var(--admin-ink); font-size: 12.5px; font-weight: 600; }
 .pos-customer-option-meta small { color: var(--admin-muted); font-size: 11px; }
 
-/* Danh sách sản phẩm trong đơn */
 .pos-cart-section {
   display: flex;
-  flex: 0 0 auto;
+  flex: 1;
   flex-direction: column;
-  min-height: 0;
-  background: var(--admin-panel);
+  min-height: 85px;
 }
-.pos-cart-head {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: space-between;
-  padding: 5px 12px 3px;
-}
-.pos-cart-badge {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--admin-canvas);
-  color: var(--admin-muted);
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.pos-cart-badge.is-has { background: var(--admin-accent-soft); color: var(--admin-accent-dark); }
+.pos-cart-head { flex: none; padding: 7px 12px 3px 14px; }
+.pos-cart-badge { color: var(--admin-accent-dark); background: var(--admin-accent-soft); padding: 2px 7px; font-size: 11px; border-radius: 6px; }
 .pos-cart-empty {
   display: flex;
   flex: 1;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 10px;
+  gap: 7px;
+  padding: 0 10px 8px;
   color: var(--admin-muted);
   text-align: center;
-  font-size: 12.5px;
+  font-size: 12px;
 }
+.pos-cart-empty svg { color: #898ba8; }
 .pos-cart-lines {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: #cfcfd5 transparent;
-  padding: 2px 12px 6px;
-}
-@media (max-width: 1023px) {
-  .pos-cart-lines { max-height: 300px; }
+  padding: 0 14px;
 }
 .pos-cart-line {
   display: grid;
@@ -1117,17 +792,19 @@ onUnmounted(() => {
 .pos-cart-variant {
   margin: 1px 0 2px;
   color: var(--admin-muted);
-  font-size: 10.5px;
+  font-size: 11px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .pos-cart-price-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 5px;
-  font-size: 11.5px;
-  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--admin-ink);
   font-variant-numeric: tabular-nums;
 }
 .pos-cart-price-row strong { color: var(--admin-ink); font-weight: 700; }
@@ -1153,47 +830,27 @@ onUnmounted(() => {
 /* Chân trang thanh toán ghim đáy */
 .pos-checkout-footer {
   flex: 0 0 auto;
-  padding: 7px 12px 9px;
+  padding: 11px 14px 13px;
   border-top: 1px solid var(--admin-line);
   border-radius: 0 0 var(--admin-radius-panel) var(--admin-radius-panel);
   background: #fafafb;
 }
-.pos-totals-box {
-  display: grid;
-  gap: 2px;
-  margin-bottom: 6px;
-}
+.pos-checkout-footer :deep(.pos-coupon.is-compact) { margin-bottom: 9px; }
 .pos-totals-subrow {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  gap: 2px 8px;
   justify-content: space-between;
-  gap: 2px 10px;
+  margin-bottom: 8px;
   color: var(--admin-muted);
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
+  font-size: 12px;
 }
 .pos-totals-subrow b { color: var(--admin-ink); font-weight: 600; }
-.pos-discount-val b { color: var(--admin-danger); font-weight: 600; }
-.pos-grand-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 3px;
-  border-top: 1px dashed var(--admin-line);
-}
-.pos-grand-row span { color: var(--admin-ink); font-size: 13px; font-weight: 700; }
-.pos-grand-row strong {
-  color: var(--admin-accent-dark);
-  font-size: 16.5px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-.pos-payment-row { margin-bottom: 6px; }
+.pos-discount-val b { color: var(--admin-success-ink); }
+.pos-payment-row { margin-bottom: 8px; }
 .pos-payment-segmented { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
 .pos-payment-segmented button { min-height: 30px; font-size: 12px; }
-.pos-cash-box { margin-bottom: 6px; }
+.pos-cash-box { margin-bottom: 9px; }
 .pos-cash-grid {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1261,14 +918,20 @@ onUnmounted(() => {
   background: var(--admin-danger-soft);
   color: var(--admin-danger);
 }
-.pos-busy-hint { margin: 0 0 5px; color: var(--admin-muted); font-size: 11px; }
 .pos-page .btn.pos-submit-btn {
-  min-height: 36px;
-  height: 36px;
-  font-size: 13px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  justify-content: space-between;
+  min-height: 42px;
+  padding: 8px 14px;
+  font-size: 14px;
 }
+.pos-submit-btn span { display: inline-flex; align-items: center; gap: 7px; }
+.pos-submit-btn strong { font-size: 17px; font-weight: 680; }
+.pos-submit-btn:disabled { opacity: .65; }
+.confirm-title { font-size: 18px; }
+.confirm-code { margin: 4px 0 12px; color: var(--admin-muted); font-size: 12px; overflow-wrap: anywhere; }
+.confirm-summary { padding: 10px 14px; border-radius: 10px; background: var(--admin-canvas); }
+.confirm-summary p { display: flex; justify-content: space-between; gap: 12px; margin: 4px 0; font-size: 13px; }
+.confirm-summary .confirm-total { font-size: 16px; color: var(--admin-accent-dark); }
 
 .pos-invoice-footer {
   display: flex;
@@ -1278,22 +941,46 @@ onUnmounted(() => {
   border-top: 1px solid var(--admin-line);
 }
 
-@media (min-width: 1024px) and (min-height: 600px) and (max-height: 680px) {
-  .pos-ticket-head { padding: 5px 12px; }
-  .pos-customer-box { padding: 5px 12px; }
-  .pos-checkout-footer { padding: 5px 12px 7px; }
-  .pos-totals-box,
-  .pos-payment-row,
-  .pos-cash-box { margin-bottom: 4px; }
-  .pos-page .btn.pos-submit-btn { min-height: 33px; height: 33px; }
+@media (max-height: 690px) {
+  .pos-customer-box { padding-block: 8px; }
+  .pos-customer-head { margin-bottom: 6px; }
+  .pos-checkout-footer { padding-block: 8px 10px; }
+  .pos-cart-head { padding-block: 4px 0; }
+  .pos-checkout-footer :deep(.pos-coupon.is-compact), .pos-totals-subrow, .pos-payment-row, .pos-cash-box { margin-bottom: 6px; }
 }
-@media (max-width: 639px) {
-  .pos-catalog-toolbar .pos-search-box { flex: 1 1 100%; }
-  .pos-catalog-toolbar .pos-filter-select.sg-input { max-width: none; flex: 1 1 120px; }
+@media (min-width: 1024px) and (max-width: 1150px) {
+  .pos-cashier-tag { display: none; }
 }
-@media (max-width: 440px) {
-  .pos-guest-fields { grid-template-columns: minmax(0, 1fr); }
-  .pos-cart-line { grid-template-columns: 38px minmax(0, 1fr); }
-  .pos-cart-controls { grid-column: 1 / -1; justify-content: flex-end; }
+@media (max-width: 759px) {
+  .pos-page { min-height: 565px; }
+  .pos-page .pos-header { flex-wrap: wrap; gap: 8px 14px; margin-bottom: 9px; }
+  .pos-header h1 { font-size: 21px; }
+  .pos-title { justify-content: space-between; width: 100%; }
+  .pos-tabs { width: 100%; justify-content: flex-start; }
+  .pos-tabs-bar { min-width: 0; }
+  .pos-page .pos-mobile-switch { display: grid; grid-template-columns: 1fr 1.45fr; flex: none; margin-bottom: 9px; }
+  .pos-mobile-switch button { flex-wrap: wrap; min-height: 36px; padding-inline: 4px; font-size: 12px; gap: 2px; }
+  .pos-layout { grid-template-columns: minmax(0, 1fr); }
+  .pos-layout.show-ticket .pos-catalog-panel, .pos-layout.show-catalog .pos-ticket-panel { display: none; }
+}
+@container ticket (max-width: 365px) {
+  .pos-cart-lines { padding-inline: 10px; }
+  .pos-customer-box, .pos-checkout-footer { padding-inline: 10px; }
+  .pos-ticket-panel .pos-section-label { gap: 4px; font-size: 13px; }
+  .pos-cart-line { gap: 6px; grid-template-columns: 34px minmax(0, 1fr) auto; }
+  .pos-cart-image { width: 34px; height: 34px; }
+  .pos-segmented button { padding-inline: 7px; }
+  .pos-change-pill { min-width: 78px; }
+}
+@container ticket (max-width: 315px) {
+  .pos-section-label .icon { display: none; }
+  .pos-customer-head { gap: 4px; }
+  .pos-guest-fields { grid-template-columns: 1fr 1fr; }
+  .pos-segmented button { padding-inline: 5px; font-size: 11px; }
+  .pos-cart-image { display: none; }
+  .pos-cart-line { grid-template-columns: minmax(0, 1fr) auto; }
+  .pos-cash-label { font-size: 11px; }
+  .pos-cash-grid { gap: 3px; }
+  .pos-page .btn.pos-submit-btn { padding-inline: 10px; font-size: 13px; }
 }
 </style>

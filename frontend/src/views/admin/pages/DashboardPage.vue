@@ -5,7 +5,7 @@ import Chart from 'chart.js/auto'
 import AdminIcon from '../components/AdminIcon.vue'
 import {
   rangeOptions, dateRange, setRange, customRange, invalidDateRange, revenueRangeLabel, exportReport,
-  statOrders, statRevenue, formatPrice,
+  statOrders, statRevenue, shippingRevenue, formatPrice,
   trendMode, setTrendMode, buildTrendData, isLoading, ordersInRange,
   avgOrderValue, buildOrderStatusData, paymentRevenueSummary,
   topProductsList, topProductsPeriod, topProductsDate, topProductsMonth, topProductsYear,
@@ -102,17 +102,14 @@ onBeforeUnmount(() => { [trendChart, statusChart].forEach(chart => chart?.destro
 <template>
   <div class="overview" :aria-busy="isLoading">
     <header class="overview-intro admin-page-head">
-      <h1>Hiệu quả kinh doanh</h1>
-      <button type="button" class="overview-export" @click="exportReport">
+      <h1>Tổng quan</h1>
+      <div class="overview-filters admin-segments" role="group" aria-label="Chọn khoảng thời gian">
+        <button v-for="range in rangeOptions" :key="range.key" type="button" :aria-pressed="dateRange === range.key" @click="setRange(range.key)">{{ range.label }}</button>
+      </div>
+      <button type="button" class="btn btn-dark overview-export" @click="exportReport">
         <AdminIcon name="download" /> Xuất báo cáo
       </button>
     </header>
-
-    <section class="overview-filters" aria-label="Phạm vi báo cáo">
-      <div class="overview-segments" role="group" aria-label="Chọn khoảng thời gian">
-        <button v-for="range in rangeOptions" :key="range.key" type="button" :class="{ 'is-active': dateRange === range.key }" :aria-pressed="dateRange === range.key" @click="setRange(range.key)">{{ range.label }}</button>
-      </div>
-    </section>
 
     <div v-if="dateRange === 'custom'" class="overview-custom-range">
       <div><label for="overview-date-from">Từ ngày</label><input id="overview-date-from" v-model="customRange.from" type="date" :max="customRange.to || undefined" :aria-invalid="invalidDateRange"></div>
@@ -123,15 +120,22 @@ onBeforeUnmount(() => { [trendChart, statusChart].forEach(chart => chart?.destro
     <p v-if="isLoading" class="overview-loading" role="status">Đang cập nhật dữ liệu báo cáo…</p>
     <p v-if="ordersLoadError" class="overview-data-error" role="alert">{{ ordersLoadError }} <button type="button" :disabled="refreshing" @click="reloadOrders">{{ refreshing ? 'Đang tải…' : 'Thử tải lại' }}</button></p>
 
-    <section class="overview-stats" aria-label="Chỉ số tổng quan">
-      <article class="overview-stat overview-stat-orders">
-        <div class="overview-stat-heading"><span title="Gồm mọi trạng thái, kể cả đơn hủy và đơn trả hàng">Tổng đơn đã tạo trong kỳ</span><span class="overview-stat-icon"><AdminIcon name="receipt" /></span></div>
-        <strong class="overview-stat-value">{{ statOrders }} <span class="overview-stat-unit">đơn</span></strong>
-      </article>
+    <section class="overview-stats admin-surface" aria-label="Chỉ số tổng quan">
       <article class="overview-stat">
-        <div class="overview-stat-heading"><span>Doanh thu ghi nhận</span><span class="overview-stat-icon"><AdminIcon name="coins" /></span></div>
-        <strong class="overview-stat-value overview-currency">{{ formatPrice(statRevenue) }}</strong>
-        <p v-if="revenueRangeLabel" class="overview-revenue-period">{{ revenueRangeLabel }}</p>
+        <h2 title="Gồm mọi trạng thái, kể cả đơn hủy và đơn trả hàng">Đơn đã tạo</h2>
+        <strong>{{ statOrders }}</strong>
+      </article>
+      <article class="overview-stat overview-revenue">
+        <div class="overview-revenue-heading">
+          <h2>Doanh thu ghi nhận</h2>
+          <span v-if="revenueRangeLabel">{{ revenueRangeLabel }}</span>
+        </div>
+        <strong>{{ formatPrice(statRevenue) }}</strong>
+        <small v-if="shippingRevenue > 0">Trong đó phí vận chuyển {{ formatPrice(shippingRevenue) }}</small>
+      </article>
+      <article class="overview-stat overview-average">
+        <h2>Trung bình mỗi đơn</h2>
+        <strong>{{ formatPrice(avgOrderValue) }}</strong>
       </article>
     </section>
 
@@ -161,7 +165,6 @@ onBeforeUnmount(() => { [trendChart, statusChart].forEach(chart => chart?.destro
             {{ label }} <strong>{{ statusData.data[index] }}</strong>
           </li>
         </ul>
-        <div class="overview-average"><span>Giá trị trung bình / đơn</span><strong>{{ formatPrice(avgOrderValue) }}</strong></div>
       </section>
     </div>
 
@@ -237,11 +240,11 @@ onBeforeUnmount(() => { [trendChart, statusChart].forEach(chart => chart?.destro
 </template>
 
 <style scoped>
-.overview { --overview-bar-color: #858cc8; display: flex; flex-direction: column; gap: 18px; color: var(--admin-ink); }
-.overview button, .overview input, .overview select { font: inherit; }
+.overview { --overview-bar-color: #858cc8; display: flex; flex-direction: column; gap: var(--admin-page-gap); color: var(--admin-ink); }
+.overview input, .overview select { font: inherit; }
 .overview-data-error { padding: 12px; border: 1px solid var(--admin-danger-line); border-radius: 8px; background: var(--admin-danger-soft); color: var(--admin-danger-dark); font-size: 12px; }
 .overview-data-error button { margin-left: 8px; text-decoration: underline; }
-.overview-channel-total { display: block; margin: -5px 0 18px; font-size: 20px; font-variant-numeric: tabular-nums; }
+.overview-channel-total { display: block; margin: 0 0 12px; font-size: 20px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .overview-product-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 20px; }
 .overview-product-filters label { display: flex; flex-direction: column; gap: 6px; color: #61616b; font-size: 11px; }
 .overview-product-filters input, .overview-product-filters select { min-width: 120px; padding: 8px 10px; border: 1px solid #dedee3; border-radius: 6px; background: #fff; }
@@ -249,37 +252,50 @@ onBeforeUnmount(() => { [trendChart, statusChart].forEach(chart => chart?.destro
 .overview button { cursor: pointer; }
 .overview button:focus-visible, .overview input:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: 3px; }
 .overview > .overview-intro { margin-bottom: 0; }
-.overview-export { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 12px 17px; border: 1px solid var(--admin-accent); border-radius: var(--admin-radius-control); background: var(--admin-accent); color: white; font-size: 12px !important; font-weight: 600 !important; transition: background .18s; }
-.overview-export:hover { background: var(--admin-accent-dark); }
-.overview-filters { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.overview-filters { margin-left: auto; }
+.overview-export :deep(svg) { width: 16px; height: 16px; }
 .overview-segments { display: flex; align-items: center; gap: 3px; padding: 4px; border: 1px solid var(--admin-line); border-radius: 9px; background: #fff; }
 .overview-segments button { flex-shrink: 0; padding: 9px 15px; border: 0; border-radius: 6px; background: transparent; color: var(--admin-muted); font-size: 11px; font-weight: 500; white-space: nowrap; transition: color .15s, background .15s; }
 .overview-segments button:hover { color: var(--admin-accent-dark); background: var(--admin-canvas); }
 .overview-segments button.is-active { color: var(--admin-accent-dark); background: var(--admin-accent-soft); font-weight: 600; }
-.overview-custom-range { display: flex; align-items: end; gap: 14px; padding: 16px 20px; border: 1px solid #e7e7eb; border-radius: 10px; background: #fff; }
-.overview-custom-range label { display: block; margin-bottom: 7px; color: #61616b; font-size: 11px; font-weight: 500; }
-.overview-custom-range input { min-width: 170px; padding: 9px 12px; border: 1px solid #dedee3; border-radius: 6px; background: white; color: #222; font-size: 12px; }
+.overview-custom-range { display: flex; align-items: end; gap: 12px; padding: 10px var(--admin-table-edge); border: 1px solid #e7e7eb; border-radius: 10px; background: #fff; }
+.overview-custom-range label { margin-right: 10px; color: #61616b; font-size: 11px; font-weight: 500; }
+.overview-custom-range input { min-width: 158px; padding: 7px 10px; border: 1px solid #dedee3; border-radius: 6px; background: white; color: #222; font-size: 12px; }
 .overview-date-divider { padding-bottom: 9px; color: #999; }
 .overview-loading { margin: -10px 0; color: #777780; font-size: 12px; }
-.overview-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.overview-stat { min-width: 0; padding: 20px 22px; border: 1px solid var(--admin-line); border-radius: var(--admin-radius-panel); background: var(--admin-panel); box-shadow: var(--admin-panel-shadow); }
-.overview-stat-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--admin-muted); font-size: 13px; font-weight: 550; }
-.overview-stat-icon { display: inline-grid; flex-shrink: 0; width: 38px; height: 38px; place-items: center; border: 1px solid var(--admin-accent-line); border-radius: 10px; background: var(--admin-accent-soft); color: var(--admin-accent-dark); }
-.overview-stat-orders .overview-stat-icon { border-color: var(--admin-line); background: var(--admin-canvas); color: var(--admin-ink); }
-.overview-stat-value { display: block; margin-top: 8px; font-size: clamp(25px, 2.35vw, 34px); line-height: 1.25; font-weight: 690; letter-spacing: -.05em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.overview-stat-unit { color: var(--admin-muted); font-size: 14px; font-weight: 550; letter-spacing: 0; }
-.overview-revenue-period { margin: 8px 0 0; font-size: 11px; color: var(--admin-muted); line-height: 1.6; }
-.overview-currency { color: var(--admin-ink); }
-.overview-chart-grid { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr); gap: 20px; }
+.overview-stats {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: center;
+  padding-block: 15px;
+}
+.overview-stat { padding-inline: clamp(16px, 2vw, 30px); }
+.overview-stat + .overview-stat { border-left: 1px solid var(--admin-line); }
+.overview-stat h2 { color: var(--admin-muted); font-size: 13px; font-weight: 500; }
+.overview-stat strong {
+  display: block;
+  margin-top: 4px;
+  font-size: clamp(22px, 2vw, 29px);
+  font-weight: 680;
+  line-height: 1.25;
+  letter-spacing: -.035em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.overview-revenue small { display: block; margin-top: 3px; font-size: 12px; color: var(--admin-muted); }
+.overview-revenue strong { color: var(--admin-accent-dark); }
+.overview-revenue-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 1px 10px; }
+.overview-revenue-heading span { color: var(--admin-muted); font-size: 11px; }
+.overview-chart-grid { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(312px, 1fr); gap: var(--admin-page-gap); }
 .overview-panel { min-width: 0; overflow: hidden; padding: var(--admin-table-edge); border: 1px solid var(--admin-line); border-radius: var(--admin-radius-panel); background: var(--admin-panel); box-shadow: var(--admin-panel-shadow); }
-.overview-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.overview-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .overview-panel-heading h2 { margin: 0; color: var(--admin-ink); font-size: 15px; font-weight: 650; letter-spacing: -.025em; line-height: 1.5; }
 .overview-segments-small { gap: 0; padding: 3px; background: var(--admin-canvas); }
 .overview-segments-small button { padding: 6px 11px; font-size: 10px; }
 .overview-chart { position: relative; min-width: 0; }
-.overview-trend-chart { height: 285px; }
+.overview-trend-chart { height: clamp(210px, 38dvh, 285px); }
 .overview-order-status { display: flex; flex-direction: column; }
-.overview-status-chart { min-height: 166px; height: 185px; }
+.overview-status-chart { height: clamp(136px, 26dvh, 185px); }
 .overview-status-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px 12px; padding: 0; margin: 12px 0 0; color: var(--admin-muted); font-size: 11px; list-style: none; }
 .overview-status-legend li { display: flex; align-items: center; gap: 4px; }
 .overview-status-legend li span { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; }
@@ -288,18 +304,15 @@ onBeforeUnmount(() => { [trendChart, statusChart].forEach(chart => chart?.destro
 .overview-chart-empty > :deep(svg) { width: 30px; height: 30px; margin-bottom: 6px; color: #b3b3bb; }
 .overview-chart-empty strong { color: #5e5e69; font-size: 12px; font-weight: 500; }
 .overview-empty-ring { width: 90px; height: 90px; margin-bottom: 12px; border: 13px solid #f0f0f3; border-radius: 50%; }
-.overview-average { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 19px; padding-top: 17px; border-top: 1px solid #efeff2; }
-.overview-average span { color: var(--admin-muted); font-size: 10px; }
-.overview-average strong { font-size: 15px; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
 .overview-payment-channels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 25px; }
 .overview-payment-channel + .overview-payment-channel { padding-left: 25px; border-left: 1px solid #ececf0; }
-.overview-payment-channel h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 18px; font-size: 11px; font-weight: 600; }
+.overview-payment-channel h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; font-weight: 600; }
 .overview-payment-channel h3 :deep(svg) { color: #95959f; font-size: 15px; }
-.overview-payment-channel dl { display: flex; flex-direction: column; gap: 15px; margin: 0; }
+.overview-payment-channel dl { display: flex; flex-direction: column; gap: 8px; margin: 0; }
 .overview-payment-channel dl > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 7px; }
-.overview-payment-channel dt { color: var(--admin-muted); font-size: 10px; font-weight: 400; }
-.overview-payment-channel dd { margin: 0; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.overview-products-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.overview-payment-channel dt { color: var(--admin-muted); font-size: 12px; font-weight: 400; }
+.overview-payment-channel dd { margin: 0; overflow-wrap: anywhere; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.overview-products-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--admin-page-gap); }
 .overview-neutral-tag { flex-shrink: 0; padding: 5px 8px; border: 1px solid #e9e9ed; border-radius: 5px; background: #fafafa; color: #777780; font-size: 9px; }
 .overview-table-wrap { overflow-x: auto; overscroll-behavior-x: contain; margin: 0 calc(-1 * var(--admin-table-edge)) calc(-1 * var(--admin-table-edge)); }
 .overview-table-scroll { max-height: 350px; scrollbar-width: thin; scrollbar-color: #d9d9df transparent; }
@@ -322,47 +335,48 @@ onBeforeUnmount(() => { [trendChart, statusChart].forEach(chart => chart?.destro
 .overview-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; min-height: 164px; padding: 20px 6px; text-align: center; }
 .overview-empty > :deep(svg) { display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; padding: 11px; margin-bottom: 3px; border-radius: 11px; background: #f6f6f8; color: #adadb6; font-size: 19px; }
 .overview-empty strong { color: #666671; font-size: 11px; font-weight: 500; }
-@media (min-width: 1600px) {
-  .overview-currency { font-size: 29px; }
-}
 @media (max-width: 1199px) {
-  .overview-stat { padding: 18px; }
-  .overview-stats { gap: 12px; }
-  .overview-stat-heading { font-size: 10px; }
-  .overview-stat-icon { width: 29px; height: 29px; font-size: 13px; }
   .overview-chart-grid { grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); }
   .overview-payment-channels { gap: 16px; }
   .overview-payment-channel + .overview-payment-channel { padding-left: 16px; }
+  .overview-stat { padding-inline: 14px; }
+  .overview-stat h2 { font-size: 12px; }
 }
 @media (max-width: 991px) {
-  .overview-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .overview-stat { padding: 20px; }
-  .overview-currency { font-size: 27px; }
   .overview-chart-grid, .overview-products-grid { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 575px) {
-  .overview { gap: 18px; }
-  .overview-intro { align-items: flex-start; flex-direction: column; gap: 16px; }
-  .overview-export { width: 100%; padding: 11px 15px; }
-  .overview-filters { flex-direction: column; align-items: stretch; gap: 10px; }
-  .overview-segments { overflow-x: auto; }
-  .overview-filters .overview-segments button { flex: 1; padding: 9px 7px; font-size: 10px; }
-  .overview-custom-range { align-items: stretch; gap: 10px; padding: 14px; }
+@media (max-width: 760px) {
+  .overview-filters { order: 1; width: 100%; }
+  .overview-filters button { flex: 1 0 auto; white-space: nowrap; }
+  .overview-custom-range label { display: block; margin-bottom: 4px; }
   .overview-custom-range > div { flex: 1; min-width: 0; }
-  .overview-custom-range input { width: 100%; min-width: 0; padding: 8px 5px; font-size: 10px; }
+  .overview-custom-range input { width: 100%; min-width: 0; padding: 8px 5px; font-size: 12px; }
   .overview-date-divider { display: none; }
-  .overview-stats { gap: 10px; }
-  .overview-stat { padding: 14px; }
-  .overview-stat-heading { align-items: flex-start; flex-direction: column-reverse; gap: 12px; font-size: 10px; }
-  .overview-stat-value { margin-top: 10px; font-size: 27px; }
-  .overview-currency { font-size: 20px; line-height: 1.65; }
-  .overview-revenue-period { font-size: 10px; }
-  .overview-panel-heading { gap: 10px; margin-bottom: 17px; }
+}
+@media (max-width: 575px) {
+  .overview .overview-filters button { padding-inline: 2px; font-size: 11px; }
+  .overview-stats { grid-template-columns: minmax(0, .85fr) minmax(0, 1.3fr); row-gap: 10px; padding-block: 12px; }
+  .overview-stat { padding-inline: 12px; }
+  .overview-stat strong { font-size: 18px; }
+  .overview-revenue-heading span { font-size: 10px; }
+  .overview-stats .overview-average {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding-top: 7px;
+    border-left: 0;
+    border-top: 1px solid var(--admin-line);
+  }
+  .overview-average strong { font-size: 15px; }
+  .overview-panel-heading { gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
   .overview-panel-heading h2 { font-size: 13px; }
   .overview-segments-small button { padding: 6px 9px; font-size: 9px; }
   .overview-trend-chart { height: 240px; }
   .overview-table td { font-size: 10px; }
-  .overview-payment-channel dl > div { align-items: flex-start; flex-direction: column; gap: 5px; }
-  .overview-payment-channel dd { font-size: 11px; }
+  .overview-payment-channels { grid-template-columns: minmax(0, 1fr); }
+  .overview-payment-channel + .overview-payment-channel { padding: 12px 0 0; border-top: 1px solid var(--admin-line); border-left: 0; }
+  .overview-channel-total { font-size: 17px; }
 }
 </style>

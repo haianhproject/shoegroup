@@ -9,8 +9,8 @@ import { openForm, filteredSizes, toggleCatalogStatus, sizeCount, sizeSearch, si
 <template>
   <div class="fade-in admin-catalog-page">
     <header class="page-header admin-page-head">
-      <h1>Quản lý kích cỡ</h1>
-      <button @click="openForm('sizes')" class="btn btn-dark btn-sm rounded-2 font-bold shadow-sm px-3"><i class="icon icon-plus-lg mr-1"></i> Thêm kích cỡ</button>
+      <h1>Kích cỡ</h1>
+      <button @click="openForm('sizes')" type="button" class="btn btn-dark"><i class="icon icon-plus-lg" aria-hidden="true"></i> Thêm kích cỡ</button>
     </header>
     <section class="admin-list" aria-label="Danh sách kích cỡ">
       <div class="admin-list-toolbar">
@@ -26,8 +26,8 @@ import { openForm, filteredSizes, toggleCatalogStatus, sizeCount, sizeSearch, si
           </thead>
           <tbody>
             <tr v-for="s in filteredSizes" :key="s.id">
-              <td class="font-medium" v-text="s.name"></td>
-              <td class="text-sm text-gray-600" v-text="s.standard || '—'"></td>
+              <td class="font-medium" data-label="Kích cỡ" v-text="s.name"></td>
+              <td class="text-sm text-gray-600" data-label="Hệ kích cỡ" v-text="s.standard || '—'"></td>
               <td><ActivityStatus :active="s.active" /></td>
               <td>
                 <div class="admin-row-actions">

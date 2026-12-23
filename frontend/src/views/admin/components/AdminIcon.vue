@@ -1,6 +1,6 @@
 <script setup>
 import {
-  Archive, ArrowRight, BadgeCheck, BriefcaseBusiness, CalendarDays,
+  Archive, ArrowRight, BadgeCheck, BriefcaseBusiness,
   ChartNoAxesColumnIncreasing, ChevronDown, ChevronRight, Coins, CreditCard,
   Download, Globe, House, Layers, LayoutGrid, LogOut, Menu, Package, Palette,
   ReceiptText, RefreshCw, RotateCcw, Ruler, Search,
@@ -14,7 +14,6 @@ const icons = {
   award: BadgeCheck,
   box: Package,
   briefcase: BriefcaseBusiness,
-  calendar: CalendarDays,
   category: Trophy,
   chart: ChartNoAxesColumnIncreasing,
   chevron: ChevronRight,

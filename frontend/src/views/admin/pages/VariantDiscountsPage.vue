@@ -2,13 +2,14 @@
 <script setup>
 import { computed } from 'vue'
 import AdminSearch from '../components/AdminSearch.vue'
+import PromotionPeriod from '../components/PromotionPeriod.vue'
 import AdminDrawer from '../components/AdminDrawer.vue'
 import {
   db, filteredVariantDiscounts, variantDiscountSearch, variantStatusFilter, discountStatuses,
   variantColorOptions, variantDiscountTypes,
   variantDiscountModal, openVariantDiscountForm, openVariantDiscountDetail, closeVariantDiscountForm, saveVariantDiscount,
   getVariantInfo, formatVariantDiscountValue, getVariantDiscountStatus, variantAlreadyDiscounted,
-  formatPromotionDate, toggleVariantDiscount, isExpired,
+  toggleVariantDiscount, isExpired,
 } from '../adminStore'
 import fallbackProductImage from '../../../../img/hero-sneakers.jpg'
 
@@ -32,7 +33,7 @@ function imageError(event) {
 <template>
   <div class="fade-in promotion-page">
     <header class="admin-page-head">
-      <h1>Quản lý khuyến mại sản phẩm</h1>
+      <h1>Khuyến mại sản phẩm</h1>
       <button type="button" class="btn btn-dark" @click="openVariantDiscountForm()"><i class="icon icon-plus-lg" aria-hidden="true"></i>Thêm khuyến mại</button>
     </header>
     <section class="admin-list" aria-label="Danh sách khuyến mại sản phẩm">
@@ -44,8 +45,6 @@ function imageError(event) {
       <div class="table-responsive" tabindex="0" role="region" aria-label="Danh sách khuyến mại sản phẩm">
         <table class="table admin-data-table promotion-table product-promotion-table">
           <colgroup>
-            <col class="admin-col-code">
-            <col class="admin-col-image">
             <col>
             <col class="promotion-col-color">
             <col class="promotion-col-value">
@@ -55,9 +54,7 @@ function imageError(event) {
           </colgroup>
           <thead>
             <tr>
-              <th scope="col">Mã khuyến mại</th>
-              <th scope="col">Hình ảnh</th>
-              <th scope="col">Tên sản phẩm</th>
+              <th scope="col">Sản phẩm</th>
               <th scope="col">Màu áp dụng</th>
               <th scope="col">Giá trị</th>
               <th scope="col" class="promotion-time">Thời gian</th>
@@ -66,14 +63,20 @@ function imageError(event) {
             </tr>
           </thead>
           <tbody>
-            <tr v-if="!filteredVariantDiscounts.length"><td colspan="8" class="text-center text-gray-600 py-5">Không có khuyến mại sản phẩm phù hợp.</td></tr>
+            <tr v-if="!filteredVariantDiscounts.length"><td colspan="6" class="text-center text-gray-600 py-5">Không có khuyến mại sản phẩm phù hợp.</td></tr>
             <tr v-for="vd in filteredVariantDiscounts" :key="vd.id">
-              <td data-label="Mã khuyến mại"><span class="admin-record-code">{{ vd.code }}</span></td>
-              <td data-label="Hình ảnh"><img :src="getVariantInfo(vd).image || fallbackProductImage" :alt="getVariantInfo(vd).product_name" width="44" height="44" class="promotion-image" @error="imageError"></td>
-              <td class="promotion-product-name" data-label="Tên sản phẩm"><strong>{{ getVariantInfo(vd).product_name }}</strong></td>
+              <td class="promotion-product-name" data-label="Sản phẩm">
+                <div class="admin-record">
+                  <img :src="getVariantInfo(vd).image || fallbackProductImage" alt="" width="44" height="44" class="promotion-image" @error="imageError">
+                  <div>
+                    <strong>{{ getVariantInfo(vd).product_name }}</strong>
+                    <span class="admin-record-code"><span class="sr-only">Mã khuyến mại </span>{{ vd.code }}</span>
+                  </div>
+                </div>
+              </td>
               <td data-label="Màu áp dụng"><div class="promotion-color"><span class="promotion-swatch" :style="{backgroundColor:getVariantInfo(vd).color_hex}"></span>{{ getVariantInfo(vd).color }}</div><small class="text-gray-600">{{ vd.apply_scope==='variant' ? 'Chương trình cũ: '+getVariantInfo(vd).size : 'Mọi kích cỡ' }}</small></td>
               <td data-label="Giá trị">{{ formatVariantDiscountValue(vd) }}</td>
-              <td class="promotion-time" data-label="Thời gian"><div class="promotion-period"><span>Từ {{ formatPromotionDate(vd.start_date) }}</span><span>Đến {{ formatPromotionDate(vd.end_date,true) }}</span></div></td>
+              <td class="promotion-time" data-label="Thời gian"><PromotionPeriod :start="vd.start_date" :end="vd.end_date" /></td>
               <td data-label="Trạng thái"><span class="order-pill" :class="getVariantDiscountStatus(vd).cls">{{ getVariantDiscountStatus(vd).label }}</span></td>
               <td data-label="Thao tác"><div class="admin-row-actions">
                 <button type="button" class="btn btn-sm btn-light border" @click="openVariantDiscountDetail(vd)" :aria-label="'Xem khuyến mại '+getVariantInfo(vd).product_name" title="Xem chi tiết"><i class="icon icon-eye" aria-hidden="true"></i></button>

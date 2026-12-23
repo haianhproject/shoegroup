@@ -9,7 +9,7 @@ export {
   applyPosStockUpdates, loadPosCart, resetPosOrder, switchPosCart, addPendingPosCart,
   closePendingPosCart, posInvoiceModal, posInvoiceCompletedAt, closePosInvoice,
   openLastPosInvoice, printPosInvoice, posSearch, posSizeFilter, posColorFilter,
-  posCatalogVariants, posSizeOptions, posColorOptions, posVariants, addToCart,
+  posCatalogVariants, posSizeOptions, posColorOptions, posVariants, groupPosProducts, addToCart,
   removeCartItem, posCartItemMax, validateCartItemQty, posSubtotal, posCouponList,
   posDiscountAmount, posGrandTotal, usePosExactCash, posChange, applyPosCoupon,
   clearPosCoupon, posCustomerSearch, posCustomerSaving, selectedPosCustomer,
@@ -25,7 +25,7 @@ export {
 export {
   rangeOptions, dateRange, customRange, invalidDateRange, setRange, ordersInRange,
   statAccounts, statProducts, statOrders, localDateKey, revenueDate,
-  revenueOrdersInRange, statRevenue, revenueRangeLabel, exportReport, validOrdersInRange,
+  revenueOrdersInRange, statRevenue, shippingRevenue, revenueRangeLabel, exportReport, validOrdersInRange,
   avgOrderValue, buildOrderStatusData, buildPaymentMethodData, paymentRevenueSummary,
   revenuePeriod, revenueByPeriod, topProductsPeriod, topProductsDate, topProductsMonth,
   topProductsYear, topProductsList, inventoryByColor, lowStockList, topCustomerByOrders,
@@ -95,5 +95,6 @@ export {
   deleteProduct, toggleProductStatus, executeConfirm
 } from '../../stores/admin/confirm';
 export {
-  mapOrder, mergeOrders, ordersLoadError, refreshOrders, fetchAllData
+  mapOrder, mergeOrders, ordersLoadError, refreshOrders, fetchAllData,
+  fetchCatalog, catalogReady, catalogLoading, catalogError
 } from '../../stores/admin/data';

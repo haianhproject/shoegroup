@@ -112,6 +112,8 @@ async function main() {
         if(name==='pos') {
           const old=await page.evaluate(()=>JSON.parse(JSON.stringify(window.auditStore.activePosOrder.value)));
           await page.evaluate(()=>{const s=window.auditStore;Object.assign(s.activePosOrder.value,{customer_type:'Khách lẻ',customer_name:'Khách thử',customer_phone:'0901234567',payment_method:'Tiền mặt',cash_given:500000,coupon_code:'',cart:[{key:999,variant_id:999,product_id:1,name:'Giày kiểm thử',sku:'SG-TEST-40',color:'Đen',size:'40',quantity:1,price:250000}]});});
+          const ticket = page.locator('.pos-mobile-switch button').last();
+          if (await ticket.isVisible()) await ticket.click();
           await page.getByRole('button',{name:'Tạo đơn / Thanh toán'}).click();
           assert.equal(await page.getByRole('dialog',{name:'Xác nhận thanh toán',exact:true}).count(),1);
           assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
@@ -179,14 +181,17 @@ async function main() {
           await page.screenshot({path:path.join(out,`promotion-form-${width}.png`),fullPage:true});
         }
         if(name==='products') {
-          assert.deepEqual(await page.locator('.products-table thead th').allTextContents(),['Mã sản phẩm','Ảnh sản phẩm','Tên giày','Thương hiệu','Khoảng giá','Tồn kho','Trạng thái','Thao tác']);
-          assert.ok((await page.locator('.products-table tbody tr').first().locator('td').count())===8);
+          assert.deepEqual(await page.locator('.products-table thead th').allTextContents(),['Sản phẩm','Khoảng giá','Tồn kho','Trạng thái','Thao tác']);
+          const firstProduct=page.locator('.products-table tbody tr').first();
+          assert.equal(await firstProduct.locator('td').count(),5);
+          assert.equal(await firstProduct.locator('.catalog-identity img').count(),1);
           assert.equal(await page.locator('.products-page .products-description').count(),0);
-          const ids=await page.evaluate(()=>window.auditStore.filteredProducts.value.map(p=>p.id));assert.deepEqual(ids,[...ids].sort((a,b)=>a-b));
+          const codes=await page.evaluate(()=>window.auditStore.filteredProducts.value.map(p=>p.code || window.auditStore.formatProductCode(p.id)));
+          assert.deepEqual(await page.locator('.products-table .admin-record-code').allTextContents(),codes);
           if(width===1440) {
             for(const laptopWidth of [1366,1440]) {
               await page.setViewportSize({width:laptopWidth,height:900});await page.waitForTimeout(350);
-              const fits=await page.locator('.products-table-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1);
+              const fits=await page.locator('.products-page .table-responsive').evaluate(el=>el.scrollWidth<=el.clientWidth+1);
               assert.equal(fits,true,`Product actions need horizontal scrolling at ${laptopWidth}`);
               await page.screenshot({path:path.join(out,`products-fit-${laptopWidth}.png`),fullPage:true});
             }

@@ -10,6 +10,7 @@ const request=(url,method='GET',body,user=admin,headers={})=>api(url,{method,bod
 const ok=(r,status=200)=>{assert.equal(r.status,status,JSON.stringify(r));return r.data;};
 const rows=async sql=>(await pool.request().query(sql)).recordset;
 const detail=id=>request(`/orders/${id}/after-sales`,'GET',undefined,users[0]).then(ok);
+const revenue=async()=>ok(await request('/v2/dashboard/summary')).recognizedRevenue;
 const state=id=>rows(`SELECT * FROM Orders WHERE OrderID=${Number(id)}`).then(r=>r[0]);
 const inventory=id=>rows(`SELECT StockQuantity stock,DamagedQuantity damaged,Version version FROM ProductVariants WHERE ProductVariantID=${Number(id)}`).then(r=>r[0]);
 const change=(id,status)=>request(`/orders/${id}/status`,'PUT',{status,reason:'Kiểm thử giao hàng và hậu mãi'}).then(ok);
@@ -166,10 +167,15 @@ async function main(){
     const history=ok(await request('/returns?scope=CLOSED')).find(r=>r.id===manualReceipt.result.return_id);assert.equal(history.items.length,2);assert.equal(history.items[0].damaged_quantity,1);
     assert.ok((await detail(manual.id)).refunds.every(r=>!Object.hasOwn(r,'reference')));
   });
-  await check('the remaining products and shipping can be received and settled together once',async()=>{
+  await check('settling the remaining products ignores the legacy shipping option and retains the fee',async()=>{
     const d=await detail(manual.id),body=manualBody(manual,{refund_shipping:true,confirm_paid:true,reference:'ZALO-FINAL-TWO',refund_note:'Đã hoàn phần còn lại theo chứng từ thực tế.',items:d.items.map(i=>({order_detail_id:i.order_detail_id,quantity:i.remaining_quantity,damaged_quantity:0}))});
+    const goods=manual.order.TotalAmount-manual.order.ShippingFee;
+    assert.ok(manual.order.ShippingFee>0);
+    assert.equal(d.shipping_refundable_amount,0);
+    assert.equal(d.remaining_refundable_amount,goods-900000);
     const result=ok(await register(manual,body));assert.equal(result.status,'COMPLETED');
-    assert.equal((await state(manual.id)).PaymentStatus,'Hoàn tiền');assert.equal((await state(manual.id)).ReturnAdjustmentAmount,manual.order.TotalAmount);
+    assert.equal(result.refund_amount,goods-900000);assert.equal(result.shipping_refund_amount,0);
+    assert.equal((await state(manual.id)).PaymentStatus,'Đã thanh toán');assert.equal((await state(manual.id)).ReturnAdjustmentAmount,goods);
     assert.equal(ok(await register(manual,body)).unchanged,true);
     assert.equal((await detail(manual.id)).can_request,false);assert.deepEqual((await detail(manual.id)).items.map(i=>i.refunded_quantity),[3,3]);
   });
@@ -186,10 +192,12 @@ async function main(){
     assert.equal((await inventory(f.variants[0].id)).stock,9);assert.equal((await inventory(f.variants[0].id)).damaged,1);assert.equal((await detail(f.id)).returns.length,0);
   });
   await rows("INSERT Coupons(CouponCode,UsageLimit,UsedCount,ExpiryDate,IsActive,DiscountType,DiscountValue,MinOrderAmount,MaxDiscountAmount,StartDate,PerUserLimit) SELECT 'AUDIT-SIMPLE',UsageLimit,0,ExpiryDate,IsActive,DiscountType,DiscountValue,MinOrderAmount,MaxDiscountAmount,StartDate,PerUserLimit FROM Coupons WHERE CouponCode='AUDIT-MULTI'");
+  const beforeSimple=await revenue();
   const simple=await fixture({coupon:'AUDIT-SIMPLE',two:true});
   const simpleBody={simple:true,request_key:randomUUID(),refund_method:'BANK',reason:'abc',items:[{order_detail_id:simple.lines[0].order_detail_id,quantity:1}]};
   let simpleResult;
   await check('simple returns need only selected quantities and cash/bank, without proof or condition checkboxes',async()=>{
+    assert.equal(await revenue(),beforeSimple+simple.order.TotalAmount);
     const before=await inventory(simple.variants[0].id);
     ok(await register(simple,{...simpleBody,refund_method:'INVALID'}),400);
     ok(await register(simple,{...simpleBody,items:[{order_detail_id:simple.lines[0].order_detail_id,quantity:4}]}),409);
@@ -200,6 +208,9 @@ async function main(){
     assert.equal(simpleResult.goods_refund_amount,270000);assert.equal(simpleResult.shipping_refund_amount,0);
     assert.equal((await inventory(simple.variants[0].id)).stock,before.stock+1);assert.equal((await inventory(simple.variants[0].id)).damaged,before.damaged);
     const d=await detail(simple.id);assert.equal(d.refunds[0].status,'SUCCESS');assert.equal(d.refunds[0].refund_method,'BANK');assert.equal(d.items[0].refunded_quantity,1);
+    assert.equal(d.shipping_refundable_amount,0);
+    assert.equal(d.remaining_refundable_amount,simple.order.TotalAmount-simple.order.ShippingFee-270000);
+    assert.equal(await revenue(),beforeSimple+simple.order.TotalAmount-270000);
     assert.equal((await state(simple.id)).PaymentStatus,'Đã thanh toán');assert.equal((await state(simple.id)).ReturnAdjustmentAmount,270000);
   });
   await check('simple receipt retries preserve refund method and cannot repeat the stock or revenue adjustment',async()=>{
@@ -212,16 +223,20 @@ async function main(){
   await check('remaining products can be returned for cash without a receipt code or mandatory note',async()=>{
     const d=await detail(simple.id);assert.equal(d.shipping_fee,simple.order.ShippingFee);assert.equal(d.goods_total,simple.order.TotalAmount-simple.order.ShippingFee);
     const body={simple:true,request_key:randomUUID(),refund_method:'CASH',items:d.items.map(i=>({order_detail_id:i.order_detail_id,quantity:i.remaining_quantity}))};
-    const result=ok(await register(simple,body));assert.equal(result.status,'COMPLETED');assert.equal((await state(simple.id)).PaymentStatus,'Hoàn tiền');
-    const remainingGoods=d.goods_total-270000;assert.equal(result.goods_refund_amount,remainingGoods);assert.equal(result.shipping_refund_amount,simple.order.ShippingFee);assert.equal(result.refund_amount,remainingGoods+Number(simple.order.ShippingFee));
+    const result=ok(await register(simple,body));assert.equal(result.status,'COMPLETED');assert.equal((await state(simple.id)).PaymentStatus,'Đã thanh toán');
+    const remainingGoods=d.goods_total-270000;assert.equal(result.goods_refund_amount,remainingGoods);assert.equal(result.shipping_refund_amount,0);assert.equal(result.refund_amount,remainingGoods);
     const again=ok(await register(simple,body));assert.equal(again.unchanged,true);assert.equal(again.shipping_refund_amount,result.shipping_refund_amount);assert.equal(again.goods_refund_amount,remainingGoods);
     assert.equal(result.refund_method,'CASH');assert.equal(again.refund_method,'CASH');
-    const after=await detail(simple.id);assert.ok(after.items.every(i=>i.remaining_quantity===0));assert.equal(after.refunds[0].refund_method,'CASH');assert.equal((await state(simple.id)).ReturnAdjustmentAmount,simple.order.TotalAmount);
-    assert.equal(after.shipping_refundable_amount,0);assert.equal(after.returns.reduce((sum,r)=>sum+Number(r.shipping_refund_amount),0),Number(simple.order.ShippingFee));
+    const after=await detail(simple.id);assert.ok(after.items.every(i=>i.remaining_quantity===0));assert.equal(after.refunds[0].refund_method,'CASH');assert.equal((await state(simple.id)).ReturnAdjustmentAmount,d.goods_total);
+    assert.equal(after.shipping_refundable_amount,0);assert.equal(after.remaining_refundable_amount,0);
+    assert.equal(after.returns.reduce((sum,r)=>sum+Number(r.shipping_refund_amount),0),0);
+    assert.equal(after.refunds.reduce((sum,r)=>sum+Number(r.amount),0),d.goods_total);
+    assert.equal(await revenue(),beforeSimple+simple.order.ShippingFee);
     const adminOrders=ok(await request('/orders'));
     const customerOrders=ok(await request(`/customers/${users[0].id}/orders`,'GET',undefined,users[0]));
     for(const orders of [adminOrders,customerOrders]) {
       const order=orders.find(o=>o.id===simple.id);
+      assert.equal(order.net_shipping_fee,simple.order.ShippingFee);
       assert.deepEqual(order.completed_refunds.map(refund=>[refund.refund_method,refund.amount]),[
         ['CASH',result.refund_amount],['BANK',simpleResult.refund_amount],
       ]);
@@ -231,22 +246,34 @@ async function main(){
       [result.return_id,'SUCCESS','CASH'],[simpleResult.return_id,'SUCCESS','BANK'],
     ]);
   });
-  await check('whole-order returns automatically refund actual shipping across all variants and cannot be repeated',async()=>{
+  await check('a single whole-order return across all variants retains exactly the paid shipping even after replay',async()=>{
+    const baseline=await revenue();
     const f=await fixture({quantity:1,two:true,bank:true});const d=await detail(f.id);
+    assert.ok(f.order.ShippingFee>0);assert.equal(d.shipping_refundable_amount,0);
+    assert.equal(d.remaining_refundable_amount,f.order.TotalAmount-f.order.ShippingFee);
     const body={simple:true,request_key:randomUUID(),refund_method:'BANK',refund_shipping:false,items:d.items.map(i=>({order_detail_id:i.order_detail_id,quantity:i.remaining_quantity})),refund_amount:999999999};
-    const result=ok(await register(f,body));assert.equal(result.refund_amount,f.order.TotalAmount);assert.equal(result.goods_refund_amount,700000);assert.equal(result.shipping_refund_amount,f.order.ShippingFee);
+    const result=ok(await register(f,body));assert.equal(result.refund_amount,f.order.TotalAmount-f.order.ShippingFee);assert.equal(result.goods_refund_amount,700000);assert.equal(result.shipping_refund_amount,0);
     const after=await detail(f.id);assert.equal(after.returns[0].shipping_refund_amount,result.shipping_refund_amount);assert.equal(after.shipping_refundable_amount,0);
+    assert.equal(after.remaining_refundable_amount,0);assert.equal(after.can_request,false);
+    assert.equal((await state(f.id)).ReturnAdjustmentAmount,700000);
     const listed=ok(await request('/returns?scope=ALL')).find(r=>r.id===result.return_id);assert.equal(listed.shipping_refund_amount,result.shipping_refund_amount);
+    assert.equal(ok(await register(f,body)).unchanged,true);
     const before=await Promise.all(f.variants.map(v=>inventory(v.id)));ok(await register(f,{...body,request_key:randomUUID()}),409);assert.deepEqual(await Promise.all(f.variants.map(v=>inventory(v.id))),before);
+    assert.equal(await revenue(),baseline+f.order.ShippingFee);
   });
   await check('freeship coupons keep product refunds intact and never refund shipping that the customer did not pay',async()=>{
+    const baseline=await revenue();
     ok(await request('/discounts','POST',{code:'AUDIT-FREE-SHIP',name:'Free shipping audit',discount_type:'freeship',value:0,quantity:null,expiry:'2099-12-31',active:true}));
     const f=await fixture({quantity:2,coupon:'AUDIT-FREE-SHIP'});assert.ok(f.order.ShippingFee>0);assert.equal(f.order.TotalAmount,600000);
+    assert.equal(ok(await request('/orders')).find(o=>o.id===f.id).net_shipping_fee,0);
+    assert.equal(ok(await request('/customers/'+users[0].id+'/orders','GET',undefined,users[0])).find(o=>o.id===f.id).net_shipping_fee,0);
     const original=await detail(f.id);assert.equal(original.shipping_fee,0);assert.equal(original.shipping_refundable_amount,0);assert.equal(original.goods_total,600000);assert.equal(original.items[0].net_line_total,600000);
     const body={simple:true,request_key:randomUUID(),refund_method:'CASH',items:[{order_detail_id:f.lines[0].order_detail_id,quantity:1}]};
     const first=ok(await register(f,body));assert.equal(first.refund_amount,300000);assert.equal(first.shipping_refund_amount,0);
     const last=ok(await register(f,{...body,request_key:randomUUID(),refund_shipping:true}));assert.equal(last.refund_amount,300000);assert.equal(last.shipping_refund_amount,0);
     const after=await detail(f.id);assert.equal(after.shipping_fee,0);assert.equal(after.returns.reduce((sum,r)=>sum+r.refund_amount,0),600000);assert.equal((await state(f.id)).ReturnAdjustmentAmount,600000);
+    assert.equal(after.remaining_refundable_amount,0);assert.equal(after.payment_status,'Hoàn tiền');
+    assert.equal(await revenue(),baseline);
   });
   await check('simple warehouse cancellation derives all quantities from the undelivered order and creates no COD refund',async()=>{
     const f=await fixture({delivered:false});await change(f.id,'Đã xác nhận');await change(f.id,'Đang vận chuyển');await change(f.id,'Giao hàng thất bại');
@@ -254,7 +281,7 @@ async function main(){
     assert.equal((await inventory(f.variants[0].id)).stock,before.stock+3);assert.equal((await inventory(f.variants[0].id)).damaged,before.damaged);
     assert.equal((await state(f.id)).Status,'Đã hủy');assert.equal((await state(f.id)).IsCountedAsRevenue,false);assert.equal((await detail(f.id)).refunds.length,0);
     const closed=await inventory(f.variants[0].id);assert.equal(ok(await request(`/orders/${f.id}/warehouse-return`,'POST',{simple:true})).unchanged,true);assert.deepEqual(await inventory(f.variants[0].id),closed);
-    ok(await request(`/orders/${simple.id}/warehouse-return`,'POST',{simple:true}),409);
+    ok(await request(`/orders/${simple.id}/warehouse-return`,'POST',{simple:true,refund_method:'BANK'}),409);
   });
   await check('simple prepaid warehouse cancellation restores stock and records the selected refund method atomically',async()=>{
     const f=await fixture({delivered:false,bank:true});await change(f.id,'Đã xác nhận');await change(f.id,'Đang vận chuyển');
@@ -318,10 +345,14 @@ async function main(){
     ok(await confirm(f,tx,'BANK-ONE'));assert.equal(ok(await confirm(f,tx,'BANK-ONE')).unchanged,true);ok(await confirm(f,tx,'DIFFERENT-REFERENCE'),409);
     assert.equal((await detail(f.id)).returns[0].status,'COMPLETED');assert.equal((await detail(f.id)).can_request,true);
   });
-  await check('the final partial return preserves rounding, refunds shipping only once and zeroes net revenue',async()=>{
+  await check('the final inspected partial return retains shipping before and after payout',async()=>{
+    const beforePayout=await revenue();
     const id=await createReturn(f,[1]);await approve(id);const r=ok(await receipt(f,id,[0],[1],{refund_shipping:true}));
-    assert.equal(r.refund_amount,270000+Number(f.order.ShippingFee));assert.equal((await state(f.id)).ReturnAdjustmentAmount,f.order.TotalAmount);
-    ok(await confirm(f,r.refund_transaction_id,'BANK-FINAL'));assert.equal((await state(f.id)).PaymentStatus,'Hoàn tiền');
+    assert.equal(r.refund_amount,270000);assert.equal(r.shipping_refund_amount,0);
+    assert.equal((await state(f.id)).ReturnAdjustmentAmount,f.order.TotalAmount-f.order.ShippingFee);
+    assert.equal(await revenue(),beforePayout-270000);
+    ok(await confirm(f,r.refund_transaction_id,'BANK-FINAL'));assert.equal((await state(f.id)).PaymentStatus,'Đã thanh toán');
+    assert.equal(await revenue(),beforePayout-270000);
     assert.equal((await detail(f.id)).items[0].remaining_quantity,0);assert.equal((await detail(f.id)).can_request,false);
     ok(await request(`/orders/${f.id}/returns`,'POST',ask(f,[1]),users[0]),409);
     assert.equal((await inventory(f.variants[0].id)).stock,8);assert.equal((await inventory(f.variants[0].id)).damaged,2);

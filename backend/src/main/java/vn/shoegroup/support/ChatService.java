@@ -3,7 +3,8 @@ package vn.shoegroup.support;
 
 import static vn.shoegroup.orders.OrderSql.*;
 
-import java.math.BigDecimal;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.*;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -19,7 +20,13 @@ public class ChatService {
   private final NamedParameterJdbcTemplate jdbc;
   private final ChatShippingService shipping;
   private static final List<String> START=List.of("Tìm giày","Phí giao hàng","Hướng dẫn chọn size","Tra đơn hàng","Trả hàng / hoàn tiền","Gặp nhân viên");
-  private static final Map<String,String> COLORS=Map.ofEntries(Map.entry("den","Đen"),Map.entry("trang","Trắng"),Map.entry("do","Đỏ"),Map.entry("xanh","Xanh"),Map.entry("xam","Xám"),Map.entry("hong","Hồng"),Map.entry("nau","Nâu"),Map.entry("vang","Vàng"),Map.entry("black","Đen"),Map.entry("white","Trắng"),Map.entry("red","Đỏ"));
+  private static final Map<String,String> COLORS=Map.ofEntries(
+      Map.entry("den","Đen"),Map.entry("trang","Trắng"),Map.entry("do","Đỏ"),Map.entry("xanh","Xanh"),
+      Map.entry("xam","Xám"),Map.entry("hong","Hồng"),Map.entry("nau","Nâu"),Map.entry("vang","Vàng"),
+      Map.entry("black","Đen"),Map.entry("white","Trắng"),Map.entry("red","Đỏ"),
+      Map.entry("grey","Xám"),Map.entry("gray","Xám"),Map.entry("blue","Xanh"),Map.entry("green","Xanh"));
+  private static final Pattern COLOR = Pattern.compile("\\b(?:" + String.join("|", COLORS.keySet()) + ")\\b");
+  private static final Pattern SIZE = Pattern.compile("\\b(?:size|co|kich co)\\s*(?:(eu|us|uk)\\s*)?(\\d{1,2}(?:[.,]5)?)\\b");
   public ChatService(ProductReadService catalog,NamedParameterJdbcTemplate jdbc,ChatShippingService shipping) { this.catalog=catalog;this.jdbc=jdbc;this.shipping=shipping; }
   private boolean contains(String text,String... words) { return Arrays.stream(words).anyMatch(text::contains); }
   private Map<String,Object> reply(String intent,String message,List<String> quick,Map<String,Object> context) {
@@ -38,9 +45,10 @@ public class ChatService {
     }
     String text=normalize(message);
     if(text.contains("xoa bo loc")||text.contains("tat ca san pham")||text.contains("tim giay moi"))c.clear();
-    Matcher size=Pattern.compile("\\b(?:size|co|kich co)\\s*(?:(eu|us|uk)\\s*)?(\\d{1,2}(?:[.,]5)?)\\b").matcher(text);
+    Matcher size=SIZE.matcher(text);
     if(size.find()) { c.put("size",size.group(2).replace(',','.'));c.put("standard",Objects.toString(size.group(1),Objects.toString(c.get("standard"),"EU")).toUpperCase(Locale.ROOT)); }
-    for(var color:COLORS.entrySet())if(Pattern.compile("\\b"+color.getKey()+"\\b").matcher(text).find()) { c.put("color",color.getValue());break; }
+    var colors = colorNames(text);
+    if (!colors.isEmpty()) c.put("color", String.join(" ", colors));
     Matcher budget=Pattern.compile("(?:duoi|toi da|ngan sach|tam|khoang)\\s*(\\d[\\d.,]*)\\s*(trieu|tr|nghin|ngan|k|vnd|dong)?|\\b(\\d[\\d.,]*)\\s*(trieu|tr|nghin|ngan|k)\\b").matcher(text);
     if(budget.find()) {
       String numeric=budget.group(1)!=null?budget.group(1):budget.group(3);
@@ -48,11 +56,13 @@ public class ChatService {
       numeric=numeric.matches("\\d{1,3}(?:[.,]\\d{3})+")?numeric.replaceAll("[.,]",""):numeric.replace(',','.');
       try { double value=Double.parseDouble(numeric)*(Set.of("trieu","tr").contains(unit)?1e6:Set.of("k","nghin","ngan").contains(unit)?1e3:1);if(Double.isFinite(value)&&value>0&&value<=1e12)c.put("budget",value); } catch(NumberFormatException ignored) {}
     }
-    String query=text.replaceAll("\\b(?:size|co|kich co)\\s*(?:(eu|us|uk)\\s*)?\\d{1,2}(?:[.,]5)?\\b", " ")
+    String query=SIZE.matcher(text).replaceAll(" ")
         .replaceAll("(?:duoi|toi da|ngan sach|tam|khoang)\\s*\\d[\\d.,]*\\s*(trieu|tr|nghin|ngan|k|vnd|dong)?|\\b\\d[\\d.,]*\\s*(trieu|tr|nghin|ngan|k)\\b", " ");
-    for(String color:COLORS.keySet())query=query.replaceAll("\\b"+color+"\\b"," ");
+    query = COLOR.matcher(query).replaceAll(" ");
+    if (colors.size() > 1) query = query.replaceAll("\\b(?:va|phoi)\\b", " ");
     query=query.replaceAll("\\b(?:toi|minh|em|anh|chi|ban|muon|can|tim|mua|giay|sneaker|san pham|goi y|cho|co|con|hang|khong|nao|mau|duoc|voi|nhe|a|di|tat ca|xoa bo loc|moi)\\b", " ").replaceAll("[^a-z0-9 ]"," ").replaceAll("\\s+"," ").strip();
     if(!query.isBlank() && !text.contains("xoa bo loc"))c.put("query",Values.text(query,100));
+    else if (!colors.isEmpty() && text.contains("giay")) c.remove("query");
     return c;
   }
   private static double price(Map<String,Object> variant) {
@@ -61,27 +71,53 @@ public class ChatService {
     return sale>0&&sale<original?sale:original;
   }
   private static boolean enabled(Object value) { return !Boolean.FALSE.equals(value)&&!Objects.equals(value,0); }
-  private static String colorKey(Object value) {
-    String key=normalize(value);
-    return switch(key) {case "black"->"den";case "white"->"trang";case "red"->"do";case "grey","gray"->"xam";case "blue","green"->"xanh";default->key;};
+  private static Set<String> colorNames(String normalized) {
+    var names = new LinkedHashSet<String>();
+    var matcher = COLOR.matcher(normalized);
+    while (matcher.find()) names.add(COLORS.get(matcher.group()));
+    return names;
+  }
+
+  private static boolean matchesColors(Set<String> wanted, Set<String> nameColors, Object variantColor) {
+    if (wanted.isEmpty()) return true;
+    var actual = colorNames(normalize(variantColor));
+    if (actual.containsAll(wanted)) return true;
+    // Tên mẫu có thể ghi đủ phối màu, còn SKU chỉ ghi màu chính. Không ghép màu từ SKU khác.
+    return wanted.size() > 1 && nameColors.containsAll(wanted) && !Collections.disjoint(actual, wanted);
+  }
+
+  private static Object imageForColor(Map<String,Object> product, String color) {
+    if (!color.isBlank() && product.get("colors") instanceof List<?> colors) {
+      for (var entry : colors) {
+        if (entry instanceof Map<?,?> item && color.equals(item.get("name"))
+            && item.get("image") instanceof String image && !image.isBlank()) return image;
+      }
+    }
+    return product.get("image_url");
   }
   @SuppressWarnings("unchecked")
   private Map<String,Object> products(String message,Object context) {
     var f=filters(message,context);var cards=new ArrayList<Map<String,Object>>();
     String query=Objects.toString(f.get("query"),"");
+    var wanted = colorNames(normalize(f.get("color")));
     for(var p:catalog.products()) {
       if(!enabled(p.get("active")))continue;
       String searchable=normalize(p.get("name")+" "+p.get("brand")+" "+p.get("category")+" "+p.get("description"));
       if(!query.isBlank() && !Arrays.stream(query.split(" ")).allMatch(searchable::contains))continue;
+      var nameColors = colorNames(normalize(p.get("name")));
       List<Map<String,Object>> variants=(List<Map<String,Object>>)p.getOrDefault("variants",List.of());
       var matches=variants.stream().filter(v->enabled(v.get("active"))&&number(v.get("stock"))>0)
           .filter(v->!f.containsKey("size")||Objects.toString(v.get("size"),"").equals(f.get("size")))
           .filter(v->!f.containsKey("standard")||Objects.toString(v.getOrDefault("size_standard",v.getOrDefault("standard","EU"))).equalsIgnoreCase(f.get("standard").toString()))
-          .filter(v->!f.containsKey("color")||colorKey(v.get("color")).contains(colorKey(f.get("color"))))
-          .filter(v->!f.containsKey("budget")||price(v)<=((Number)f.get("budget")).doubleValue()).toList();
+          .filter(v->matchesColors(wanted, nameColors, v.get("color")))
+          .filter(v->!f.containsKey("budget")||price(v)<=((Number)f.get("budget")).doubleValue())
+          .sorted(Comparator.comparingDouble(ChatService::price)).toList();
       if(matches.isEmpty())continue;
-      var card=params("id",p.get("id"),"name",p.get("name"),"image",p.get("image_url"),"href","/product/"+p.get("id"),
-          "price",matches.stream().mapToDouble(ChatService::price).min().orElse(0),
+      String color = Objects.toString(matches.get(0).get("color"), "");
+      String href = "/product/" + p.get("id");
+      if (!color.isBlank()) href += "?color=" + URLEncoder.encode(color, StandardCharsets.UTF_8);
+      var card=params("id",p.get("id"),"name",p.get("name"),"image",imageForColor(p, color),"href",href,
+          "price",price(matches.get(0)),
           "stock",matches.stream().mapToLong(v->number(v.get("stock"))).sum(),
           "variants",matches.stream().limit(8).map(v->params("size",v.get("size"),"color",v.get("color"),"price",price(v),"stock",v.get("stock"))).toList());
       cards.add(card);if(cards.size()==3)break;
@@ -124,7 +160,7 @@ public class ChatService {
     if(contains(text,"xin chao","hello","chao shop")||Set.of("chao","hi").contains(text))return reply("WELCOME","Chào bạn! Mình là trợ lý tra cứu ShoeGroup. Mình có thể tìm giày còn hàng, hướng dẫn chọn size và tra đơn của bạn. Bạn đang cần hỗ trợ việc gì?",START,Map.of());
     if(contains(text,"tim","giay","size","sneaker","con hang","tat ca san pham","xoa bo loc"))return products(message,body.get("context"));
     if(shipping.awaiting(body.get("context")))return shipping.chat(message,body.get("context"),user,null);
-    if(contains(text,"mau")||body.get("context") instanceof Map<?,?> c&&!c.isEmpty())return products(message,body.get("context"));
+    if(contains(text,"mau")||SIZE.matcher(text).find()||body.get("context") instanceof Map<?,?> c&&!c.isEmpty())return products(message,body.get("context"));
     return reply("FALLBACK","Mình chưa hiểu rõ yêu cầu này. Bạn có thể mô tả mẫu giày, màu, size và ngân sách, hoặc chọn một mục bên dưới. Nếu vấn đề cần nhân viên quyết định, mình sẽ hướng dẫn bạn liên hệ cửa hàng.",START,Map.of());
   }
 }

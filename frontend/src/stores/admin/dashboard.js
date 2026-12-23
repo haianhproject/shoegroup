@@ -71,6 +71,10 @@ export const revenueOrdersInRange = computed(() => {
 export const statRevenue = computed(
   () => revenueOrdersInRange.value.reduce((sum,order)=>sum+recognizedOrderRevenue(order),0),
 );
+// Phí thực thu đã nằm trong doanh thu, không cộng thêm vào tổng.
+export const shippingRevenue = computed(() => revenueOrdersInRange.value.reduce(
+  (sum, order) => sum + Math.min(recognizedOrderRevenue(order), Number(order.net_shipping_fee || 0)), 0,
+));
 export const revenueRangeLabel = computed(() => {
   if (invalidDateRange.value) return "";
   const [from, to] = rangeBounds();

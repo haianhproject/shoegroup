@@ -131,6 +131,9 @@ function fallbackImage(event) {
         <div v-if="Number(order.pending_refund_amount) > 0" class="pending">
           <span>Chờ hoàn tiền</span><b>{{ formatPrice(order.pending_refund_amount) }}</b>
         </div>
+        <div v-if="!cancelled && order.return_count && order.net_shipping_fee > 0 && remainingOrderValue(order) >= order.net_shipping_fee">
+          <span>Phí vận chuyển không hoàn</span><b>{{ formatPrice(order.net_shipping_fee) }}</b>
+        </div>
         <div><span>Giá trị còn lại</span><b>{{ formatPrice(remainingOrderValue(order)) }}</b></div>
         <router-link v-if="canManageProducts && Number(order.pending_refund_amount) > 0"
           :to="{ path: '/admin/panel/returns', query: { order: String(order.id) } }"

@@ -379,6 +379,7 @@ function effectiveVariantPrice(product, variant) {
 function posProductAttributes(product) {
   const lookup = (rows, id) => rows.find(row => String(row.id) === String(id))?.name || "";
   return {
+    product_code: product?.code,
     brand: product?.brand || lookup(db.brands, product?.brand_id),
     category: product?.category || lookup(db.categories, product?.category_id),
     material: lookup(db.materials, product?.material_id),
@@ -439,15 +440,37 @@ export const posSizeOptions = computed(() => [...new Map(posCatalogVariants.valu
 export const posColorOptions = computed(() => [...new Set(posCatalogVariants.value.map(v => v.color).filter(Boolean))]
   .sort((a, b) => a.localeCompare(b, 'vi')));
 export const posVariants = computed(() => {
-  const q = plainText(posSearch.value);
-  return posCatalogVariants.value.filter(v =>
-    (!posSizeFilter.value || posSizeKey(v) === posSizeFilter.value) &&
-    (!posColorFilter.value || v.color === posColorFilter.value) &&
-    (!q ||
-      [v.product_name, v.color, v.size, v.standard, v.sku, v.brand, v.category, v.material]
-        .some(value => plainText(value).includes(q)))
-  ).sort((a, b) => Number(a.stock <= 0) - Number(b.stock <= 0));
+  const terms = plainText(posSearch.value).split(/\s+/).filter(Boolean);
+  return posCatalogVariants.value.filter(v => {
+    if (posSizeFilter.value && posSizeKey(v) !== posSizeFilter.value) return false;
+    if (posColorFilter.value && v.color !== posColorFilter.value) return false;
+    if (!terms.length) return true;
+    const fields = [v.product_name, v.color, v.size, v.standard, v.sku, v.brand,
+      v.category, v.material, v.product_code || formatRecordCode("SP", v.product_id)].map(plainText);
+    return terms.every(term => fields.some(field => field.includes(term)));
+  }).sort((a, b) => Number(a.stock <= 0) - Number(b.stock <= 0));
 });
+
+// Chỉ gom biến thể đã qua bộ lọc. Phiếu bán vẫn giữ từng mã biến thể riêng.
+export function groupPosProducts(variants, selected = {}) {
+  const groups = new Map();
+  for (const v of variants) {
+    if (!groups.has(v.product_id)) groups.set(v.product_id, new Map());
+    const colors = groups.get(v.product_id);
+    if (!colors.has(v.color)) colors.set(v.color, []);
+    colors.get(v.color).push(v);
+  }
+  return Array.from(groups, ([id, colors]) => {
+    const choices = Array.from(colors.values(), sizes => {
+      sizes.sort((a, b) => posSizeKey(a).localeCompare(posSizeKey(b), "vi", { numeric: true }));
+      return { sizes, first: sizes.find(v => v.stock > 0) || sizes[0] };
+    });
+    const color = choices.find(c => c.sizes.some(v => v.id === selected[id])) ||
+      choices.find(c => c.first.stock > 0) || choices[0];
+    const variant = color.sizes.find(v => v.id === selected[id]) || color.first;
+    return { id, choices, sizes: color.sizes, variant };
+  });
+}
 export async function addToCart(v, qty) {
   const order = activePosOrder.value;
   const n = Number(qty);

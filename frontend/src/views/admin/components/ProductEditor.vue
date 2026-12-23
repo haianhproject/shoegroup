@@ -55,7 +55,7 @@ async function save() {
       <h1>{{ productForm.id ? 'Chỉnh sửa sản phẩm' : 'Thêm sản phẩm mới' }}</h1>
       <div class="product-editor-save">
         <span v-if="productDirty" class="dirty-note" role="status">Chưa lưu thay đổi</span>
-        <button @click="closeProductForm" type="button" class="btn btn-light cancel" aria-label="Hủy thay đổi" :disabled="productSaving">Hủy</button>
+        <button v-if="productDirty" @click="closeProductForm" type="button" class="btn btn-light cancel" aria-label="Hủy thay đổi" :disabled="productSaving">Hủy</button>
         <button @click="save" :disabled="productSaving" type="button" class="btn btn-dark save" aria-label="Lưu sản phẩm">
           <Check :size="17" aria-hidden="true" /><span>{{ productSaving ? 'Đang lưu…' : 'Lưu' }}<span v-if="!productSaving" class="save-suffix"> sản phẩm</span></span>
         </button>
@@ -68,15 +68,15 @@ async function save() {
           <label for="product-name">Tên sản phẩm <span class="form-required" aria-hidden="true">*</span>
             <span class="name-length">{{ productForm.name.length }}/{{ productNameLimit }}</span>
           </label>
-          <input id="product-name" v-model="productForm.name" @blur="productTouched.name = true" type="text"
+          <input id="product-name" v-model="productForm.name" @input="productTouched.name = true" type="text"
             required :maxlength="productNameLimit" class="sg-input" placeholder="Ví dụ: Giày Sneaker Classic"
-            :aria-invalid="!!productFieldError('name')" aria-describedby="product-name-error" />
+            :aria-invalid="!!productFieldError('name')" :aria-describedby="productFieldError('name') ? 'product-name-error' : undefined" />
           <p v-if="productFieldError('name')" id="product-name-error" class="field-error" role="alert">{{ productFieldError('name') }}</p>
         </div>
         <div v-for="field in fields" :key="field.key" :class="{ 'product-category-field': field.required }">
           <label :for="field.id">{{ field.label }} <span v-if="field.required" class="form-required" aria-hidden="true">*</span></label>
           <select :id="field.id" v-model="productForm[field.key]" class="sg-input" :required="field.required"
-            @blur="productTouched[field.key] = true" :aria-invalid="!!productFieldError(field.key)"
+            @change="productTouched[field.key] = true" :aria-invalid="!!productFieldError(field.key)"
             :aria-describedby="productFieldError(field.key) ? field.id + '-error' : undefined">
             <option value="">Chọn {{ field.label.toLowerCase() }}</option>
             <option v-for="item in field.options" :key="item.id" :value="item.id">{{ item.name }}</option>
@@ -113,7 +113,7 @@ async function save() {
 <style scoped>
 .product-editor { container: editor / inline-size; min-width: 0; color: var(--admin-ink); }
 .product-editor-head { position: sticky; top: calc(0px - var(--admin-gutter)); z-index: 10; display: flex; align-items: center; gap: 12px; padding-block: 9px 14px; margin-top: -9px; background: var(--admin-canvas); }
-.product-editor-head h1 { margin: 0; font-size: clamp(22px, 2vw, 28px); letter-spacing: -.04em; }
+.product-editor-head h1 { margin: 0; font-size: var(--admin-title-size); letter-spacing: -.04em; }
 .product-editor-head .btn { min-height: 38px; padding: 8px 16px; }
 .product-editor-head .product-back { flex: 0 0 38px; padding: 0; color: var(--admin-ink); }
 .product-editor-save { margin-left: auto; display: flex; align-items: center; gap: 9px; }

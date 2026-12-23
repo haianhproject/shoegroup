@@ -72,12 +72,23 @@ defineExpose({open})
     <div class="as-body"><div class="as-tools"><span>Lịch sử theo đơn hàng</span><button type="button" :disabled="busy||loading" @click="load()"><RefreshCw :size="14" />Làm mới</button></div>
       <p v-if="error" class="as-note error" role="alert">{{ error }}</p><p v-if="success" class="as-note success" role="status">{{ success }}</p><p v-if="loading" role="status">Đang tải…</p>
       <template v-if="data">
-        <dl class="as-amounts" aria-label="Giá trị đơn hàng gốc"><div><dt>Tiền hàng sau giảm giá</dt><dd>{{ money(data.goods_total) }}</dd></div><div><dt>Phí vận chuyển</dt><dd>{{ money(data.shipping_fee) }}</dd></div><div class="as-amount-total"><dt>Tổng tiền đơn gốc</dt><dd>{{ money(data.total) }}</dd></div></dl>
+        <dl class="as-amounts" aria-label="Giá trị đơn hàng gốc">
+          <div><dt>Tổng tiền đơn gốc</dt><dd>{{ money(data.total) }}</dd></div>
+          <div><dt>Trừ phí vận chuyển thực thu</dt><dd>{{ data.shipping_fee > 0 ? '−' : '' }}{{ money(data.shipping_fee) }}</dd></div>
+          <div class="as-amount-total"><dt>Tiền hàng sau giảm giá</dt><dd>{{ money(data.goods_total) }}</dd></div>
+        </dl>
         <section v-if="pending.length"><h3>Chờ hoàn tiền</h3><article v-for="r in pending" :key="r.id"><strong>{{ money(r.amount) }}</strong><p>Khoản này chưa được ghi nhận là đã hoàn.</p><div v-if="admin&&!readOnly" class="as-refund"><label>Hình thức hoàn tiền<select v-model="methods[r.id]" :disabled="busy"><option value="CASH">Tiền mặt</option><option value="BANK">Chuyển khoản</option></select></label><button type="button" class="as-primary" :disabled="busy" @click="refund(r)">Xác nhận đã hoàn tiền</button></div></article></section>
         <section v-if="data.returns.length"><h3>Sản phẩm đã trả</h3><article v-for="r in data.returns" :key="r.id">
           <div class="as-case-head"><div><strong>Phiếu trả{{ r.return_code ? ' ' + r.return_code : '' }}</strong><small>{{ date(r.created_at) }}</small></div><span>{{ returnStatuses[r.status]||r.status }}</span></div><p>{{ r.reason }}</p>
           <ul><li v-for="i in r.items" :key="i.id"><span>{{ i.name }} · {{ i.color }} / {{ i.size }}</span><strong>{{ r.received_at?i.good_quantity+i.damaged_quantity:i.requested_quantity }} sản phẩm</strong><small v-if="r.received_at">{{ r.status==='COMPLETED'?'Đã hoàn':'Chờ hoàn' }} {{ money(i.refund_amount) }}</small></li></ul>
-          <dl v-if="r.received_at" class="as-amounts" :aria-label="`Chi tiết tiền hoàn phiếu ${r.id}`"><div><dt>Tiền sản phẩm hoàn</dt><dd>{{ money(Math.max(0,Number(r.refund_amount||0)-Number(r.shipping_refund_amount||0))) }}</dd></div><div><dt>Phí vận chuyển hoàn</dt><dd>{{ money(r.shipping_refund_amount) }}</dd></div><div class="as-amount-total"><dt>Tổng tiền hoàn</dt><dd>{{ money(r.refund_amount) }}</dd></div></dl>
+          <dl v-if="r.received_at" class="as-amounts" :aria-label="'Chi tiết tiền hoàn phiếu ' + r.id">
+            <template v-if="Number(r.shipping_refund_amount) > 0">
+              <div><dt>Tiền sản phẩm hoàn</dt><dd>{{ money(Number(r.refund_amount) - Number(r.shipping_refund_amount)) }}</dd></div>
+              <div><dt>Phí vận chuyển đã hoàn theo phiếu cũ</dt><dd>{{ money(r.shipping_refund_amount) }}</dd></div>
+            </template>
+            <div v-else-if="data.shipping_fee > 0"><dt>Phí vận chuyển</dt><dd>Không hoàn</dd></div>
+            <div class="as-amount-total"><dt>Tiền hoàn phiếu này</dt><dd>{{ money(r.refund_amount) }}</dd></div>
+          </dl>
         </article></section>
         <section v-if="completed.length"><h3>Đã hoàn tiền</h3><article v-for="r in completed" :key="r.id" class="as-completed"><strong>{{ money(r.amount) }}</strong><span>{{ refundMethodLabel(r.refund_method) }}</span><small>{{ date(r.completed_at) }}</small></article></section>
         <p v-if="!data.returns.length&&!data.refunds.length" class="as-note">Chưa có phiếu trả hàng hoặc khoản hoàn tiền của đơn này.</p>

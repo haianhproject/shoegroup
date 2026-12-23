@@ -97,14 +97,14 @@
 .admin-shell input[type="checkbox"][role="switch"]:indeterminate::before { transform: translateX(8px); }
 .admin-shell .admin-activity-status { display: inline-flex; align-items: center; justify-content: center; min-height: 26px; padding: 4px 9px; border: 1px solid var(--admin-line); border-radius: 6px; background: var(--admin-canvas); color: var(--admin-muted); font-size: 11px; font-weight: 500; line-height: 1.4; white-space: nowrap; vertical-align: middle; }
 .admin-shell .admin-activity-status.is-active { border-color: var(--admin-success-line); background: var(--admin-success-soft); color: var(--admin-success-ink); }
-.admin-shell .promotion-table { --admin-table-min: 852px; }
-.admin-shell .product-promotion-table { --admin-table-min: 1024px; }
+.admin-shell .promotion-table { --admin-table-min: 740px; }
+.admin-shell .product-promotion-table { --admin-table-min: 820px; }
 .admin-shell .promotion-table td { font-size: .8rem; }
 .admin-shell .promotion-col-color { width: 124px; }
-.admin-shell .promotion-col-value { width: 76px; }
-.admin-shell .promotion-col-time { width: 190px; }
+.admin-shell .promotion-col-value { width: 88px; }
+.admin-shell .promotion-col-time { width: 162px; }
 .admin-shell .promotion-period { display: grid; gap: 4px; font-size: .75rem; font-variant-numeric: tabular-nums; color: var(--admin-muted); }
-.admin-shell .promotion-period span { white-space: nowrap; }
+.admin-shell .promotion-period span { overflow-wrap: normal; }
 .admin-shell .promotion-table .promotion-voucher-code { white-space: normal; overflow-wrap: anywhere; }
 .admin-shell .promotion-table .order-pill { white-space: nowrap; }
 .admin-shell .promotion-color { display: flex; align-items: center; gap: 6px; }
@@ -118,7 +118,18 @@
 .admin-shell .promotion-detail > div { display: grid; grid-template-columns: 150px minmax(0,1fr); gap: 12px; }
 .admin-shell .promotion-detail dt { color: #737373; font-size: .8125rem; }
 .admin-shell .promotion-detail dd { margin: 0; overflow-wrap: anywhere; font-size: .875rem; }
-@media (max-width: 639px) {
+@container catalog-table (min-width: 706px) and (max-width: 839px) {
+  .admin-shell .promotion-table { --admin-table-min: 0px; --admin-table-edge: 12px; --admin-table-cell: 6px; }
+  .admin-shell .promotion-table .promotion-col-time { width: 114px; }
+  .admin-shell .promotion-table .promotion-col-value { width: 66px; }
+  .admin-shell .promotion-table .promotion-col-color { width: 102px; }
+  .admin-shell .promotion-table .admin-col-actions { width: 136px; }
+  .admin-shell .promotion-table .admin-col-status { width: 116px; }
+  .admin-shell .promotion-table .order-pill { white-space: normal; }
+  .admin-shell .promotion-table .admin-row-actions { gap: 6px; }
+  .admin-shell .promotion-table .promotion-image { display: none; }
+}
+@container catalog-table (max-width: 705px) {
   .admin-shell .promotion-table { --admin-table-min: 0px; }
   .admin-shell .promotion-table,
   .admin-shell .promotion-table tbody { display: block; }
@@ -134,8 +145,8 @@
   .admin-shell .promotion-table tbody tr {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px 16px;
-    padding: 16px var(--admin-table-edge);
+    gap: 10px 12px;
+    padding: 12px var(--admin-table-edge);
     border-bottom: 1px solid var(--admin-line);
   }
   .admin-shell .promotion-table tbody tr:last-child { border-bottom: 0; }
@@ -148,8 +159,8 @@
     font-size: 11px;
     font-weight: 500;
   }
-  .admin-shell .promotion-table :is(.promotion-time, .promotion-product-name, td[colspan]) { grid-column: 1 / -1; }
-  .admin-shell .promotion-table .admin-row-actions { flex-wrap: wrap; }
+  .admin-shell .promotion-table :is(.promotion-product-name, td[colspan]) { grid-column: 1 / -1; }
+  .admin-shell .promotion-table .admin-row-actions { flex-wrap: wrap; gap: 6px; }
 }
 @media (max-width: 480px) { .admin-shell .promotion-fields { grid-template-columns: minmax(0,1fr); } .admin-shell .promotion-detail > div { grid-template-columns: minmax(0,1fr); gap: 3px; } }
 .admin-shell .catalog-color-input { display: flex; align-items: center; gap: 10px; }

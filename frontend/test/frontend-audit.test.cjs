@@ -82,24 +82,69 @@ test('simple returns submit only selected quantities and a cash/bank method, wit
   const source=fs.readFileSync(path.join(root,'src/components/OrderReturnForm.vue'),'utf8');assert.doesNotMatch(source,/type="checkbox"|damaged_quantity|form\.reference|form\.shipping|Giữ nguyên phí vận chuyển|Hoàn thêm/);
 });
 
-test('shipping is refunded only with the last remaining products, including earlier partial returns', async () => {
+test('return quantities determine partial or full refunds without a mode selector', async () => {
+  const source = fs.readFileSync(path.join(root, 'src/components/OrderReturnForm.vue'), 'utf8');
+  assert.doesNotMatch(source, /entry-modes|Trả một phần|Trả toàn bộ|form\.mode|setMode\(/);
   let sent;
-  const page=load('src/components/OrderReturnForm.vue',{'lucide-vue-next':{},'../services/afterSales':{afterSalesApi:{register:async(id,body)=>{sent=body;return {return_id:2,refund_amount:1275000,goods_refund_amount:1200000,shipping_refund_amount:75000}}}}},{defineProps:()=>({}),defineEmits:()=>()=>{}},['seed','form','save','goodsRefund','shippingRefund','refund','ready']);
-  page.seed({order_id:7,can_request:true,total:1395000,goods_total:1320000,shipping_fee:75000,shipping_refundable_amount:75000,remaining_refundable_amount:1275000,items:[{order_detail_id:1,quantity:11,returned_quantity:1,remaining_quantity:10,net_line_total:1320000},{order_detail_id:2,quantity:1,returned_quantity:1,remaining_quantity:0,net_line_total:0}]});
-  page.form.lines[0].quantity=1;
-  assert.equal(page.goodsRefund.value,120000);assert.equal(page.shippingRefund.value,0);assert.equal(page.refund.value,120000);
-  page.form.lines[0].quantity=10;
-  assert.equal(page.goodsRefund.value,1200000);assert.equal(page.shippingRefund.value,75000);assert.equal(page.refund.value,1275000);assert.equal(page.ready.value,true);
-  page.form.lines[0].quantity=11;assert.equal(page.ready.value,false);assert.equal(page.shippingRefund.value,0);
-  page.form.lines[0].quantity=9;assert.equal(page.shippingRefund.value,0);
-  page.form.lines[0].quantity=10;await page.save();assert.equal(sent.items.length,1);assert.equal(sent.items[0].quantity,10);assert.equal(Object.hasOwn(sent,'refund_shipping'),false);
+  const page = load('src/components/OrderReturnForm.vue', {
+    'lucide-vue-next': {},
+    '../services/afterSales': { afterSalesApi: { register: async (id, body) => {
+      sent = body;
+      return { return_id: 2, refund_amount: 1200000, goods_refund_amount: 1200000, shipping_refund_amount: 0 };
+    } } },
+  }, { defineProps: () => ({}), defineEmits: () => () => {} }, ['seed', 'form', 'save', 'refund', 'ready', 'wholeOrder', 'remaining']);
+  const snapshot = {
+    order_id: 7, can_request: true, total: 1395000, goods_total: 1320000, shipping_fee: 75000,
+    shipping_refundable_amount: 0, remaining_refundable_amount: 1200000,
+    items: [
+      {order_detail_id: 1, quantity: 11, returned_quantity: 1, remaining_quantity: 10, net_line_total: 1320000},
+      {order_detail_id: 2, quantity: 1, returned_quantity: 1, remaining_quantity: 0, net_line_total: 0},
+    ],
+  };
+  page.seed(snapshot);
+  const [line, exhausted] = page.form.lines;
+  assert.equal(line.quantity, 0);
+  assert.equal(exhausted.quantity, 0);
+  assert.equal(page.ready.value, false);
+  line.quantity = 1;
+  assert.equal(page.wholeOrder.value, false);
+  assert.equal(page.refund.value, 120000);
+  line.quantity = 10;
+  assert.equal(page.wholeOrder.value, true);
+  assert.equal(page.refund.value, 1200000);
+  assert.equal(page.remaining.value, 1200000);
+  assert.equal(page.ready.value, true);
+  line.quantity = 2;
+  assert.equal(page.wholeOrder.value, false);
+  assert.equal(page.refund.value, 240000);
+  assert.equal(page.ready.value, true);
+  for (const quantity of [0, '', -1, 1.5, 11]) {
+    line.quantity = quantity;
+    assert.equal(page.ready.value, false);
+  }
+  line.quantity = 10;
+  await page.save();
+  assert.equal(sent.items.length, 1);
+  assert.equal(sent.items[0].order_detail_id, 1);
+  assert.equal(sent.items[0].quantity, 10);
+  assert.equal(Object.hasOwn(sent, 'refund_shipping'), false);
+  page.seed({ ...snapshot, shipping_refundable_amount: 75000 });
+  page.form.lines[0].quantity = 10;
+  assert.equal(page.ready.value, false, 'a legacy API must not add shipping to a full return');
+  page.form.lines[0].quantity = 9;
+  assert.equal(page.ready.value, true);
 });
 
-test('free or previously refunded shipping cannot increase a final return amount', () => {
-  const page=load('src/components/OrderReturnForm.vue',{'lucide-vue-next':{},'../services/afterSales':{}},{defineProps:()=>({}),defineEmits:()=>()=>{}},['seed','form','goodsRefund','shippingRefund','refund']);
-  for(const shippingFee of [0,75000]) {
-    page.seed({shipping_fee:shippingFee,shipping_refundable_amount:0,items:[{order_detail_id:1,quantity:3,returned_quantity:2,remaining_quantity:1,net_line_total:100}]});
-    page.form.lines[0].quantity=1;assert.equal(page.goodsRefund.value,33);assert.equal(page.shippingRefund.value,0);assert.equal(page.refund.value,33);
+test('free or paid shipping cannot increase a final return amount after rounding', () => {
+  const page = load('src/components/OrderReturnForm.vue', {
+    'lucide-vue-next': {}, '../services/afterSales': {},
+  }, { defineProps: () => ({}), defineEmits: () => () => {} }, ['seed','form','refund']);
+  for (const shippingFee of [0, 75000]) {
+    page.seed({ shipping_fee: shippingFee, shipping_refundable_amount: 0, items: [
+      {order_detail_id: 1, quantity: 3, returned_quantity: 2, remaining_quantity: 1, net_line_total: 100},
+    ] });
+    page.form.lines[0].quantity = 1;
+    assert.equal(page.refund.value, 33);
   }
 });
 
@@ -174,8 +219,8 @@ test('online transfers and COD expose the same fulfilment actions even on older 
     ['Chờ xác nhận', ['confirm','cancel']],
     ['Đã xác nhận', ['ship','cancel']],
     ['Đang vận chuyển', ['complete','delivery_failed_menu']],
-    ['Giao hàng thất bại', ['reship','return_warehouse','delivery_failed_menu']],
-    ['Về kho', ['reship','return_warehouse','delivery_failed_menu']],
+    ['Giao hàng thất bại', ['reship','return_warehouse']],
+    ['Về kho', ['reship','return_warehouse']],
     ['Đã giao hàng thành công', []],
     ['Đã hủy', []],
   ]) {
@@ -212,6 +257,7 @@ test('a server cancellation note replaces an older cached note even when status 
 test('chat clears account-specific responses when identity changes during a request', async () => {
   const user = vue.ref({ id_user: 1 }); let finish;
   const page = load('src/components/ChatWidget.vue', {
+    'vue-router': { useRoute: () => ({ fullPath: '/' }) },
     'lucide-vue-next': {}, '../services/apiClient': { API_BASE_URL: '/api', api: { post: () => new Promise(resolve => finish = resolve) } }, '../stores/authStore': { currentUser: user },
   }, {}, ['messages', 'send', 'pending']);
   const pending = page.send('Tra đơn hàng'); await new Promise(resolve => setImmediate(resolve));
@@ -223,6 +269,7 @@ test('chat clears account-specific responses when identity changes during a requ
 test('chat retry reuses its message and keeps one active send', async () => {
   let fail = true, calls = 0;
   const page = load('src/components/ChatWidget.vue', {
+    'vue-router': { useRoute: () => ({ fullPath: '/' }) },
     'lucide-vue-next': {}, '../services/apiClient': { API_BASE_URL: '/api', api: { post: async () => { calls++; if (fail) throw new Error('offline'); return { intent: 'WELCOME', message: 'Đã kết nối', quick_replies: [], context: {} }; } } }, '../stores/authStore': { currentUser: vue.ref(null) },
   }, {}, ['messages', 'send', 'pending']);
   await page.send('Xin chào'); const entry = page.messages.value.find(m => m.role === 'user'); assert.equal(entry.failed, true);
@@ -232,6 +279,7 @@ test('chat retry reuses its message and keeps one active send', async () => {
 test('chat carries a shipping followup context and resets it when returning to product search', async () => {
   const requests=[];
   const page=load('src/components/ChatWidget.vue', {
+    'vue-router': { useRoute: () => ({ fullPath: '/' }) },
     'lucide-vue-next':{}, '../services/apiClient':{API_BASE_URL:'/api',api:{post:async(_,body)=>{requests.push(body);return body.message==='Phí giao hàng'?{intent:'SHIPPING',message:'Nhận ở đâu?',context:{shipping_requested:true,size:'40'}}:body.message==='Hà Nội'?{intent:'SHIPPING_QUOTE',message:'Đã báo phí',context:{shipping_requested:true,size:'40'},shipping_quote:{fee:30000}}:{intent:'PRODUCTS',message:'Giày',context:{size:'41'}};}}}, '../stores/authStore':{currentUser:vue.ref(null)},
   },{},['send','context']);
   await page.send('Phí giao hàng');await page.send('Hà Nội');assert.equal(requests[1].context.shipping_requested,true);
@@ -241,6 +289,7 @@ test('chat carries a shipping followup context and resets it when returning to p
 test('chat retries a saved address quote with its original address id', async () => {
   let fail=true;const requests=[];
   const page=load('src/components/ChatWidget.vue', {
+    'vue-router': { useRoute: () => ({ fullPath: '/' }) },
     'lucide-vue-next':{}, '../services/apiClient':{API_BASE_URL:'/api',api:{post:async(_,body)=>{requests.push(body);if(fail)throw new Error('offline');return {intent:'SHIPPING_QUOTE',message:'Đã báo phí',context:{shipping_requested:true}};}}}, '../stores/authStore':{currentUser:vue.ref({id_user:7})},
   },{},['quoteAddress','send','messages']);
   await page.quoteAddress({id:12,label:'Địa chỉ riêng'});const entry=page.messages.value.find(m=>m.role==='user');assert.equal(entry.failed,true);
@@ -270,6 +319,7 @@ function load(relative, mocks = {}, globals = {}, expose = []) {
       if (name === '@/services/orderCode' || name === '../services/orderCode') return load('src/services/orderCode.js');
       if (name === '@/services/orderQueue') return load('src/services/orderQueue.js');
       if (name === '../composables/useProductVariants') return variantTools();
+      if (name === '../utils/catalogSearch') return load('src/utils/catalogSearch.js');
       if (name === '../services/coupons') return load('src/services/coupons.js');
       if (name === '../services/scrollLock') return load('src/services/scrollLock.js');
       if (name === '../directives/dialogFocus') return load('src/directives/dialogFocus.js');
@@ -675,15 +725,15 @@ test('bank transfer is completed at checkout and is not deferred from the orders
   assert.doesNotMatch(orders, /isWaitingTransfer|Thanh toán ngay|Payment QR Modal/);
 });
 
-test('delivered orders use a green thin-icon treatment and expanded details scroll into view', () => {
+test('delivered orders use thin icons and only a manual expansion can scroll the order list', () => {
   const orders = fs.readFileSync(path.join(root, 'src/views/MyOrders.vue'), 'utf8');
   assert.match(orders, /DELIVERED:\s*\{\s*color:\s*'green',\s*icon:\s*'delivered'/);
   assert.match(orders, /\.green\s*\{[^}]*--status-bg:\s*#eaf6ee[^}]*--status-ink:\s*#21643e/);
   assert.match(orders, /\.oc-step\.done \.oc-step-dot\s*\{[^}]*color:\s*var\(--status-ink\)/);
   assert.match(orders, /:aria-current="i === stepIndex\(o\.status\) \? 'step' : undefined"/);
   assert.match(orders, /<OrderStatusIcon[^>]*:name="statusMeta\[o\.status\]\?\.icon"/);
-  assert.match(orders, /@after-enter="scrollExpandedIntoView"/);
-  assert.match(orders, /scrollIntoView\(\{\s*behavior:\s*'smooth',\s*block:\s*'start'\s*\}\)/);
+  assert.doesNotMatch(orders, /@after-enter="scrollExpandedIntoView"/);
+  assert.match(orders, /function toggle\([\s\S]*?bottom > window\.innerHeight[\s\S]*?card\.scrollIntoView\([^)]*block: 'start'/);
 });
 
 test('checkout uses the project monochrome palette and has no redundant cart shortcut', () => {
@@ -890,6 +940,65 @@ test('coupon editor preserves time precision, prevents duplicate writes, and unl
   admin.discountModal.data.expiry='invalid';
   await admin.saveDiscount();assert.equal(writes,1);
   assert.equal(admin.promotionDateInput('2040-11-02',true),'2040-11-02T23:59:59.997');
+});
+
+test('saving a coupon refreshes the filtered list before an older four-coupon poll can overwrite it', async () => {
+  const old = Array.from({ length: 4 }, (_, i) => ({ id: i + 1, code: 'OLD' + i, expiry: '2020-01-01' }));
+  const created = { id: 5, code: 'GIANGSINH', name: 'Giáng sinh', value: 10, start_date: '2040-12-01', expiry: '2040-12-25' };
+  const response = data => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => data });
+  const requests = [];
+  let finishOldRead;
+  const admin = loadAdminRealtime({
+    setTimeout() {}, clearTimeout() {},
+    fetch: async (url, options) => {
+      if (!url.endsWith('/discounts')) return response([]);
+      requests.push(options.method || 'GET');
+      if (requests.length === 1) return new Promise(resolve => { finishOldRead = () => resolve(response(old)); });
+      if (options.method === 'POST') return response({ success: true });
+      return response([created, ...old]);
+    },
+  });
+  admin.db.discounts = old;
+  admin.discountSearch.value = 'OLD';
+  admin.discountStatusFilter.value = 'Đã kết thúc';
+  assert.equal(admin.filteredDiscountsList.value.length, 4);
+  const background = admin.fetchAllData(true);
+  admin.openDiscountForm();
+  Object.assign(admin.discountModal.data, { ...created, id: null });
+  const saving = admin.saveDiscount();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(requests, ['GET', 'POST', 'GET']);
+  await saving;
+  assert.equal(admin.discountSearch.value, '');
+  assert.equal(admin.discountStatusFilter.value, 'Tất cả');
+  assert.equal(admin.filteredDiscountsList.value.length, 5);
+  assert.equal(admin.filteredDiscountsList.value[0].code, 'GIANGSINH');
+  finishOldRead();
+  await background;
+  assert.equal(admin.discountCount.value, 5);
+  assert.equal(admin.filteredDiscountsList.value[0].id, 5);
+});
+
+test('a failed coupon reload after a successful write warns without submitting twice', async () => {
+  const requests = [];
+  const admin = loadAdminRealtime({
+    setTimeout() {}, clearTimeout() {},
+    fetch: async (url, options) => {
+      if (url.endsWith('/discounts')) requests.push(options.method || 'GET');
+      if (options.method === 'POST') return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ success: true }) };
+      return { ok: false, status: 503, json: async () => ({}) };
+    },
+  });
+  admin.db.discounts = [{ id: 1, code: 'OLD' }];
+  admin.openDiscountForm();
+  Object.assign(admin.discountModal.data, { code: 'GIANGSINH', name: 'Giáng sinh', value: 10, start_date: '2040-12-01', expiry: '2040-12-25' });
+  await admin.saveDiscount();
+  assert.deepEqual(requests, ['POST', 'GET']);
+  assert.equal(admin.discountModal.open, false);
+  assert.equal(admin.discountModal.saving, false);
+  assert.equal(admin.db.discounts[0].code, 'OLD');
+  assert.notEqual(admin.toasts.value[0].type, 'success');
+  assert.match(admin.toasts.value[0].message, /đã lưu mã/i);
 });
 
 test('new product promotions use every size of a color while detail mode cannot write or broaden old scopes', async () => {
@@ -1150,14 +1259,33 @@ test('product eye dialog has no editable controls, parent SKU placeholder or edi
   assert.match(variants,/Tồn mỗi biến thể mới/);
 });
 
-test('product list displays codes before image and product name',()=>{
+test('each admin page owns its heading without a duplicate route or calendar bar', () => {
+  const admin = path.join(root, 'src/views/admin');
+  const layout = fs.readFileSync(path.join(admin, 'AdminLayout.vue'), 'utf8');
+  assert.doesNotMatch(layout, /admin-route-bar|admin-breadcrumb|admin-date|todayLabel|hasOwnPageHeading/);
+  for (const file of fs.readdirSync(path.join(admin, 'pages')).filter(name => name.endsWith('Page.vue'))) {
+    const source = fs.readFileSync(path.join(admin, 'pages', file), 'utf8');
+    const template = parse(source).descriptor.template.content;
+    assert.match(template, /<header[^>]+admin-page-head/, file);
+    assert.equal((template.match(/<h1\b/g) || []).length, 1, file);
+  }
+});
+
+test('product list groups the image, name and code in the same cell',()=>{
   const source=fs.readFileSync(path.join(root,'src/views/admin/pages/ProductsPage.vue'),'utf8');
   const {descriptor}=parse(source);
   const list=descriptor.template.content.split('<!-- FORM THÊM/SỬA -->')[0];
   const headings=Array.from(list.matchAll(/<th\b[^>]*>([^<]+)<\/th>/g),m=>m[1].trim());
-  assert.deepEqual(headings,['Mã sản phẩm','Hình ảnh','Tên sản phẩm','Khoảng giá','Tồn kho','Trạng thái','Thao tác']);
+  assert.deepEqual(headings,['Sản phẩm','Khoảng giá','Tồn kho','Trạng thái','Thao tác']);
+  const identity = list.match(/<td class="catalog-identity">([\s\S]*?)<\/td>/)[1];
+  assert.match(identity, /p\.image_url/);
+  assert.match(identity, /p\.name/);
+  assert.match(identity, /p\.code \|\| formatProductCode\(p\.id\)/);
+  assert.match(list, /openProductDetail\(p\)/);
+  assert.match(list, /openProductForm\(p\)/);
+  assert.match(list, /toggleProductStatus\(p,/);
   assert.equal(list.includes('p.description'),false);
-  assert.match(list,/colspan="7"/);
+  assert.match(list,/colspan="5"/);
   assert.doesNotMatch(list,/catalog-sequence|index \+ 1/);assert.match(list,/p\.id/);
   assert.match(source,/productDetailModal\.product\.description/);
 });
@@ -1221,6 +1349,66 @@ test('fresh orders update revenue even when a catalog API fails; failed order re
   failOrders = true; await admin.refreshOrders();
   assert.equal(admin.db.orders, old);
   assert.ok(admin.ordersLoadError.value);
+});
+
+test('POS has products, prices and stock while orders are pending or unavailable', async () => {
+  const requests = [];
+  let failOrders;
+  const admin = loadAdminRealtime({ fetch: async url => {
+    const path = new URL(url).pathname;
+    requests.push(path);
+    if (path === '/api/orders') return new Promise(resolve => {
+      failOrders = () => resolve({ ok: false, status: 503, json: async () => ({}) });
+    });
+    const data = {
+      '/api/products': [{ id: 1, name: 'Shoe', price: 100000 }],
+      '/api/inventory': [{ id: 11, product_id: 1, size: '40', stock: 3, price: 350000 }],
+    };
+    return { ok: true, headers: { get: () => 'application/json' }, json: async () => data[path] || [] };
+  } });
+  const all = admin.fetchAllData();
+  assert.equal(await admin.fetchCatalog(), true);
+  assert.equal(admin.isLoading.value, true);
+  assert.equal(admin.catalogReady.value, true);
+  assert.equal(admin.posVariants.value[0].price, 350000);
+  assert.equal(admin.posVariants.value[0].stock, 3);
+  failOrders();
+  await all;
+  assert.ok(admin.ordersLoadError.value);
+  assert.equal(admin.catalogError.value, '');
+  assert.equal(admin.posVariants.value.length, 1);
+  for (const path of ['/api/products', '/api/inventory', '/api/variantDiscounts']) {
+    assert.equal(requests.filter(url => url === path).length, 1);
+  }
+});
+
+test('a failed catalog refresh keeps the last complete set until retry succeeds', async () => {
+  let broken = '/inventory', stock = 2;
+  const admin = loadAdminRealtime({ fetch: async url => {
+    if (broken && url.endsWith(broken)) return { ok: false, status: 503, json: async () => ({}) };
+    const data = url.endsWith('/products') ? [{ id: 1, name: 'Shoe ' + stock }]
+      : url.endsWith('/inventory') ? [{ id: 11, product_id: 1, size: '40', stock, price: 350000 }] : [];
+    return { ok: true, headers: { get: () => 'application/json' }, json: async () => data };
+  } });
+  assert.equal(await admin.fetchCatalog(), false);
+  assert.equal(admin.catalogReady.value, false);
+  assert.ok(admin.catalogError.value);
+  broken = '';
+  assert.equal(await admin.fetchCatalog(), true);
+  stock = 7;
+  for (broken of ['/products', '/inventory', '/variantDiscounts']) {
+    assert.equal(await admin.fetchCatalog(), false);
+    assert.equal(admin.catalogLoading.value, false);
+    assert.ok(admin.catalogError.value);
+    assert.equal(admin.db.products[0].name, 'Shoe 2');
+    assert.equal(admin.db.inventory[0].stock, 2);
+  }
+  broken = '';
+  assert.equal(await admin.fetchCatalog(), true);
+  assert.equal(admin.catalogError.value, '');
+  assert.equal(admin.apiErrors.value.length, 0);
+  assert.equal(admin.db.products[0].name, 'Shoe 7');
+  assert.equal(admin.db.inventory[0].stock, 7);
 });
 
 test('direct POS entry releases the shared initial loading overlay even when its background load starts first', async () => {
@@ -1394,6 +1582,35 @@ test('customer delivery and historical received orders synchronize without a rec
   assert.ok(page.customerStatuses.every(status => !['RECEIVED', 'COMPLETED'].includes(status.key)));
   const source = fs.readFileSync(path.join(root, 'src/views/MyOrders.vue'), 'utf8');
   assert.doesNotMatch(source, /receiveModal|submitReceive|REVENUE_HOLD_DAYS|daysUntilRevenue/);
+});
+
+test('customer orders track the requested order and support unaccented product names and pasted codes', async () => {
+  const store = load('src/stores/orderStore.js', { './authStore': { getCurrentUser: () => ({ id_user: 1 }) } });
+  const currentRoute = vue.ref({ query: { orderId: '17' } });
+  store.reconcileOrdersFromServer([
+    { id: 18, user_id: 1, status: 'PENDING', created_at: '2026-12-20', products: [{ name: 'Giày bóng rổ' }] },
+    { id: 17, user_id: 1, status: 'SHIPPING', created_at: '2026-12-19', tracking_code: 'SGVN17', products: [{ name: 'Giày chạy bộ' }] },
+  ]);
+  const view = load('src/views/MyOrders.vue', {
+    'vue-router': { useRouter: () => ({ currentRoute }) },
+    '../stores/orderStore': store,
+    '../stores/uiStore': {}, '../services/apiClient': {}, '../services/addressService': {},
+  }, {}, ['expanded', 'filtered', 'search', 'statusFilter', 'clearFilters']);
+  assert.equal(view.expanded.value, 'SV17');
+  assert.equal(view.filtered.value[0].serverId, 17);
+  view.search.value = '#sgvn17';
+  assert.equal(view.filtered.value.length, 1);
+  assert.equal(view.filtered.value[0].serverId, 17);
+  view.search.value = 'giay bong ro';
+  assert.equal(view.filtered.value[0].serverId, 18);
+  view.statusFilter.value = 'SHIPPING';
+  assert.equal(view.filtered.value.length, 0);
+  view.clearFilters();
+  currentRoute.value.query = {};
+  await vue.nextTick();
+  assert.equal(view.expanded.value, null);
+  assert.equal(view.filtered.value[0].serverId, 18);
+  assert.equal(view.filtered.value.length, 2);
 });
 
 test('completed payment orders use the same green badge for API codes and Vietnamese labels', () => {
@@ -1811,8 +2028,9 @@ test('fixed customer navbar has a matching content offset and one global chat wi
   assert.match(mainCss, /--sg-header-height:\s*68px/);
   assert.match(chromeCss, /\.storefront-header\s*\{[^}]*height:\s*var\(--sg-header-height\)/);
   assert.match(chromeCss, /\.storefront\s*\{\s*--sg-header-height:\s*105px/);
-  assert.equal((app.match(/<ZaloChat\b[^>]*\/>/g) || []).length, 1);
-  assert.match(app, /<ZaloChat v-if="route\.name !== 'order-success'"\s*\/>/);
+  assert.doesNotMatch(app, /<ZaloChat/);
+  assert.equal((navbar.match(/<ZaloChat\b[^>]*\/>/g) || []).length, 1);
+  assert.match(navbar, /class="store-nav-actions"[\s\S]*<ZaloChat v-if="route\.name !== 'order-success'"\s*\/>/);
   assert.equal((home.match(/<ZaloChat\s*\/>/g) || []).length, 0);
 });
 
@@ -2224,7 +2442,7 @@ test('auth input focus uses its wrapper ring and admin confirmation buttons shar
 test('promotion tables follow the shared layout and keep every column labelled on narrow screens', () => {
   const pages = [
     ['DiscountsPage.vue', ['Mã giảm giá', 'Tên chương trình', 'Giá trị', 'Thời gian', 'Trạng thái', 'Thao tác']],
-    ['VariantDiscountsPage.vue', ['Mã khuyến mại', 'Hình ảnh', 'Tên sản phẩm', 'Màu áp dụng', 'Giá trị', 'Thời gian', 'Trạng thái', 'Thao tác']],
+    ['VariantDiscountsPage.vue', ['Sản phẩm', 'Màu áp dụng', 'Giá trị', 'Thời gian', 'Trạng thái', 'Thao tác']],
   ];
   for (const [filename, labels] of pages) {
     const source = fs.readFileSync(path.join(root, 'src/views/admin/pages', filename), 'utf8');
@@ -2235,6 +2453,12 @@ test('promotion tables follow the shared layout and keep every column labelled o
     assert.equal((template.match(/<col(?:\s[^>]*)?>/g) || []).length, labels.length);
     assert.deepEqual(headers, labels, filename);
     assert.deepEqual(cells, labels, filename);
+    if (filename === 'VariantDiscountsPage.vue') {
+      const product = template.match(/<td [^>]*data-label="Sản phẩm">([\s\S]*?)<\/td>/)[1];
+      assert.match(product, /vd\.code/);
+      assert.match(product, /getVariantInfo\(vd\)\.image/);
+      assert.match(product, /getVariantInfo\(vd\)\.product_name/);
+    }
     assert.match(template, new RegExp(`colspan="${labels.length}"`));
     assert.match(template, /class="admin-row-actions"/);
     assert.match(template, /role="switch"/);

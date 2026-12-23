@@ -2,7 +2,7 @@
 import { ref, reactive, computed } from 'vue';
 import { localDateBoundary, promotionDateInput, getProductName, isExpired } from './catalogStore';
 import { notify, apiWrite, formatPrice, db } from './core';
-import { fetchAllData } from './data';
+import { fetchAllData, refreshDiscounts } from './data';
 import { normalizeStatusText } from '@/stores/orderStore';
 
 
@@ -40,9 +40,13 @@ export function openDiscountDetail(item) { discountDetail.item=item; discountDet
 export async function toggleDiscountStatus(d,event) {
   if(event) event.target.checked=d.active;
   if(couponFinished(d)) { notify("Mã giảm giá đã kết thúc, không được sửa.","error"); return; }
-  const res=await apiWrite('/discounts/'+d.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({active:!d.active})});
+  const active = !d.active;
+  const res=await apiWrite('/discounts/'+d.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({active})});
   if(!res.ok) { notify(res.data?.message || 'Không đổi được trạng thái.','error'); return; }
-  d.active=!d.active; if(event) event.target.checked=d.active;
+  const current = db.discounts.find(item => item.id === d.id);
+  if (current) current.active = active;
+  if (event) event.target.checked = active;
+  await refreshDiscounts({ afterWrite: true });
 }
 export function formatDiscountValue(d) {
   return d.discount_type === "Cố định"
@@ -138,22 +142,31 @@ export async function saveDiscount() {
   const isEdit = !!d.id;
   discountModal.saving = true;
   try {
-  const res = await apiWrite(isEdit ? "/discounts/" + d.id : "/discounts", {
-    method: isEdit ? "PUT" : "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    promotionError(discountModal,
-      res.data?.message || "Lưu mã giảm giá thất bại (máy chủ " +
-        (res.status || "không phản hồi") +
-        "). Kiểm tra API /discounts.",
-    );
-    return;
-  }
-  discountModal.open = false;
-  notify(isEdit ? "Đã cập nhật mã khuyến mại" : "Đã thêm mã khuyến mại", "success");
-  await fetchAllData(true);
+    const res = await apiWrite(isEdit ? "/discounts/" + d.id : "/discounts", {
+      method: isEdit ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      promotionError(discountModal,
+        res.data?.message || "Lưu mã giảm giá thất bại (máy chủ " +
+          (res.status || "không phản hồi") +
+          "). Kiểm tra API /discounts.",
+      );
+      return;
+    }
+    const discounts = await refreshDiscounts({ afterWrite: true });
+    discountModal.open = false;
+    const saved = discounts?.find(item => item.code === code && (!isEdit || item.id === d.id));
+    if (!saved) {
+      notify(`Đã lưu mã ${code} nhưng chưa cập nhật được danh sách. Hãy tải lại, không cần lưu lại mã.`, "warning");
+      return;
+    }
+    if (!isEdit && !filteredDiscountsList.value.some(item => item.id === saved.id)) {
+      discountSearch.value = "";
+      discountStatusFilter.value = "Tất cả";
+    }
+    notify(isEdit ? "Đã cập nhật mã khuyến mại" : "Đã thêm mã khuyến mại", "success");
   } finally { discountModal.saving = false; }
 }
 

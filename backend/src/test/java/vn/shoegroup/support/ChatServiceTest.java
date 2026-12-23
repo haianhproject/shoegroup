@@ -8,6 +8,67 @@ import vn.shoegroup.catalog.ProductReadService;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 class ChatServiceTest {
+  private static Map<String,Object> variant(String color, String size, int stock) {
+    return Map.of("color",color, "size",size, "standard","EU", "active",true,
+        "stock",stock, "price",200000, "sale_price",100000);
+  }
+
+  private static ChatService withProducts(List<Map<String,Object>> products) {
+    var catalog = mock(ProductReadService.class);
+    when(catalog.products()).thenReturn(products);
+    return new ChatService(catalog, mock(NamedParameterJdbcTemplate.class), mock(ChatShippingService.class));
+  }
+
+  @Test void compoundColorsFindTheNamedModelWithAnInStockPrimaryColor() {
+    var service = withProducts(List.of(
+        Map.of("id",12,"name","Jordan cổ cao trắng và xanh dương","variants",List.of(variant("Trắng","36",10))),
+        Map.of("id",9,"name","New Balance đế dày trắng xám","variants",List.of(variant("Trắng","36",7))),
+        Map.of("id",17,"name","Nike bóng rổ đen cổ cao","variants",List.of(variant("Đen","36",8))),
+        Map.of("id",14,"name","Vans caro đen trắng","variants",List.of(variant("Đen","36",0),variant("Đen","37",4))),
+        Map.of("id",19,"name","Giày đen trắng","image_url","default.jpg",
+            "colors",List.of(Map.of("name","Đen","image","black.jpg")),
+            "variants",List.of(variant("Đen","36",9), variant("Đen","37",10), variant("Đỏ","36",5)))));
+    for (String message : List.of("Giày đen trắng cỡ 36","giay trang-den size 36",
+        "Đen và trắng cỡ EU 36","giày black/white kích cỡ 36 dưới 150k")) {
+      var reply = service.chat(Map.of("message",message),null);
+      var cards = (List<?>) reply.get("products");
+      assertThat(cards).as(message).hasSize(1);
+      var card = (Map<?,?>) cards.get(0);
+      assertThat(card.get("id")).isEqualTo(19);
+      assertThat(card.get("stock")).isEqualTo(9L);
+      assertThat(card.get("price")).isEqualTo(100000d);
+      assertThat(card.get("image")).isEqualTo("black.jpg");
+      assertThat(card.get("href")).isEqualTo("/product/19?color=%C4%90en");
+    }
+  }
+
+  @Test void twoSeparateColorOptionsDoNotMakeOneTwoToneVariant() {
+    var service = withProducts(List.of(
+        Map.of("id",1,"name","Giày phối màu","description","Đen trắng",
+            "variants",List.of(variant("Đen","36",3),variant("Trắng","36",5))),
+        Map.of("id",2,"name","Giày đen trắng","variants",List.of(variant("Đỏ","36",4))),
+        Map.of("id",3,"name","Giày phố","variants",List.of(variant("Black / White","36",2)))));
+    var result = service.chat(Map.of("message","Giày đen trắng cỡ 36"),null);
+    var cards = (List<?>) result.get("products");
+    assertThat(cards).hasSize(1);
+    assertThat(((Map<?,?>) cards.get(0)).get("id")).isEqualTo(3);
+  }
+
+  @Test void followupsKeepOrReplaceTheEntireColorCombination() {
+    var service = withProducts(List.of(
+        Map.of("id",19,"name","Giày đen trắng","variants",List.of(variant("Đen","36",9))),
+        Map.of("id",12,"name","Jordan trắng","variants",List.of(variant("Trắng","37",7)))));
+    var result = service.chat(Map.of("message","Giày đen trắng cỡ 36","context",Map.of("query","jordan")),null);
+    assertThat((List<?>)result.get("products")).hasSize(1);
+    var next = service.chat(Map.of("message","cỡ 37","context",result.get("context")),null);
+    assertThat((List<?>)next.get("products")).isEmpty();
+    var white = service.chat(Map.of("message","màu trắng","context",next.get("context")),null);
+    assertThat((List<?>)white.get("products")).hasSize(1);
+    var cheaper = service.chat(Map.of("message","dưới 90k","context",result.get("context")),null);
+    assertThat((List<?>)cheaper.get("products")).isEmpty();
+    assertThat(ChatService.filters("Xóa bộ lọc",result.get("context"))).isEmpty();
+  }
+
   @Test void parsesVietnameseVariantAndBudgetAndKeepsThemForAFollowup() {
     var first=ChatService.filters("Tìm giày đen size 40 dưới 1 triệu",Map.of());
     assertThat(first).containsEntry("size","40").containsEntry("standard","EU").containsEntry("color","Đen").containsEntry("budget",1000000d);

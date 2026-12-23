@@ -405,6 +405,7 @@ export const mapServerOrder = (s) => {
     })),
     subtotal: s.subtotalAmount ?? s.subtotal ?? (s.products || []).reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0), 0),
     shippingFee: s.shippingFee ?? 0,
+    netShippingFee: Number(s.net_shipping_fee ?? s.shippingFee ?? 0),
     discount: s.discount ?? 0,
     total: s.total ?? 0,
     shippingMethod: {
@@ -582,7 +583,7 @@ export const reconcileOrdersFromServer = (list) => {
     }
     if (Array.isArray(s.products) || Array.isArray(s.OrderDetails)) {
       const snapshot = mapServerOrder(s);
-      for (const field of ['items', 'subtotal', 'shippingFee', 'discount', 'total', 'activeReturnCount', 'returnCount', 'refundedAmount', 'completedRefunds', 'pendingRefundAmount', 'returnAdjustmentAmount']) {
+      for (const field of ['items', 'subtotal', 'shippingFee', 'netShippingFee', 'discount', 'total', 'activeReturnCount', 'returnCount', 'refundedAmount', 'completedRefunds', 'pendingRefundAmount', 'returnAdjustmentAmount']) {
         if (JSON.stringify(o[field]) !== JSON.stringify(snapshot[field])) {
           o[field] = snapshot[field];
           changed = true;

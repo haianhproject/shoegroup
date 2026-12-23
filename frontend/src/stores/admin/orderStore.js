@@ -132,7 +132,7 @@ export function getOrderActions(o) {
       next: "Đang vận chuyển",
       reason: "Shop đã sắp xếp giao lại đơn hàng vào ngày gần nhất.",
       class: "btn-dark text-white",
-    }, ...warehouseInspection, { key: "delivery_failed_menu", text: "Đổi hướng xử lý", menu: getDeliveryFailureOptions(), class: "btn-outline-danger" }];
+    }, ...warehouseInspection];
   }
   if (o.status === "Chờ xác nhận")
     acts.push({

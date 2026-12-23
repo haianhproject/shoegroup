@@ -20,7 +20,7 @@ const productCount = computed(() => db.categories
 <template>
   <div class="categories-page admin-catalog-page">
     <header class="page-heading admin-page-head">
-      <h1>Quản lý bộ môn</h1>
+      <h1>Bộ môn</h1>
       <button type="button" class="btn btn-dark" @click="openForm('categories')">
         <i class="icon icon-plus-lg" aria-hidden="true"></i> Thêm danh mục
       </button>
@@ -55,7 +55,7 @@ const productCount = computed(() => db.categories
               <td><span class="admin-record-code">{{ category.code }}</span></td>
               <td class="name-cell">{{ category.name || 'Chưa cập nhật' }}</td>
               <td>{{ category.sport || 'Chưa phân loại' }}</td>
-              <td>{{ getProductCount(category.id) }}</td>
+              <td data-count>{{ getProductCount(category.id) }}</td>
               <td><ActivityStatus :active="category.active" /></td>
               <td>
                 <div class="admin-row-actions">

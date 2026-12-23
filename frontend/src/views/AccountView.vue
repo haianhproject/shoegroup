@@ -14,24 +14,19 @@ import MyOrders from './MyOrders.vue'
 
 const route = useRoute()
 const router = useRouter()
-const tab = ref(['orders', 'address', 'profile', 'coupons'].includes(route.query.tab) ? route.query.tab : 'profile')
+const tab = computed(() => ['orders', 'address', 'coupons'].includes(route.query.tab) ? route.query.tab : 'profile')
 
 onMounted(async () => {
-  if (route.query.tab === 'orders') tab.value = 'orders'
   await Promise.all([fetchProvinces(), loadAddresses(), fetchUserCoupons()])
 })
 
-const setTab = (t) => {
-  tab.value = t
-}
-
-// Navbar and deep links may change the selected account panel without
-// remounting this view; keep the local tab in sync with the URL.
-watch(() => route.query.tab, (value) => {
-  if (['orders', 'address', 'profile', 'coupons'].includes(value)) {
-    tab.value = value
+function setTab(next) {
+  if (tab.value === next && !route.query.orderId) {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+    return
   }
-})
+  router.push({ name: 'account', query: next === 'profile' ? {} : { tab: next } })
+}
 
 const logoutConfirmOpen = ref(false)
 
@@ -465,10 +460,6 @@ const copyCoupon = async (code) => {
 <template>
   <div class="account-page">
     <div class="account-container">
-      <router-link to="/" class="account-home-link">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-1.5"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
-        Trang chủ
-      </router-link>
       <div class="account-grid">
         <!-- Sidebar -->
         <aside class="sg-card acc-side">
@@ -483,19 +474,19 @@ const copyCoupon = async (code) => {
             </div>
           </div>
             <nav class="acc-nav" aria-label="Tài khoản của tôi">
-              <button :class="{ active: tab === 'profile' }" @click="setTab('profile')">
+              <button :class="{ active: tab === 'profile' }" :aria-current="tab === 'profile' ? 'page' : undefined" @click="setTab('profile')">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
                 Thông tin cá nhân
               </button>
-              <button :class="{ active: tab === 'address' }" @click="setTab('address')">
+              <button :class="{ active: tab === 'address' }" :aria-current="tab === 'address' ? 'page' : undefined" @click="setTab('address')">
                 <MapPin :size="17" :stroke-width="1.8" aria-hidden="true" />
                 Sổ địa chỉ
               </button>
-              <button :class="{ active: tab === 'orders' }" @click="setTab('orders')">
+              <button :class="{ active: tab === 'orders' }" :aria-current="tab === 'orders' ? 'page' : undefined" @click="setTab('orders')">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>
                 Đơn hàng của tôi
               </button>
-              <button :class="{ active: tab === 'coupons' }" @click="setTab('coupons')">
+              <button :class="{ active: tab === 'coupons' }" :aria-current="tab === 'coupons' ? 'page' : undefined" @click="setTab('coupons')">
                 <Ticket :size="17" :stroke-width="1.8" aria-hidden="true" />
                 Mã giảm giá
               </button>
@@ -507,8 +498,7 @@ const copyCoupon = async (code) => {
             </nav>
         </aside>
 
-        <div class="sg-card acc-content">
-          <div class="account-title-bar" aria-hidden="true"></div>
+        <div :class="tab === 'orders' ? 'acc-orders' : 'sg-card acc-content'">
           <!-- Profile -->
           <section v-if="tab === 'profile'" class="acc-block">
             <h2 class="account-heading">Thông tin cá nhân</h2>
@@ -535,9 +525,7 @@ const copyCoupon = async (code) => {
           </section>
 
           <!-- Orders -->
-          <div v-else-if="tab === 'orders'" class="acc-orders">
-            <MyOrders />
-          </div>
+          <MyOrders v-else-if="tab === 'orders'" />
 
           <!-- Addresses -->
           <div v-else-if="tab === 'address'" class="acc-block">
@@ -696,26 +684,24 @@ const copyCoupon = async (code) => {
 <style scoped>
 .account-page.account-page { background: var(--sg-soft); min-height: calc(100dvh - var(--sg-header-height)); padding: 24px 0 80px; }
 .account-container { width: 100%; max-width: 1200px; margin-inline: auto; padding-inline: 24px; }
-.account-home-link { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 24px; font-size: 12px; color: var(--sg-muted); text-decoration: none; transition: color .2s; }
-.account-home-link:hover { color: var(--sg-ink); }
-.account-home-link i { font-size: 12px; }
 .account-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 24px; }
 .account-page .sg-card { border: 1px solid var(--sg-line); border-radius: var(--sg-r-lg); background: #fff; box-shadow: none; }
-.acc-side { min-width: 0; padding: 20px; }
-.acc-identity { display: flex; flex-direction: column; align-items: center; text-align: center; padding-bottom: 20px; border-bottom: 1px solid var(--sg-line); }
+.acc-orders { min-width: 0; }
+.acc-side { min-width: 0; padding: 14px; }
+.acc-side .acc-avatar { width: 44px; height: 44px; margin: 0; font-size: 16px; }
+.acc-identity { display: flex; align-items: center; gap: 12px; padding: 4px 4px 16px; border-bottom: 1px solid var(--sg-line); }
 .acc-identity-text { min-width: 0; overflow-wrap: anywhere; }
 .acc-avatar { width: 80px; height: 80px; margin: 0 0 12px; border-radius: 50%; overflow: hidden; background: var(--sg-primary-soft); color: var(--sg-primary-hover); display: flex; align-items: center; justify-content: center; font-weight: 650; font-size: 1.5rem; flex-shrink: 0; }
 .acc-avatar-img { width: 100%; height: 100%; display: block; object-fit: cover; }
 .acc-name { margin: 0; font-size: 16px; font-weight: 650; line-height: 1.5; }
 .acc-email { margin: 2px 0 0; font-size: 12px; color: var(--sg-muted); overflow-wrap: anywhere; }
-.acc-nav { display: flex; flex-direction: column; gap: 4px; margin-top: 16px; }
+.acc-nav { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; }
 .acc-nav button, .acc-nav a { width: 100%; border: 0; background: transparent; padding: 12px 16px; border-radius: var(--sg-r); font: inherit; font-size: 14px; font-weight: 500; color: var(--sg-ink); text-decoration: none; display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer; transition: background-color .2s, color .2s; }
 .acc-nav i { width: 17px; flex-shrink: 0; font-size: 17px; }
 .acc-nav button:hover, .acc-nav a:hover { background: var(--sg-soft); }
 .acc-nav button.active, .acc-nav button.active:hover { background: var(--sg-primary-soft); color: var(--sg-primary-hover); font-weight: 650; }
 .acc-nav .acc-logout { color: var(--sg-muted); }
-.acc-content { min-width: 0; min-height: 520px; padding: 24px; }
-.account-title-bar { width: 30px; height: 3px; background: var(--sg-primary-line); border-radius: var(--sg-r-xs); margin-bottom: 16px; }
+.acc-content { min-width: 0; padding: 24px; }
 .account-heading { font-size: 22px; font-weight: 700; line-height: 1.3; letter-spacing: -.02em; margin: 0 0 24px; }
 .account-heading-compact { margin-bottom: 4px; }
 .account-description { color: var(--sg-muted); font-size: 14px; margin-bottom: 24px; line-height: 1.6; }
@@ -822,35 +808,34 @@ const copyCoupon = async (code) => {
 .dropdown-search-list li:hover { background: var(--sg-soft); }
 .dropdown-search-list li.selected { background: var(--sg-ink); color: #fff; }
 .dropdown-search-list .no-result { color: var(--sg-muted); font-size: 12px; text-align: center; padding: 12px; cursor: default; }
-.acc-orders :deep(.orders-page) { background: transparent; min-height: auto; padding: 0; }
-.acc-orders :deep(.orders-page > .w-full) { padding: 0; max-width: none; }
-.acc-orders :deep(.op-title) { font-family: "Barlow Condensed", "Be Vietnam Pro", sans-serif; font-size: 24px; font-weight: 600; }
-.acc-orders :deep(.sg-title-bar) { display: none; }
-.acc-orders :deep(.op-toolbar) { padding: 16px; border-radius: 12px; }
-.acc-orders :deep(.op-search) { border-width: 1px; border-radius: 8px; }
-.acc-orders :deep(.stat-pill) { border-width: 1px; border-radius: 8px; font-size: 12px; font-weight: 500; }
-.acc-orders :deep(.empty) { padding: 48px 20px; }
 .suc-enter-active, .suc-leave-active { transition: opacity .2s; }
 .suc-enter-from, .suc-leave-to { opacity: 0; }
 @media (min-width: 768px) {
   .account-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (min-width: 1024px) {
+@media (min-width: 960px) {
   .account-container { padding-inline: 32px; }
-  .account-grid { grid-template-columns: 280px minmax(0, 1fr); }
+  .account-grid { grid-template-columns: 268px minmax(0, 1fr); }
   .acc-side { position: sticky; top: calc(var(--sg-header-height) + 24px); }
-  .acc-content { padding: 32px; }
+}
+@media (max-width: 959px) {
+  .account-page.account-page { padding: 14px 0 48px; }
+  .account-grid { gap: 14px; }
+  .acc-side { position: relative; padding: 10px; }
+  .acc-identity { padding: 0 94px 10px 4px; gap: 9px; }
+  .acc-identity-text { overflow: hidden; }
+  .acc-email { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+  .acc-side .acc-avatar { width: 38px; height: 38px; }
+  .acc-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 9px; }
+  .acc-nav button { gap: 6px; min-height: 38px; padding: 7px 8px; font-size: 12px; justify-content: center; }
+  .acc-nav svg { flex-shrink: 0; }
+  .acc-nav .acc-logout { position: absolute; top: 11px; right: 10px; width: auto; }
 }
 @media (max-width: 639px) {
-  .account-page.account-page { padding-bottom: 48px; }
-  .account-grid { gap: 14px; }
-  .acc-side { padding: 14px; }
-  .acc-identity { flex-direction: row; gap: 12px; padding-bottom: 12px; text-align: left; }
-  .acc-side .acc-avatar { width: 46px; height: 46px; margin: 0; font-size: 16px; }
-  .acc-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 10px; }
-  .acc-nav button { gap: 6px; min-height: 36px; padding: 7px 8px; border-radius: 7px; font-size: 11px; }
-  .acc-nav svg { flex-shrink: 0; }
-  .acc-content { padding: 24px; }
+  .account-container { padding-inline: 12px; }
+  .acc-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .acc-nav button { justify-content: flex-start; }
+  .acc-content { padding: 18px; }
   .account-section-heading { align-items: flex-start; flex-direction: column; }
   .profile-avatar-editor { align-items: flex-start; padding: 16px; gap: 16px; }
   .profile-avatar-preview { width: 64px; height: 64px; }
@@ -859,8 +844,7 @@ const copyCoupon = async (code) => {
   .account-page .modal-box { padding: 20px; }
 }
 @media (max-width: 420px) {
-  .account-container { padding-inline: 16px; }
-  .acc-content { padding: 20px; }
+  .acc-nav button { font-size: 11.5px; padding-inline: 5px; }
   .profile-avatar-editor { flex-direction: column; }
   .profile-avatar-actions { width: 100%; }
   .account-page .modal-box .btn-sg, .account-page .modal-box .btn-sg-outline { padding-inline: 16px; }

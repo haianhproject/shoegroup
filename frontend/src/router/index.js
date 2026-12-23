@@ -33,6 +33,7 @@ const router = createRouter({
     { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('../views/NotFoundView.vue') },
   ],
   scrollBehavior(to, from, savedPosition) {
+    if (to.name === "account" || to.name === "orders") return { top: 0, left: 0, behavior: "instant" };
     if (savedPosition) return savedPosition;
     if (to.name === "order-success" && from.name === "checkout") return { top: 0, behavior: "instant" };
     if (to.hash === "#brands" && to.name === "products") {
@@ -71,7 +72,7 @@ router.beforeEach((to) => {
   }
 
   if (to.meta && to.meta.requiresAuth && !isAuthenticated.value) {
-    return { path: "/login", query: { redirect: path } };
+    return { path: "/login", query: { redirect: to.fullPath } };
   }
   return true;
 });

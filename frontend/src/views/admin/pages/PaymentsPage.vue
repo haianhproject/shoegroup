@@ -243,7 +243,7 @@ function transitionMessage() {
             <span v-if="actionableCount" class="payments-urgent">{{ actionableCount }} cần xử lý ngay</span>
           </span>
         </div>
-        <div class="payments-channels" role="group" aria-label="Kênh bán hàng">
+        <div class="payments-channels admin-segments" role="group" aria-label="Kênh bán hàng">
           <button v-for="channel in channels" :key="channel.key" type="button"
             :aria-pressed="paymentChannel === channel.key" @click="selectChannel(channel.key)">
             <AdminIcon :name="channel.icon" />
@@ -433,23 +433,15 @@ function transitionMessage() {
 .payment-refund-method{display:grid;gap:8px;font-size:12px;color:#7d8797;margin-bottom:20px}.payment-refund-method select{padding:10px;border:1px solid #dce3ed;border-radius:8px;font:inherit;color:#263247;background:#fff}
 .payments-page { min-width: 0; }
 .payments-list { container: orders / inline-size; }
-.payments-list .payments-heading { margin-bottom: 14px; gap: 10px; }
 .payments-title, .payments-channels, .payments-channels button, .payments-scope,
 .payments-scope button, .payments-filters, .payments-toolbar {
   display: flex;
   align-items: center;
 }
 .payments-title { flex-wrap: wrap; gap: 6px 12px; }
-.payments-list .payments-title h1 { font-size: clamp(23px, 2vw, 30px); }
 .payments-count { font-size: 12px; font-weight: 500; color: var(--admin-muted); }
 .payments-urgent { color: var(--admin-warning); }
 .payments-urgent::before { content: "·"; margin-inline: 6px 9px; }
-.payments-channels {
-  padding: 3px;
-  background: #e9e9ed;
-  border-radius: 10px;
-  gap: 2px;
-}
 .payments-channels button, .payments-scope button {
   justify-content: center;
   gap: 7px;
@@ -461,20 +453,12 @@ function transitionMessage() {
   white-space: nowrap;
   cursor: pointer;
 }
-.payments-channels button { min-height: 33px; }
 .payments-channels button svg { width: 16px; height: 16px; }
 .payments-channels button span { font-size: 12px; font-variant-numeric: tabular-nums; }
 .payments-channels button:hover, .payments-scope button:hover { color: var(--admin-accent-dark); }
-.payments-channels button[aria-pressed=true] {
-  background: var(--admin-panel);
-  color: var(--admin-accent-dark);
-  box-shadow: 0 1px 4px rgb(29 30 49 / 12%);
-}
 
 .payments-list-panel {
-  --toolbar-height: 58px;
-  --admin-table-edge: 18px;
-  --admin-table-cell: 10px;
+  --toolbar-height: 56px;
 }
 .payments-toolbar {
   position: sticky;

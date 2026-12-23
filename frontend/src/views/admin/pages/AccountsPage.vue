@@ -126,7 +126,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="fade-in accounts-page admin-catalog-page">
     <header class="page-header admin-page-head">
-      <h1>Quản lý tài khoản</h1>
+      <h1>Tài khoản &amp; phân quyền</h1>
       <button type="button" class="btn btn-dark" @click="openForm('accounts')">
         <i class="icon icon-plus-lg" aria-hidden="true"></i> Thêm tài khoản
       </button>

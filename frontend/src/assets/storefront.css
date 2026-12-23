@@ -296,20 +296,6 @@
   outline: 2px solid var(--sg-primary);
   outline-offset: -2px;
 }
-.storefront .account-title-bar {
-  background: var(--sg-primary);
-}
-.storefront .acc-nav button.active,
-.storefront .acc-nav button.active:hover {
-  background: var(--sg-primary);
-}
-.storefront .account-heading {
-  font-family: var(--sg-body);
-  font-size: 25px;
-  font-weight: 600;
-  text-transform: uppercase;
-}
-.storefront .orders-page .page-title,
 .storefront .checkout-page .page-title {
   font-size: clamp(24px, 3vw, 35px);
   text-transform: uppercase;
@@ -337,16 +323,6 @@
 .storefront .suc-title {
   font-family: var(--sg-body);
   font-size: clamp(28px, 3.5vw, 40px);
-}
-.storefront .op-title {
-  font-family: var(--sg-body);
-  font-size: clamp(26px, 3vw, 35px);
-  text-transform: uppercase;
-}
-.storefront .stat-pill.active {
-  background: var(--sg-primary);
-  border-color: var(--sg-primary);
-  color: white;
 }
 .storefront .account-empty-illustration {
   width: 180px;

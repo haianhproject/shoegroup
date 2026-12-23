@@ -1,8 +1,10 @@
 /* Mục đích: Nhịp bố cục và biến màu dùng chung cho các trang con quản trị. */
 /* Shared page rhythm; no selector here affects the customer storefront. */
 .admin-shell {
-  --admin-table-edge: 20px;
-  --admin-table-cell: 12px;
+  --admin-table-edge: 16px;
+  --admin-page-gap: 13px;
+  --admin-title-size: clamp(21px, 2vw, 28px);
+  --admin-table-cell: 10px;
 }
 .admin-shell .admin-page-wrapper {
   --admin-page-ink: var(--admin-ink);
@@ -12,17 +14,37 @@
   min-width: 0;
   color: var(--admin-page-ink);
 }
-.admin-shell .admin-page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.admin-shell .admin-page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; min-height: 38px; margin-bottom: var(--admin-page-gap); }
 .admin-shell :is(.admin-page-wrapper h1, .admin-page-head > :is(h1, h2)) {
   margin: 0;
   color: var(--admin-ink);
   font-family: var(--admin-font);
-  font-size: clamp(25px, 2.4vw, 34px);
+  font-size: var(--admin-title-size);
   font-weight: 680;
   line-height: 1.24;
   letter-spacing: -.045em;
 }
-.admin-shell .admin-page-head .btn { min-height: 40px; flex-shrink: 0; }
+.admin-shell .admin-page-head > .btn { min-height: 38px; padding: 8px 13px; flex-shrink: 0; }
+.admin-shell .admin-segments { display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 10px; background: #e9e9ed; }
+.admin-shell .admin-segments button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--admin-muted);
+  cursor: pointer;
+}
+.admin-shell .admin-segments button:hover { color: var(--admin-accent-dark); }
+.admin-shell .admin-segments button[aria-pressed="true"] {
+  background: var(--admin-panel);
+  color: var(--admin-accent-dark);
+  box-shadow: 0 1px 4px rgb(29 30 49 / 12%);
+}
 .admin-shell .admin-eyebrow { color: var(--admin-muted); font-size: .6875rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
 
 /* Actual panels only: bg-white also appears on table cells and icons. */
@@ -55,22 +77,29 @@
 .admin-shell .admin-page-wrapper .btn.shadow-sm { box-shadow: none; }
 
 .admin-shell .admin-list { min-width: 0; overflow: hidden; }
+.admin-shell .admin-list > .table-responsive { container: catalog-table / inline-size; }
 .admin-shell .admin-list-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 12px;
+  gap: 8px 10px;
   min-width: 0;
-  padding: 14px var(--admin-table-edge);
+  padding: 10px var(--admin-table-edge);
   border-bottom: 1px solid var(--admin-line);
 }
 .admin-shell .admin-list-search { position: relative; flex: 1 1 210px; min-width: 0; max-width: 360px; }
 .admin-shell .admin-list-search > svg { position: absolute; top: 50%; left: 12px; width: 16px; height: 16px; transform: translateY(-50%); color: var(--admin-muted); pointer-events: none; }
-.admin-shell .admin-list-search > .sg-input { padding-left: 35px; }
+.admin-shell .admin-list-toolbar .sg-input { height: 36px; min-height: 36px; padding: 6px 10px; }
+.admin-shell .admin-list-toolbar .admin-list-search > .sg-input { padding-left: 35px; }
 .admin-shell .admin-list-toolbar .admin-list-filter { width: auto; max-width: 100%; }
 .admin-shell .admin-list-counts { display: flex; flex-wrap: wrap; gap: 3px 13px; margin: 0 0 0 auto; color: var(--admin-muted); font-size: 11px; }
 .admin-shell .admin-list-counts > span { white-space: nowrap; }
 .admin-shell .admin-list-counts strong { color: var(--admin-ink); font-variant-numeric: tabular-nums; }
+.admin-shell .admin-record { display: flex; align-items: center; gap: 10px; }
+.admin-shell .admin-record > img { flex-shrink: 0; }
+.admin-shell .admin-record > div { min-width: 0; }
+.admin-shell .admin-record strong { display: block; font-weight: 600; }
+.admin-shell .admin-record .admin-record-code { display: inline-block; color: var(--admin-muted); font-size: 11px; font-weight: 500; }
 .admin-shell .admin-record-code { color: var(--admin-accent-dark); font-variant-numeric: tabular-nums; font-weight: 650; white-space: nowrap; }
 .admin-shell .admin-list-reset { color: var(--admin-muted); cursor: pointer; font-size: 11px; text-decoration: underline; text-underline-offset: 3px; }
 .admin-shell .admin-list-avatar { display: grid; place-items: center; flex: 0 0 34px; width: 34px; height: 34px; overflow: hidden; border-radius: 9px; background: var(--admin-accent-soft); color: var(--admin-accent-dark); font-size: 14px; font-weight: 700; }
@@ -78,10 +107,10 @@
 
 .admin-shell .table-responsive { width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: #cfcfd2 transparent; -webkit-overflow-scrolling: touch; }
 .admin-shell .table { width: 100%; margin-bottom: 0; border-collapse: collapse; color: var(--admin-ink); font-size: .8125rem; line-height: 1.5; }
-.admin-shell .table > :where(thead, tbody, tfoot) > tr > :where(th, td) { padding: 12px var(--admin-table-cell); border-bottom: 1px solid var(--admin-line); background: transparent; vertical-align: middle; }
+.admin-shell .table > :where(thead, tbody, tfoot) > tr > :where(th, td) { padding: 9px var(--admin-table-cell); border-bottom: 1px solid var(--admin-line); background: transparent; vertical-align: middle; }
 .admin-shell .table > :where(thead, tbody, tfoot) > tr > :where(th:first-child, td:first-child) { padding-inline-start: var(--admin-table-edge); }
 .admin-shell .table > :where(thead, tbody, tfoot) > tr > :where(th:last-child, td:last-child) { padding-inline-end: var(--admin-table-edge); }
-.admin-shell .table > thead > tr > * { padding-block: 12px; background: var(--admin-canvas) !important; color: var(--admin-muted) !important; font-size: .6875rem; font-weight: 600; line-height: 1.5; letter-spacing: .065em; text-align: left; text-transform: uppercase; white-space: nowrap; }
+.admin-shell .table > thead > tr > * { padding-block: 9px; background: var(--admin-canvas) !important; color: var(--admin-muted) !important; font-size: 12px; font-weight: 600; line-height: 1.5; text-align: left; white-space: nowrap; }
 .admin-shell .table :is(th, td).text-center { text-align: center; }
 .admin-shell .table :is(th, td).text-end { text-align: right; }
 .admin-shell .table > tbody > tr:hover > * { background: var(--admin-canvas); }
@@ -94,11 +123,11 @@
 
 .admin-shell .admin-data-table { min-width: var(--admin-table-min, 0px); table-layout: fixed; }
 .admin-shell .admin-data-table > :where(thead, tbody) > tr > :where(th, td) { overflow-wrap: anywhere; }
-.admin-shell .table.admin-data-table thead th { letter-spacing: .025em; white-space: normal; }
-.admin-shell .admin-col-code { width: 136px; }
-.admin-shell .admin-col-image { width: 88px; }
-.admin-shell .admin-col-status { width: 142px; }
-.admin-shell .admin-col-actions { width: 156px; }
+.admin-shell .table.admin-data-table thead th { letter-spacing: 0; white-space: normal; }
+.admin-shell .admin-col-code { width: 120px; }
+.admin-shell .admin-col-image { width: 80px; }
+.admin-shell .admin-col-status { width: 132px; }
+.admin-shell .admin-col-actions { width: 148px; }
 .admin-shell .admin-col-actions-compact { width: 120px; }
 .admin-shell .admin-row-actions { display: flex; align-items: center; gap: 8px; }
 .admin-shell .admin-row-actions > button { display: inline-flex; flex: 0 0 34px; align-items: center; justify-content: center; width: 34px; min-width: 34px; height: 34px; min-height: 34px; margin: 0; padding: 0; border: 1px solid var(--admin-line); border-radius: 6px !important; background: #fff; color: var(--admin-accent); cursor: pointer; }
@@ -106,12 +135,9 @@
 .admin-shell .admin-row-actions .icon { font-size: 14px; }
 
 /* Catalog pages share the same table rhythm, state labels and actions. */
-.admin-shell .admin-catalog-page :is(.sg-input, .search-input) { height: 40px; min-height: 40px; padding: 9px 12px; border-radius: 8px; font-size: 13px; }
-.admin-shell .admin-catalog-page .admin-list-search > .sg-input { padding-left: 35px; }
 .admin-shell :where(.admin-catalog-table) { --admin-table-min: 552px; }
-.admin-shell .admin-catalog-table td { height: 70px; }
-.admin-shell .admin-catalog-page .admin-catalog-table :is(.color-name, .material-name, .brand-name, .products-name, .products-brand, .products-price strong, .products-stock, .name-cell, .hex-text, .product-count) { font-size: 13px; font-weight: 500; }
-.admin-shell .admin-catalog-page .products-thumbnail { width: 48px; height: 48px; }
+.admin-shell .admin-catalog-table td { height: 54px; }
+.admin-shell .admin-catalog-page .admin-catalog-table :is(.color-name, .material-name, .brand-name, .products-stock, .name-cell, .hex-text, .product-count) { font-size: 13px; font-weight: 500; }
 
 .admin-shell .admin-page-wrapper .alert { padding: 14px 16px; border: 1px solid var(--admin-page-line); border-radius: 8px; background: #fff; color: #626266; font-size: .8125rem; line-height: 1.6; }
 .admin-shell .admin-page-wrapper .alert-warning { background: var(--admin-warning-soft) !important; border-color: var(--admin-warning-line) !important; color: var(--admin-warning) !important; }
@@ -123,16 +149,56 @@
 .admin-shell .admin-page-wrapper .admin-pos-product img { width: 100%; height: auto !important; aspect-ratio: 1; object-fit: contain; border-radius: 8px; background: var(--admin-canvas); }
 
 .admin-shell .table .badge { max-width: 100%; height: auto; white-space: normal; text-align: center; }
+/* Keep the actions next to their record when columns no longer fit. */
+@container catalog-table (max-width: 735px) {
+  .admin-shell .admin-catalog-table { display: block; min-width: 0; }
+  .admin-shell .admin-catalog-table colgroup { display: none; }
+  .admin-shell .admin-catalog-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .admin-shell .admin-catalog-table tbody { display: block; }
+  .admin-shell .admin-catalog-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 7px 10px;
+    padding: 11px var(--admin-table-edge);
+  }
+  .admin-shell .admin-catalog-table tbody tr + tr { border-top: 1px solid var(--admin-line); }
+  .admin-shell .admin-catalog-table > tbody > tr > td { min-width: 0; height: auto; padding: 0; border: 0; }
+  .admin-shell .admin-catalog-table td:is(.catalog-identity, [colspan]) { grid-column: 1 / -1; }
+  .admin-shell .admin-catalog-table td:has(> .admin-row-actions, > .btn) { justify-self: end; }
+  .admin-shell .admin-catalog-table td[data-count]::after { content: " sản phẩm"; color: var(--admin-muted); }
+  .admin-shell .admin-catalog-table td[data-label]::before { content: attr(data-label); display: block; color: var(--admin-muted); font-size: 11px; }
+  .admin-shell .admin-catalog-table .admin-row-actions { gap: 6px; }
+  .admin-shell .admin-catalog-table .admin-list-avatar { display: none; }
+}
+@container catalog-table (min-width: 736px) and (max-width: 850px) {
+  .admin-shell .admin-catalog-table { min-width: 0; --admin-table-edge: 12px; --admin-table-cell: 7px; }
+  .admin-shell .admin-catalog-table .admin-col-code { width: 94px; }
+  .admin-shell .admin-catalog-table .admin-col-status { width: 116px; }
+  .admin-shell .admin-catalog-table .admin-col-actions-compact { width: 108px; }
+  .admin-shell .admin-catalog-table .admin-list-avatar { display: none; }
+}
 /* Some migrated grids only specify a desktop span. Fill the mobile grid,
    while preserving intentional two-column layouts. */
 @media (max-width: 1023px) {
   .admin-shell .grid.grid-cols-12 > :is(.lg\:col-span-7, .lg\:col-span-5):not([class*="col-span-12"]):not([class*="md:col-span"]) { grid-column: span 12 / span 12; }
 }
 @media (max-width: 767px) {
-  .admin-shell { --admin-table-edge: 16px; }
-  .admin-shell .admin-list-toolbar { padding-block: 12px; }
+  .admin-shell { --admin-table-edge: 12px; --admin-page-gap: 10px; }
+  .admin-shell .admin-page-head { gap: 8px; }
+  .admin-shell .admin-page-head > .btn { padding-inline: 10px; font-size: 12px; }
+  .admin-shell .admin-list-toolbar { gap: 8px; }
+  .admin-shell .admin-list-toolbar .admin-list-filter { flex: 1 1 105px; min-width: 0; text-overflow: ellipsis; }
+  .admin-shell .admin-segments button { padding-inline: 7px; }
   .admin-shell .admin-list-search { flex-basis: 100%; max-width: none; }
-  .admin-shell .admin-list-counts { margin-left: 0; }
+  .admin-shell .admin-list-toolbar:not(:has(select)) .admin-list-search { flex-basis: 175px; }
+  .admin-shell .admin-list-counts { margin-left: auto; }
   .admin-shell .admin-page-wrapper > .fade-in > .flex.mb-4 > .flex.bg-white:has(> input.sg-input) { max-width: 100% !important; }
   .admin-shell .grid.grid-cols-12 > :is(.md\:col-span-6, .md\:col-span-4, .md\:col-span-8):not([class*=" col-span-"]):not([class^="col-span-"]) { grid-column: span 12 / span 12; }
 }

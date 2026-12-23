@@ -80,14 +80,15 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="returns-page">
-    <header class="admin-page-head"><h1>Trả hàng &amp; tiền hoàn</h1></header>
-
-    <section class="admin-list" aria-label="Trả hàng và lịch sử phiếu trả">
-      <div class="returns-tabs" role="group" aria-label="Phần trả hàng">
+    <header class="admin-page-head">
+      <h1>Trả hàng &amp; tiền hoàn</h1>
+      <div class="returns-tabs admin-segments" role="group" aria-label="Phần trả hàng">
         <button type="button" :aria-pressed="tab === 'NEW'" @click="tab = 'NEW'">Trả theo mã đơn</button>
         <button type="button" :aria-pressed="tab === 'HISTORY'" @click="tab = 'HISTORY'">Lịch sử phiếu trả</button>
       </div>
+    </header>
 
+    <section class="admin-list" aria-label="Trả hàng và lịch sử phiếu trả">
       <div v-show="tab === 'NEW'" class="returns-entry">
         <OrderReturnForm :initial-code="String(route.query.order || '')" @updated="refreshAfterReturn" @history="showDetails" />
       </div>
@@ -157,24 +158,11 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.returns-tabs {
-  display: flex;
-  gap: 16px;
-  padding-inline: 16px;
-  border-bottom: 1px solid var(--admin-line);
+.returns-entry { padding: 12px var(--admin-table-edge); }
+@media (max-width: 639px) {
+  .returns-tabs { width: 100%; }
+  .returns-tabs button { flex: 1; }
 }
-.returns-tabs button {
-  min-height: 44px;
-  padding: 0 3px;
-  border-bottom: 2px solid transparent;
-  color: var(--admin-muted);
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-}
-.returns-tabs button[aria-pressed="true"] { border-bottom-color: var(--admin-accent); color: var(--admin-accent); }
-.returns-tabs button:hover { color: var(--admin-accent); }
-.returns-entry { padding: 16px; }
 .returns-empty { padding: 26px 16px; text-align: center; color: var(--admin-muted); font-size: 13px; }
 .returns-table { --admin-table-min: 786px; }
 .returns-col-case { width: 206px; }
@@ -185,7 +173,7 @@ onBeforeUnmount(() => {
 .returns-status.is-closed { background: #edf7ef; color: #246647; }
 .returns-table .returns-details { padding: 5px 8px; white-space: nowrap; }
 
-@media (max-width: 767px) {
+@media (max-width: 820px), (min-width: 1024px) and (max-width: 1080px) {
   .returns-table { --admin-table-min: 0px; }
   .returns-table, .returns-table tbody { display: block; }
   .returns-table colgroup { display: none; }

@@ -22,7 +22,7 @@ const rows = computed(() => {
 <template>
   <div class="fade-in colors-page admin-catalog-page">
     <header class="page-header admin-page-head">
-      <h1>Quản lý màu sắc</h1>
+      <h1>Màu sắc</h1>
       <button type="button" class="btn btn-dark" @click="openForm('colors')">
         <i class="icon icon-plus-lg" aria-hidden="true"></i> Thêm màu
       </button>

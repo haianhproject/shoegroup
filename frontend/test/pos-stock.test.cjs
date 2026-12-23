@@ -160,6 +160,42 @@ test('POS combines size/color/search, preserves size standards, and moves sold-o
   assert.equal(state.posVariants.value.every(v => v.stock === 0), true);
 });
 
+test('POS groups a model without merging variant prices, stocks or size standards', () => {
+  const state = store(async () => json([]));
+  state.db.inventory = [
+    { id: 11, product_id: 1, color: 'Đỏ', standard: 'EU', size: '40', stock: 0 },
+    { id: 12, product_id: 1, color: 'Đỏ', standard: 'US', size: '40', stock: 2, price: 550000 },
+    { id: 13, product_id: 1, color: 'Đen', standard: 'EU', size: '41', stock: 4, price: 400000 },
+  ];
+  state.db.products.push({ id: 2, name: 'Giày chưa có cỡ', active: true });
+  const groups = () => state.groupPosProducts(state.posVariants.value, { 1: 12 });
+  assert.equal(groups().length, 2);
+  assert.equal(groups()[1].variant.no_variant, true);
+  assert.equal(groups()[0].choices.length, 2);
+  assert.equal(groups()[0].sizes.map(v => v.id).join(','), '11,12');
+  assert.equal(groups()[0].variant.price, 550000);
+  assert.equal(groups()[0].variant.stock, 2);
+  state.db.inventory[1].stock = 0;
+  assert.equal(groups()[0].variant.id, 12);
+  assert.equal(groups()[0].variant.stock, 0);
+  state.posColorFilter.value = 'Đen';
+  assert.equal(groups()[0].variant.id, 13);
+  assert.equal(groups()[0].sizes.length, 1);
+  assert.equal(groups()[0].variant.price, 400000);
+});
+
+test('POS search matches product code and accent-free terms on the same variant only', () => {
+  const state = store(async () => json([]));
+  state.db.inventory.push({ id: 12, product_id: 1, color: 'Đỏ', size: '41', stock: 2 });
+  state.posSearch.value = 'giay   do 40';
+  assert.equal(state.posVariants.value.length, 0);
+  state.posSearch.value = 'sp0001 do 41';
+  assert.equal(state.posVariants.value[0].id, 12);
+  state.db.products[0].code = 'SG-RETRO';
+  state.posSearch.value = 'sg-retro den';
+  assert.equal(state.posVariants.value[0].id, 11);
+});
+
 test('POS waits for server reservation and blocks a double add; available stock is not subtracted twice', async () => {
   let complete, writes = 0;
   const state = store(async (url, options) => {

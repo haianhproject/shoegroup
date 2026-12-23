@@ -7,7 +7,6 @@ import TheNavbar from './components/TheNavbar.vue'
 import TheFooter from './components/TheFooter.vue'
 import CenterNotify from './components/CenterNotify.vue'
 import PromoModal from './components/PromoModal.vue'
-import ZaloChat from './components/ZaloChat.vue'
 import CartDrawer from './components/CartDrawer.vue'
 import { currentUser } from './stores/authStore'
 import { uiState, dismissNotify } from './stores/uiStore'
@@ -39,9 +38,6 @@ watch(() => currentUser.value?.id ?? currentUser.value?.id_user, () => {
     <template v-if="!isAdmin">
       <CartDrawer />
       <PromoModal v-if="!isCheckout" />
-
-      <!-- TRỢ LÝ CỬA HÀNG VÀ HỖ TRỢ ZALO -->
-      <ZaloChat v-if="route.name !== 'order-success'" />
     </template>
 
     <CenterNotify v-if="!isAdmin" :notices="uiState.notifications" @dismiss="dismissNotify" />

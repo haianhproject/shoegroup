@@ -23,7 +23,9 @@ const submit = async () => {
     router.push('/admin')
   } else {
     notify({ type: 'success', title: 'Chào mừng trở lại!', message: r.user?.full_name || '' })
-    router.push('/')
+    const redirect = router.currentRoute.value.query.redirect
+    const accountLink = typeof redirect === 'string' && /^\/(?:account|orders)(?:[?#]|$)/.test(redirect)
+    router.replace(accountLink ? redirect : '/')
   }
 }
 </script>

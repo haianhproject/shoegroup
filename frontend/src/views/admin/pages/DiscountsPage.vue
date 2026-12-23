@@ -2,6 +2,7 @@
 <script setup>
 import { nextTick } from 'vue'
 import AdminSearch from '../components/AdminSearch.vue'
+import PromotionPeriod from '../components/PromotionPeriod.vue'
 import AdminDrawer from '../components/AdminDrawer.vue'
 import {
   filteredDiscountsList, discountSearch, discountStatusFilter, discountStatuses, discountTypes,
@@ -21,7 +22,7 @@ async function editDetail() {
 <template>
   <div class="fade-in discount-page promotion-page">
     <header class="admin-page-head">
-      <h1>Quản lý mã giảm giá</h1>
+      <h1>Mã giảm giá</h1>
       <button type="button" class="btn btn-dark" @click="openDiscountForm()"><i class="icon icon-plus-lg" aria-hidden="true"></i>Thêm mã giảm giá</button>
     </header>
     <section class="admin-list" aria-label="Danh sách mã giảm giá">
@@ -41,7 +42,7 @@ async function editDetail() {
             <tr v-if="!filteredDiscountsList.length"><td colspan="6" class="text-center text-gray-600 py-5">Không có mã giảm giá phù hợp.</td></tr>
             <tr v-for="d in filteredDiscountsList" :key="d.id">
               <td data-label="Mã giảm giá"><span class="admin-record-code promotion-voucher-code">{{ d.code }}</span></td><td data-label="Tên chương trình">{{ d.name || '—' }}</td><td data-label="Giá trị">{{ formatDiscountValue(d) }}</td>
-              <td class="promotion-time" data-label="Thời gian"><div class="promotion-period"><span>Từ {{ formatPromotionDate(d.start_date) }}</span><span>Đến {{ formatPromotionDate(d.expiry, true) }}</span></div></td>
+              <td class="promotion-time" data-label="Thời gian"><PromotionPeriod :start="d.start_date" :end="d.expiry" /></td>
               <td data-label="Trạng thái"><span class="order-pill" :class="getDiscountStatus(d).cls">{{ getDiscountStatus(d).label }}</span></td>
               <td data-label="Thao tác"><div class="admin-row-actions">
                 <button type="button" class="btn btn-sm btn-light border" @click="openDiscountDetail(d)" :aria-label="'Xem mã '+d.code" title="Xem chi tiết"><i class="icon icon-eye" aria-hidden="true"></i></button>

@@ -78,8 +78,15 @@ public class AfterSalesService {
     // The redemption snapshots the original promotion, even if the coupon is edited later.
     return money(order.get("ShippingFee")).subtract(money(order.get("ShippingDiscountAmount"))).max(BigDecimal.ZERO).min(money(order.get("TotalAmount")).max(BigDecimal.ZERO));
   }
+  private BigDecimal goodsTotal(Map<String,Object> order) {
+    return money(order.get("TotalAmount")).subtract(paidShipping(order)).max(BigDecimal.ZERO);
+  }
+  private BigDecimal remainingGoods(Map<String,Object> order) {
+    return goodsTotal(order).subtract(money(order.get("HistoricalRefundAmount")))
+        .subtract(money(order.get("ReturnAdjustmentAmount"))).max(BigDecimal.ZERO);
+  }
   private Map<Integer,BigDecimal> allocations(Map<String,Object> order,List<Map<String,Object>> lines) {
-    return ReturnAmounts.allocate(lines,money(order.get("TotalAmount")).subtract(paidShipping(order)));
+    return ReturnAmounts.allocate(lines,goodsTotal(order));
   }
   private String hash(String s) {
     try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8))); }
@@ -137,11 +144,9 @@ public class AfterSalesService {
       lineViews.add(view);
     }
     boolean open=caseRows.stream().anyMatch(r->Boolean.TRUE.equals(r.get("is_open")));
-    BigDecimal shippingRefunded=jdbc.queryForObject("SELECT ISNULL(SUM(ShippingRefundAmount),0) FROM OrderReturns WHERE OrderID=:id",params("id",orderId),BigDecimal.class);
     return params("order_id",orderId,"order_code",OrderCodes.format(orderId,((java.sql.Timestamp)o.get("OrderDate")).toLocalDateTime().toLocalDate()),"status",o.get("Status"),"payment_status",o.get("PaymentStatus"),"payment_method",o.get("PaymentMethod"),
-        "total",o.get("TotalAmount"),"goods_total",money(o.get("TotalAmount")).subtract(paidShipping(o)).max(BigDecimal.ZERO),"shipping_fee",paidShipping(o),
-        "shipping_refundable_amount",paidShipping(o).subtract(shippingRefunded).max(BigDecimal.ZERO),
-        "remaining_refundable_amount",money(o.get("TotalAmount")).subtract(money(o.get("HistoricalRefundAmount"))).subtract(money(o.get("ReturnAdjustmentAmount"))).max(BigDecimal.ZERO),
+        "total",o.get("TotalAmount"),"goods_total",goodsTotal(o),"shipping_fee",paidShipping(o),
+        "shipping_refundable_amount",BigDecimal.ZERO,"remaining_refundable_amount",remainingGoods(o),
         "items",lineViews,"returns",caseRows,"refunds",refunds,
         "can_request",delivered(o)&&paid(o.get("PaymentStatus"))&&!open&&lineViews.stream().anyMatch(i->integer(i.get("remaining_quantity"))>0),
         "return_adjustment_amount",o.get("ReturnAdjustmentAmount"),
@@ -352,25 +357,16 @@ public class AfterSalesService {
       }
     }
     if(received==0)throw new ApiException(400,"Chưa có hàng thực nhận. Chỉ kiểm nhận khi kiện hàng đã về.");
-    BigDecimal shipping=BigDecimal.ZERO;
-    // Shipping is returned once, on receipt of the final remaining items, regardless of client flags.
-    int remaining=details.stream().mapToInt(i->quantity(i)-returned(i)).sum()-received;
-    BigDecimal goodsRefund=refund;
-    if(remaining==0) {
-      BigDecimal prior=jdbc.queryForObject("SELECT ISNULL(SUM(ShippingRefundAmount),0) FROM OrderReturns WHERE OrderID=:id",params("id",orderId),BigDecimal.class);
-      shipping=paidShipping(o).subtract(prior).max(BigDecimal.ZERO);
-      refund=refund.add(shipping);
-    }
-    BigDecimal balance=money(o.get("TotalAmount")).subtract(money(o.get("HistoricalRefundAmount"))).subtract(money(o.get("ReturnAdjustmentAmount")));
-    if(refund.compareTo(balance)>0)throw conflict("Khoản trả vượt số tiền còn lại của đơn. Cần đối soát các khoản hoàn lịch sử.");
+    // Trả hết hàng cũng chỉ điều chỉnh tiền hàng. Phí giao đã thu vẫn được tính vào doanh thu.
+    if(refund.compareTo(remainingGoods(o))>0)throw conflict("Khoản trả vượt tiền hàng còn lại sau khi trừ phí vận chuyển. Cần đối soát các khoản hoàn lịch sử.");
     Integer transaction=null;
     if(refund.signum()>0)transaction=jdbc.queryForObject("INSERT PaymentTransactions(OrderID,Provider,ProviderTxnRef,Amount,Status,SignatureValid,CreatedAt) OUTPUT INSERTED.TransactionID VALUES(:oid,N'AFTERSALES_REFUND',:ref,:amount,N'PENDING',0,GETDATE())",params("oid",orderId,"ref","RMA:"+id,"amount",refund),Integer.class);
     String next=transaction==null?"COMPLETED":"REFUND_PENDING";
-    jdbc.update("UPDATE OrderReturns SET Status=:s,IsOpen=:open,ReceivedAt=SYSDATETIME(),ReceiptNote=:n,RefundAmount=:amount,ShippingRefundAmount=:shipping,RefundTransactionID=:tx WHERE ReturnID=:id",params("s",next,"open",transaction!=null,"n",receiptNote,"amount",refund,"shipping",shipping,"tx",transaction,"id",id));
+    jdbc.update("UPDATE OrderReturns SET Status=:s,IsOpen=:open,ReceivedAt=SYSDATETIME(),ReceiptNote=:n,RefundAmount=:amount,ShippingRefundAmount=0,RefundTransactionID=:tx WHERE ReturnID=:id",params("s",next,"open",transaction!=null,"n",receiptNote,"amount",refund,"tx",transaction,"id",id));
     jdbc.update("UPDATE Orders SET ReturnAdjustmentAmount=ReturnAdjustmentAmount+:amount,UpdatedAt=GETDATE() WHERE OrderID=:id",params("amount",refund,"id",orderId));
     event(id,next,"Đã kiểm nhận "+received+" sản phẩm. "+receiptNote,user);
     changed(o,user,"[RETURN] Đã kiểm nhận yêu cầu #"+id+"; điều chỉnh doanh thu "+refund+" VND, chờ đối soát khoản hoàn.","return_received");
-    return params("success",true,"refund_amount",refund,"goods_refund_amount",goodsRefund,"shipping_refund_amount",shipping,"refund_transaction_id",transaction,"order_id",orderId);
+    return params("success",true,"refund_amount",refund,"goods_refund_amount",refund,"shipping_refund_amount",BigDecimal.ZERO,"refund_transaction_id",transaction,"order_id",orderId);
   }
 
   @Transactional(isolation=Isolation.SERIALIZABLE)

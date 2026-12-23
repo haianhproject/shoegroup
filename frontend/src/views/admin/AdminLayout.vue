@@ -46,6 +46,12 @@ import {
 } from "./adminStore";
 
 const route = useRoute();
+const isPos = computed(() => route.name === "admin-pos");
+const showPageLoader = computed(() => isLoading.value && !isPos.value);
+// Quầy có thông báo riêng cho sản phẩm và giỏ. Không che quầy khi lịch sử đơn lỗi.
+const showDataWarning = computed(() => isPos.value
+  ? apiErrors.value.some(({ path }) => path === "/customers" || path === "/discounts")
+  : apiErrors.value.length > 0 && !isLoading.value);
 const passwordVisible = ref(false);
 const router = useRouter();
 const logoutModalOpen = ref(false);
@@ -55,7 +61,7 @@ const toolbar = ref(null);
 const sidebar = ref(null);
 const contentArea = ref(null);
 const isMobile = ref(window.innerWidth < 1024);
-const expandedSections = ref(new Set(['catalog']));
+const expandedSection = ref('catalog');
 isNavOpen.value = !isMobile.value;
 const initials = computed(() => {
   const name = String(getDisplayName.value || '')
@@ -65,7 +71,6 @@ const initials = computed(() => {
   const words = name.match(/[\p{L}\p{N}]+/gu) || [];
   return words.slice(-2).map(word => Array.from(word)[0]).join('').toLocaleUpperCase('vi-VN') || 'SG';
 });
-const todayLabel = computed(() => new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: 'long', year: 'numeric' }).format(new Date()));
 
 const sections = [
   { id: 'workspace', title: 'Không gian làm việc', items: [
@@ -99,15 +104,12 @@ const visibleSections = computed(() => sections.map(section => ({
 const searchItems = computed(() => visibleSections.value.flatMap(section =>
   section.items.map(item => ({ ...item, section: section.title }))));
 const homePath = computed(() => isEmployee.value ? '/admin/panel/pos' : '/admin/panel/dashboard');
-const activeTabTitle = computed(() => sections.flatMap(section => section.items).find(item => item.to === route.path)?.label || route.meta.title || 'Tổng quan');
-const hasOwnPageHeading = computed(() => ['admin-dashboard', 'admin-payments', 'admin-products','admin-accounts','admin-brands','admin-colors','admin-materials','admin-categories','admin-sizes','admin-discounts','admin-variant-discounts','admin-returns','admin-pos'].includes(route.name));
 
 function sectionOpen(section) {
-  return !section.icon || expandedSections.value.has(section.id);
+  return !section.icon || expandedSection.value === section.id;
 }
 function toggleSection(section) {
-  if (sectionOpen(section)) expandedSections.value.delete(section.id);
-  else expandedSections.value.add(section.id);
+  expandedSection.value = sectionOpen(section) ? null : section.id;
 }
 function closeNavigation(restoreFocus = false) {
   isNavOpen.value = false;
@@ -158,7 +160,7 @@ watch(isNavOpen, async (open) => {
 });
 watch(() => route.fullPath, () => {
   const group = visibleSections.value.find(section => section.items.some(item => item.to === route.path));
-  if (group?.icon) expandedSections.value.add(group.id);
+  if (group?.icon) expandedSection.value = group.id;
   if (isMobile.value && isNavOpen.value) closeNavigation(true);
   if (contentArea.value) contentArea.value.scrollTop = 0;
 }, { immediate: true });
@@ -343,13 +345,8 @@ onUnmounted(() => {
     </aside>
 
     <main class="admin-workspace" :inert="isMobile && isNavOpen">
-      <div ref="contentArea" id="admin-content" class="admin-content" tabindex="-1" :aria-busy="isLoading">
-        <div class="admin-route-bar">
-          <div class="admin-breadcrumb"><span>Quản lý</span><AdminIcon name="chevron" /><strong>{{ activeTabTitle }}</strong></div>
-          <span class="admin-date"><AdminIcon name="calendar" />{{ todayLabel }}</span>
-        </div>
-        <header v-if="!hasOwnPageHeading" class="admin-route-heading admin-page-head"><h1>{{ activeTabTitle }}</h1></header>
-        <div v-if="apiErrors.length && !isLoading" class="admin-data-warning" role="alert">
+      <div ref="contentArea" id="admin-content" class="admin-content" tabindex="-1" :aria-busy="showPageLoader">
+        <div v-if="showDataWarning" class="admin-data-warning" role="alert">
           <span><strong>Một số dữ liệu chưa được cập nhật.</strong> Vui lòng thử đồng bộ lại để xem thông tin mới nhất.</span>
           <button type="button" :disabled="isRefreshing" @click="refresh">{{ isRefreshing ? 'Đang thử lại…' : 'Thử lại' }}</button>
         </div>
@@ -361,7 +358,7 @@ onUnmounted(() => {
           </div>
         </router-view>
       </div>
-      <div v-if="isLoading" class="admin-loading" role="status"><span class="sg-spinner"></span><strong>Đang tải dữ liệu cửa hàng</strong><p>Vui lòng chờ trong giây lát…</p></div>
+      <div v-if="showPageLoader" class="admin-loading" role="status"><span class="sg-spinner"></span><strong>Đang tải dữ liệu cửa hàng</strong><p>Vui lòng chờ trong giây lát…</p></div>
     </main>
 
     <!-- ==================== MODALS (dùng chung) ==================== -->

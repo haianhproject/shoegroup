@@ -8,6 +8,7 @@ import { cartCount, formatCurrency, showDrawer } from '../../../stores/cartStore
 import { isAuthenticated } from '../../../stores/authStore'
 import { normalizeCatalogText } from '../../../utils/catalogSearch'
 import { effectivePrice, normalizeProduct } from '../../../composables/useProductVariants'
+import ZaloChat from '../../ZaloChat.vue'
 import BrandLogo from '../../BrandLogo.vue'
 
 const route = useRoute()
@@ -152,6 +153,7 @@ watch(() => route.fullPath, () => {
         <router-link :to="isAuthenticated ? '/account' : '/login'" class="store-icon-button" aria-label="Tài khoản">
           <UserRound :size="22" :stroke-width="1.7" aria-hidden="true" />
         </router-link>
+        <ZaloChat v-if="route.name !== 'order-success'" />
       </div>
     </div>
   </header>
